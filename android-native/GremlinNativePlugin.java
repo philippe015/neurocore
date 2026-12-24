@@ -120,6 +120,62 @@ public class GremlinNativePlugin extends Plugin implements TextToSpeech.OnInitLi
         super.handleOnDestroy();
     }
 
+    /**
+     * Mode immersif plein écran (v1.7) : masque temporairement les barres système,
+     * puis les restaure. API 30+ WindowInsetsController, repli API 23–29.
+     */
+    @PluginMethod
+    public void setImmersiveMode(final PluginCall call) {
+        final boolean enabled = Boolean.TRUE.equals(call.getBoolean("enabled", false));
+        final android.app.Activity activity = getActivity();
+        if (activity == null) {
+            JSObject res = new JSObject();
+            res.put("ok", false);
+            res.put("reason", "activity_unavailable");
+            call.resolve(res);
+            return;
+        }
+        activity.runOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                boolean ok = true;
+                try {
+                    android.view.Window window = activity.getWindow();
+                    if (android.os.Build.VERSION.SDK_INT >= 30) {
+                        android.view.WindowInsetsController c = window.getInsetsController();
+                        if (c != null) {
+                            if (enabled) {
+                                c.hide(android.view.WindowInsets.Type.systemBars());
+                                c.setSystemBarsBehavior(android.view.WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+                            } else {
+                                c.show(android.view.WindowInsets.Type.systemBars());
+                            }
+                        }
+                    } else {
+                        android.view.View decor = window.getDecorView();
+                        if (enabled) {
+                            decor.setSystemUiVisibility(
+                                android.view.View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+                                | android.view.View.SYSTEM_UI_FLAG_FULLSCREEN
+                                | android.view.View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                                | android.view.View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                                | android.view.View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                                | android.view.View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
+                        } else {
+                            decor.setSystemUiVisibility(android.view.View.SYSTEM_UI_FLAG_VISIBLE);
+                        }
+                    }
+                } catch (Throwable t) {
+                    ok = false;
+                }
+                JSObject res = new JSObject();
+                res.put("ok", ok);
+                res.put("enabled", enabled);
+                call.resolve(res);
+            }
+        });
+    }
+
     @PluginMethod
     public void isAvailable(PluginCall call) {
         JSObject res = new JSObject();

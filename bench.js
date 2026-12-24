@@ -1077,6 +1077,120 @@ async function test13() {
   console.log('');
 }
 
+
+/* ---------------------------------------------------------------------------
+ * TEST 14 : Mode plein écran & gestes tactiles du Gremlin (GremlinTouchController)
+ * --------------------------------------------------------------------------- */
+async function test14() {
+  console.log('TEST 14 — Plein écran & interactions tactiles du Gremlin (GremlinTouchController)');
+  const { GremlinTouchController } = NeuroCore;
+  const eng = new NeuroCoreEngine({ seed: 1701 });
+  const g = eng.gremlin;
+  const gp = { x: 0.5, y: 0.58 };
+
+  // 1. Classification des zones
+  const zHead = GremlinTouchController.classifyZone({ x: 0.5, y: 0.46 }, gp);
+  const zBody = GremlinTouchController.classifyZone({ x: 0.5, y: 0.64 }, gp);
+  const zGround = GremlinTouchController.classifyZone({ x: 0.15, y: 0.80 }, gp);
+
+  // 2. Caresse par glissement avec throttle 550 ms
+  const tc = new GremlinTouchController();
+  let pets = 0;
+  const count = (acts, type) => acts.filter(a => a.type === type).length;
+  tc.pointerDown({ x: 0.5, y: 0.5 }, 0, gp);
+  for (let i = 1; i <= 12; i++) {
+    pets += count(tc.pointerMove({ x: 0.5 + i * 0.008, y: 0.5 + (i % 2) * 0.01 }, i * 150, gp), 'pet');
+  }
+  tc.pointerUp({ x: 0.6, y: 0.5 }, 1900, gp);
+  const petThrottleOk = pets >= 2 && pets <= 4;
+
+  // 3. Tapotements : tête → caresse, corps → bond, 4 taps rapides → agacement honnête
+  const t2 = new GremlinTouchController();
+  t2.pointerDown({ x: 0.5, y: 0.45 }, 0, gp);
+  const headTap = t2.pointerUp({ x: 0.5, y: 0.45 }, 80, gp);
+  const t3 = new GremlinTouchController();
+  t3.pointerDown({ x: 0.5, y: 0.64 }, 2000, gp);
+  const bodyTap = t3.pointerUp({ x: 0.5, y: 0.64 }, 2080, gp);
+  const rapid = [];
+  for (let i = 0; i < 3; i++) {
+    t3.pointerDown({ x: 0.5, y: 0.64 }, 2500 + i * 200, gp);
+    rapid.push(...t3.pointerUp({ x: 0.5, y: 0.64 }, 2560 + i * 200, gp));
+    rapid.push(...t3.tick(2600 + i * 200, gp));
+  }
+
+  // 4. Double-tap sur le Gremlin → parole
+  const t4 = new GremlinTouchController();
+  t4.pointerDown({ x: 0.5, y: 0.6 }, 5000, gp);
+  t4.pointerUp({ x: 0.5, y: 0.6 }, 5060, gp);
+  t4.pointerDown({ x: 0.51, y: 0.6 }, 5200, gp);
+  t4.pointerUp({ x: 0.51, y: 0.6 }, 5260, gp);
+  const dbl = t4.tick(5260 + 400, gp);
+
+  // 5. Appui long sur le sol → friandise ; effets réels sur le Gremlin
+  const t5 = new GremlinTouchController();
+  t5.setTool('feed');
+  t5.pointerDown({ x: 0.2, y: 0.78 }, 0, gp);
+  const early = t5.tick(300, gp);
+  const longActs = t5.tick(600, gp);
+  t5.pointerUp({ x: 0.2, y: 0.78 }, 700, gp);
+  const before = { hunger: g.hunger, energy: g.energy, affection: g.affection, da: eng.agent.lastDopamine };
+  g.setAutonomous(true);
+  if (longActs[0]) g.feed(longActs[0].x, longActs[0].y);
+  const foodPlaced = g.food.active;
+  let ate = false;
+  for (let i = 0; i < 120 && !ate; i++) {
+    g.tick({ learn: true });
+    if (g.lastReaction.type === 'eat') ate = true;
+  }
+  const after = { hunger: g.hunger, energy: g.energy, affection: g.affection, da: eng.agent.lastDopamine };
+
+  // 6. Lancer de balle : vélocité transmise, Gremlin court l'attraper
+  const t6 = new GremlinTouchController();
+  t6.setTool('play');
+  t6.pointerDown({ x: 0.2, y: 0.7 }, 0, gp);
+  t6.pointerMove({ x: 0.3, y: 0.66 }, 60, gp);
+  t6.pointerMove({ x: 0.42, y: 0.62 }, 120, gp);
+  const throwActs = t6.pointerUp({ x: 0.55, y: 0.58 }, 180, gp);
+  const throwAct = throwActs.find(a => a.type === 'throwToy');
+  let caught = false;
+  if (throwAct) {
+    g.play(throwAct.x, throwAct.y);
+    g.toy.vx = throwAct.vx; g.toy.vy = throwAct.vy;
+    for (let i = 0; i < 150 && !caught; i++) {
+      g.tick({ learn: true });
+      if (g.lastReaction.type === 'catch') caught = true;
+    }
+  }
+
+  // 7. Option fullscreenOnStart : défaut false, sérialisée v1.7, rétro-compat v1.6
+  const fsDefault = g.voicePrefs.fullscreenOnStart === false;
+  g.setVoicePrefs({ fullscreenOnStart: true });
+  const exp = eng.exportBrain();
+  const e2 = new NeuroCoreEngine({ seed: 3 });
+  e2.importBrain(exp);
+  const fsPersist = e2.gremlin.voicePrefs.fullscreenOnStart === true;
+  const v16 = JSON.parse(exp);
+  v16.version = '1.6.0';
+  delete v16.gremlin.voicePrefs.fullscreenOnStart;
+  const e3 = new NeuroCoreEngine({ seed: 4 });
+  e3.importBrain(v16);
+  const fsCompat = e3.gremlin.voicePrefs.fullscreenOnStart === false;
+
+  console.log('  Zones : tête=' + zHead + ', corps=' + zBody + ', sol=' + zGround + ' | caresses glissement (1,8 s) = ' + pets);
+  console.log('  Friandise : poursuivie=' + foodPlaced + ', mangée=' + ate + ' | faim ' + before.hunger.toFixed(3) + ' → ' + after.hunger.toFixed(3) +
+    ' | énergie ' + before.energy.toFixed(3) + ' → ' + after.energy.toFixed(3) + ' | affection ' + before.affection.toFixed(3) + ' → ' + after.affection.toFixed(3));
+  console.log('  Lancer : vx=' + (throwAct ? throwAct.vx.toFixed(4) : '—') + ', vy=' + (throwAct ? throwAct.vy.toFixed(4) : '—') + ' | attrapée=' + caught);
+
+  check('Classification tête / corps / sol', zHead === 'head' && zBody === 'body' && zGround === 'ground');
+  check('Caresse par glissement limitée par throttle (~550 ms)', petThrottleOk, 'pets=' + pets);
+  check('Tap tête → caresse + clignement, tap corps → bond, taps rapides → agacement', count(headTap, 'pet') === 1 && count(headTap, 'blink') === 1 && count(bodyTap, 'hop') === 1 && count(rapid, 'annoyed') === 1);
+  check('Double-tap sur le Gremlin → parole', count(dbl, 'speak') === 1);
+  check('Appui long sol (~550 ms) dépose une friandise poursuivie puis mangée (faim↓ énergie↑)', early.length === 0 && longActs.length === 1 && longActs[0].type === 'dropFood' && foodPlaced && ate && after.hunger < before.hunger + 0.3 && after.energy > before.energy - 0.3 && after.affection >= before.affection);
+  check('Lancer de balle avec vélocité + Gremlin l\'attrape', !!throwAct && Math.hypot(throwAct.vx, throwAct.vy) > 0.004 && caught);
+  check('fullscreenOnStart défaut false, persisté v1.7, rétro-compat v1.6', fsDefault && fsPersist && fsCompat);
+  console.log('');
+}
+
 test7().then(async () => {
   test8();
   await test9();
@@ -1084,8 +1198,9 @@ test7().then(async () => {
   await test11();
   await test12();
   await test13();
+  await test14();
   console.log('====================================================================');
-  console.log('  RÉSULTAT GLOBAL : ' + (allPassed ? 'TOUS LES BENCHMARKS RÉUSSIS (13/13)' : 'CERTAINS TESTS ONT ÉCHOUÉ'));
+  console.log('  RÉSULTAT GLOBAL : ' + (allPassed ? 'TOUS LES BENCHMARKS RÉUSSIS (14/14)' : 'CERTAINS TESTS ONT ÉCHOUÉ'));
   console.log('====================================================================');
   process.exit(allPassed ? 0 : 1);
 }).catch((e) => {

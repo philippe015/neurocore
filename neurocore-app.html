@@ -614,6 +614,67 @@
     height: 290px;
     touch-action: none;
     cursor: pointer;
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+  }
+  .fs-open-btn {
+    position: absolute; top: 8px; right: 8px; z-index: 3;
+    min-width: 44px; min-height: 44px; padding: 6px 12px;
+    border-radius: 12px; border: 1px solid rgba(56,189,248,0.45);
+    background: rgba(11,16,32,0.72); color: #e2e8f0; font-size: 13px; font-weight: 600;
+    backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); cursor: pointer;
+  }
+  .gremlin-fs {
+    position: fixed; inset: 0; width: 100vw; height: 100vh; height: 100dvh; z-index: 9000;
+    background: #070a12; overflow: hidden; overscroll-behavior: none;
+    touch-action: none; -webkit-user-select: none; user-select: none;
+    display: none;
+  }
+  .gremlin-fs.open { display: block; }
+  .gremlin-fs #gremlinCanvas { position: absolute; inset: 0; width: 100% !important; height: 100% !important; }
+  .fs-glass {
+    background: rgba(11,16,32,0.58); border: 1px solid rgba(148,163,184,0.28);
+    backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); border-radius: 14px;
+  }
+  .fs-top {
+    position: absolute; z-index: 4;
+    top: calc(env(safe-area-inset-top, 0px) + 8px);
+    left: calc(env(safe-area-inset-left, 0px) + 8px);
+    right: calc(env(safe-area-inset-right, 0px) + 8px);
+    display: flex; align-items: flex-start; justify-content: space-between; gap: 6px; pointer-events: none;
+  }
+  .fs-pills { display: flex; flex-wrap: wrap; gap: 5px; pointer-events: auto; min-width: 0; }
+  .fs-pill { font-size: 11px; font-family: var(--mono); padding: 5px 8px; border-radius: 999px; color: #e2e8f0; white-space: nowrap; max-width: 46vw; overflow: hidden; text-overflow: ellipsis; }
+  .fs-top-btns { display: flex; gap: 6px; pointer-events: auto; flex: 0 0 auto; }
+  .fs-icon-btn { min-width: 44px; min-height: 44px; border-radius: 12px; color: #e2e8f0; font-size: 17px; cursor: pointer; }
+  .fs-speech {
+    position: absolute; z-index: 4; left: 50%; transform: translateX(-50%);
+    bottom: calc(env(safe-area-inset-bottom, 0px) + 176px);
+    max-width: min(88vw, 520px); padding: 9px 14px; color: #f1f5f9; font-size: 14px; line-height: 1.35;
+    text-align: center; pointer-events: none; transition: box-shadow .2s;
+  }
+  .fs-speech.speaking { box-shadow: 0 0 0 2px rgba(56,189,248,0.55), 0 0 22px rgba(56,189,248,0.35); }
+  .fs-bottom {
+    position: absolute; z-index: 4;
+    bottom: calc(env(safe-area-inset-bottom, 0px) + 8px);
+    left: calc(env(safe-area-inset-left, 0px) + 8px);
+    right: calc(env(safe-area-inset-right, 0px) + 8px);
+    display: flex; flex-direction: column; gap: 6px; align-items: center;
+  }
+  .fs-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; padding: 6px; max-width: 100%; }
+  .fs-btn { min-height: 44px; min-width: 44px; padding: 6px 12px; border-radius: 12px; border: 1px solid rgba(148,163,184,0.3); background: rgba(15,23,42,0.62); color: #e2e8f0; font-size: 13px; font-weight: 600; cursor: pointer; }
+  .fs-btn.active { border-color: #38bdf8; background: rgba(56,189,248,0.22); color: #e0f2fe; }
+  .fs-chat { display: none; width: min(94vw, 560px); padding: 8px; gap: 6px; }
+  .fs-chat.open { display: flex; }
+  .fs-chat input { flex: 1 1 auto; min-width: 0; min-height: 44px; }
+  .fs-toast { position: absolute; z-index: 5; top: calc(env(safe-area-inset-top, 0px) + 62px); left: 50%; transform: translateX(-50%); padding: 6px 12px; font-size: 12px; color: #e2e8f0; opacity: 0; transition: opacity .2s; pointer-events: none; }
+  .fs-toast.show { opacity: 1; }
+  .gremlin-fs.pure .fs-pills, .gremlin-fs.pure .fs-bottom, .gremlin-fs.pure .fs-speech { display: none; }
+  @media (orientation: landscape) and (max-height: 480px) {
+    .fs-speech { bottom: calc(env(safe-area-inset-bottom, 0px) + 66px); font-size: 13px; }
+    .fs-bottom { flex-direction: row; flex-wrap: wrap; justify-content: center; }
+    .fs-btn { padding: 4px 10px; }
   }
   @media (max-width: 520px) {
     #gremlinCanvas { height: 248px; }
@@ -926,8 +987,8 @@
       <div class="brand">
         <div class="brand-mark">NC</div>
         <div>
-          <h1>NeuroCore <span class="badge accent">SNN v1.6</span></h1>
-          <div class="brand-sub">SNN v1.6 · Curiosité Wikipédia FR, Voix &amp; Auto-sauvegarde</div>
+          <h1>NeuroCore <span class="badge accent">SNN v1.7</span></h1>
+          <div class="brand-sub">SNN v1.7 · Plein écran tactile, Curiosité &amp; Voix</div>
         </div>
       </div>
       <div class="actions">
@@ -994,9 +1055,11 @@
           </div>
         </div>
 
-        <div class="gremlin-stage">
+        <div class="gremlin-stage" id="gremlinStage">
           <canvas id="gremlinCanvas" aria-label="Habitat interactif du Gremlin SNN"></canvas>
+          <button class="fs-open-btn" id="btnGremlinFullscreen" type="button" aria-label="Ouvrir le Gremlin en plein écran">⛶ Plein écran</button>
         </div>
+        <label class="check-tap hint"><input id="chkFullscreenStart" type="checkbox"><span>Ouvrir en plein écran au démarrage (après votre premier toucher)</span></label>
 
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
           <span class="save-pill" id="gremlinSavePill">Auto-sauvegarde · initialisation…</span>
@@ -1546,6 +1609,38 @@ brain.importBrain(sauvegarde);</pre>
 <div class="toast" id="toast"></div>
 
 <!-- Moteur NeuroCore embarqué pour fonctionnement 100% hors ligne -->
+  <div class="gremlin-fs" id="gremlinFullscreen" role="dialog" aria-label="Gremlin SNN en plein écran" aria-hidden="true">
+    <div class="fs-top">
+      <div class="fs-pills">
+        <span class="fs-pill fs-glass" id="fsPillName">Gremlin</span>
+        <span class="fs-pill fs-glass" id="fsPillEnergy">Énergie —</span>
+        <span class="fs-pill fs-glass" id="fsPillCortex">Cortex —</span>
+        <span class="fs-pill fs-glass" id="fsPillSave">Auto-sauvegarde</span>
+        <span class="fs-pill fs-glass" id="fsPillCuriosity">Curiosité : OFF</span>
+      </div>
+      <div class="fs-top-btns">
+        <button class="fs-icon-btn fs-glass" id="btnFsPure" type="button" aria-label="Masquer ou afficher l’interface" aria-pressed="false">👁</button>
+        <button class="fs-icon-btn fs-glass" id="btnFsExit" type="button" aria-label="Quitter le plein écran">✕</button>
+      </div>
+    </div>
+    <div class="fs-toast fs-glass" id="fsToast" role="status"></div>
+    <div class="fs-speech fs-glass" id="fsSpeech" aria-live="polite"></div>
+    <div class="fs-bottom">
+      <div class="fs-chat fs-glass" id="fsChat">
+        <input id="fsChatInput" type="text" placeholder="Parler au Gremlin…" autocomplete="off">
+        <button class="fs-btn" id="btnFsChatSend" type="button">Envoyer</button>
+      </div>
+      <div class="fs-row fs-glass">
+        <button class="fs-btn active" id="btnFsToolPet" type="button" data-tool="pet">👆 Caresser</button>
+        <button class="fs-btn" id="btnFsToolFeed" type="button" data-tool="feed">🍎 Nourrir</button>
+        <button class="fs-btn" id="btnFsToolPlay" type="button" data-tool="play">🎾 Jouer</button>
+        <button class="fs-btn" id="btnFsSpeak" type="button">🗣 Parler</button>
+        <button class="fs-btn" id="btnFsSleep" type="button">🌙 Dormir</button>
+        <button class="fs-btn" id="btnFsChat" type="button">💬 Discuter</button>
+        <button class="fs-btn" id="btnFsCuriosity" type="button">🧭 Curiosité</button>
+      </div>
+    </div>
+  </div>
 <script>
 /**
  * NeuroCore — Moteur réel de réseau de neurones impulsionnels (SNN) auto-apprenant
@@ -1571,7 +1666,7 @@ brain.importBrain(sauvegarde);</pre>
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
 
-  const VERSION = '1.6.0';
+  const VERSION = '1.7.0';
 
   function clamp(v, lo, hi) {
     return v < lo ? lo : (v > hi ? hi : v);
@@ -3969,7 +4064,8 @@ brain.importBrain(sauvegarde);</pre>
         beepFallback: vp.beepFallback !== undefined ? !!vp.beepFallback : true,
         rate: vp.rate !== undefined ? clamp(Number(vp.rate) || 1.0, 0.5, 2.0) : 1.0,
         pitch: vp.pitch !== undefined ? clamp(Number(vp.pitch) || 1.15, 0.5, 2.0) : 1.15,
-        voiceURI: typeof vp.voiceURI === 'string' ? vp.voiceURI.slice(0, 160) : ''
+        voiceURI: typeof vp.voiceURI === 'string' ? vp.voiceURI.slice(0, 160) : '',
+        fullscreenOnStart: !!vp.fullscreenOnStart
       };
       this.speechHistory = Array.isArray(o.speechHistory)
         ? o.speechHistory.slice(-16).map(h => ({
@@ -3991,6 +4087,7 @@ brain.importBrain(sauvegarde);</pre>
       if (patch.rate !== undefined) this.voicePrefs.rate = clamp(Number(patch.rate) || 1.0, 0.5, 2.0);
       if (patch.pitch !== undefined) this.voicePrefs.pitch = clamp(Number(patch.pitch) || 1.15, 0.5, 2.0);
       if (patch.voiceURI !== undefined) this.voicePrefs.voiceURI = String(patch.voiceURI || '').slice(0, 160);
+      if (patch.fullscreenOnStart !== undefined) this.voicePrefs.fullscreenOnStart = !!patch.fullscreenOnStart;
       return { ...this.voicePrefs };
     }
 
@@ -4551,6 +4648,26 @@ brain.importBrain(sauvegarde);</pre>
           this.gazeTarget = { x: this.toy.x, y: this.toy.y };
         }
 
+        // Friandise lancée (mode tactile v1.7) : glisse puis s'arrête, le Gremlin la poursuit
+        if (this.food.active && (Math.abs(this.food.vx || 0) > 0.0005 || Math.abs(this.food.vy || 0) > 0.0005)) {
+          this.food.x += this.food.vx;
+          this.food.y += this.food.vy;
+          this.food.vy += 0.0012;
+          if (this.food.x < 0.12 || this.food.x > 0.88) { this.food.vx *= -0.7; this.food.x = clamp(this.food.x, 0.12, 0.88); }
+          if (this.food.y < 0.36 || this.food.y > 0.82) { this.food.vy *= -0.55; this.food.y = clamp(this.food.y, 0.36, 0.82); }
+          this.food.vx *= 0.93;
+          this.food.vy *= 0.93;
+        }
+        // Suivi doux du doigt / zone d'intérêt (mode tactile v1.7)
+        if (this.touchInterest && !this.food.active && !this.toy.active) {
+          const ix = this.touchInterest.x - this.pos.x;
+          const iy = this.touchInterest.y - this.pos.y;
+          const id = Math.hypot(ix, iy) || 1;
+          if (id > 0.06) {
+            vx += (ix / id) * 0.016;
+            vy += (iy / id) * 0.012;
+          }
+        }
         this.vel.x = this.vel.x * 0.45 + vx * 0.55;
         this.vel.y = this.vel.y * 0.45 + vy * 0.55;
         this.pos.x = clamp(this.pos.x + this.vel.x, 0.14, 0.86);
@@ -7209,6 +7326,204 @@ brain.importBrain(sauvegarde);</pre>
     }
   }
 
+
+  /* =========================================================================
+   * 12. GremlinTouchController (v1.7) — Classification pure des gestes tactiles
+   *     (suivi du doigt, caresse, tapotement, double-tap, appui long, lancer).
+   *     Ne dépend d'aucun DOM : testable en Node. L'UI applique les actions.
+   * ========================================================================= */
+  class GremlinTouchController {
+    constructor(opts) {
+      const o = opts || {};
+      this.tool = 'pet'; // 'pet' | 'feed' | 'play'
+      this.longPressMs = o.longPressMs || 550;
+      this.doubleTapMs = o.doubleTapMs || 340;
+      this.petThrottleMs = o.petThrottleMs || 550;
+      this.rapidWindowMs = o.rapidWindowMs || 1100;
+      this.moveThreshold = o.moveThreshold || 0.035;
+      this.down = null;          // { x, y, t, zone }
+      this.moved = false;
+      this.longFired = false;
+      this.lastPetMs = -1e9;
+      this.lastTap = null;       // { t, zone, onGremlin }
+      this.bodyTaps = [];        // timestamps of rapid body taps
+      this.samples = [];         // recent move samples for throw velocity
+      this.pointer = null;       // last pointer position (gaze)
+    }
+
+    setTool(tool) {
+      if (tool === 'pet' || tool === 'feed' || tool === 'play') this.tool = tool;
+      return this.tool;
+    }
+
+    /** Zone touchée : 'head' (haut du Gremlin), 'body' (bas du Gremlin) ou 'ground'. */
+    static classifyZone(p, gpos) {
+      const dx = p.x - gpos.x;
+      const dy = p.y - gpos.y;
+      // Corps dessiné ~ rayon 0.17 en x, tête jusqu'à ~0.20 au-dessus du centre
+      const inside = Math.abs(dx) < 0.19 && dy > -0.24 && dy < 0.17;
+      if (!inside) return 'ground';
+      return dy < -0.035 ? 'head' : 'body';
+    }
+
+    pointerDown(p, t, gpos) {
+      this.down = { x: p.x, y: p.y, t, zone: GremlinTouchController.classifyZone(p, gpos) };
+      this.moved = false;
+      this.longFired = false;
+      this.samples = [{ x: p.x, y: p.y, t }];
+      this.pointer = { x: p.x, y: p.y };
+      return [{ type: 'gaze', x: p.x, y: p.y }, { type: 'interest', x: p.x, y: p.y }];
+    }
+
+    pointerMove(p, t, gpos) {
+      this.pointer = { x: p.x, y: p.y };
+      const actions = [{ type: 'gaze', x: p.x, y: p.y }];
+      if (!this.down) {
+        // Survol (souris) : suit simplement du regard
+        return actions;
+      }
+      this.samples.push({ x: p.x, y: p.y, t });
+      if (this.samples.length > 8) this.samples.shift();
+      const dist = Math.hypot(p.x - this.down.x, p.y - this.down.y);
+      if (dist > this.moveThreshold) this.moved = true;
+      const zone = GremlinTouchController.classifyZone(p, gpos);
+      if (this.moved && (zone === 'head' || zone === 'body') && (this.down.zone !== 'ground' || this.tool === 'pet')) {
+        if (t - this.lastPetMs >= this.petThrottleMs) {
+          this.lastPetMs = t;
+          actions.push({ type: 'pet', intensity: 0.6, source: 'stroke', x: p.x, y: p.y });
+        }
+      } else if (this.moved) {
+        actions.push({ type: 'trail', x: p.x, y: p.y });
+      }
+      actions.push({ type: 'interest', x: p.x, y: p.y });
+      return actions;
+    }
+
+    /** À appeler périodiquement pendant l'appui pour détecter l'appui long. */
+    tick(t, gpos) {
+      const flushed = this._flushPendingSpeak(t);
+      if (!this.down || this.moved || this.longFired) return flushed;
+      if (t - this.down.t < this.longPressMs) return [];
+      this.longFired = true;
+      if (this.down.zone === 'ground') {
+        return [{ type: 'dropFood', x: this.down.x, y: this.down.y, source: 'longpress' }];
+      }
+      return [{ type: 'pet', intensity: 1.0, source: 'longpress', x: this.down.x, y: this.down.y }];
+    }
+
+    _throwVelocity() {
+      const s = this.samples;
+      if (s.length < 2) return { vx: 0, vy: 0 };
+      const a = s[0], b = s[s.length - 1];
+      const dt = Math.max(16, b.t - a.t) / 1000;
+      // px normalisés / s → vitesse par tick (~0.38 s)
+      let vx = ((b.x - a.x) / dt) * 0.05;
+      let vy = ((b.y - a.y) / dt) * 0.05;
+      const sp = Math.hypot(vx, vy);
+      const max = 0.06;
+      if (sp > max) { vx *= max / sp; vy *= max / sp; }
+      return { vx, vy };
+    }
+
+    pointerUp(p, t, gpos) {
+      const d = this.down;
+      this.down = null;
+      if (!d) return [];
+      const actions = [];
+      const wasMoved = this.moved;
+      const wasLong = this.longFired;
+      this.moved = false;
+      this.longFired = false;
+      if (wasLong) return [{ type: 'interestEnd' }];
+
+      if (wasMoved) {
+        const v = this._throwVelocity();
+        const speed = Math.hypot(v.vx, v.vy);
+        if (this.tool === 'play' && speed > 0.004) {
+          actions.push({ type: 'throwToy', x: d.x, y: d.y, vx: v.vx, vy: v.vy });
+        } else if (this.tool === 'feed' && speed > 0.004) {
+          actions.push({ type: 'throwFood', x: d.x, y: d.y, vx: v.vx, vy: v.vy });
+        } else if (d.zone !== 'ground') {
+          if (t - this.lastPetMs >= this.petThrottleMs) {
+            this.lastPetMs = t;
+            actions.push({ type: 'pet', intensity: 0.7, source: 'stroke', x: p.x, y: p.y });
+          }
+        } else {
+          actions.push({ type: 'gaze', x: p.x, y: p.y });
+        }
+        actions.push({ type: 'interestEnd' });
+        return actions;
+      }
+
+      // Tapotement
+      const zone = d.zone;
+      const onGremlin = zone !== 'ground';
+      // Tapotements rapides sur le corps : comptés avant le double-tap pour ne pas les confondre
+      if (zone === 'body') {
+        this.bodyTaps = this.bodyTaps.filter(ts => t - ts <= this.rapidWindowMs);
+      }
+      const isDouble = this.lastTap && (t - this.lastTap.t) <= this.doubleTapMs && this.lastTap.onGremlin && onGremlin;
+      if (isDouble) {
+        // Parole différée : confirmée par tick() si aucun tapotement supplémentaire n'arrive
+        this.lastTap = null;
+        this.pendingSpeak = { t, x: d.x, y: d.y, zone };
+        if (zone === 'body') this.bodyTaps.push(t);
+        actions.push({ type: 'interestEnd' });
+        return actions;
+      }
+      if (this.pendingSpeak) {
+        // 3e tapotement rapide : annule la parole différée
+        this.pendingSpeak = null;
+        this.lastTap = { t, zone, onGremlin };
+        if (zone === 'body') {
+          this.bodyTaps.push(t);
+          if (this.bodyTaps.length >= 3) { this.bodyTaps = []; actions.push({ type: 'annoyed', x: d.x, y: d.y }); }
+          else actions.push({ type: 'hop', x: d.x, y: d.y });
+        }
+        actions.push({ type: 'interestEnd' });
+        return actions;
+      }
+      this.lastTap = { t, zone, onGremlin };
+
+      if (zone === 'head') {
+        actions.push({ type: 'pet', intensity: 0.55, source: 'tapHead', x: d.x, y: d.y });
+        actions.push({ type: 'blink' });
+      } else if (zone === 'body') {
+        this.bodyTaps.push(t);
+        if (this.bodyTaps.length >= 4) {
+          this.bodyTaps = [];
+          actions.push({ type: 'annoyed', x: d.x, y: d.y });
+        } else {
+          actions.push({ type: 'hop', x: d.x, y: d.y });
+        }
+      } else if (this.tool === 'feed') {
+        actions.push({ type: 'dropFood', x: d.x, y: d.y, source: 'tap' });
+      } else if (this.tool === 'play') {
+        actions.push({ type: 'dropToy', x: d.x, y: d.y, source: 'tap' });
+      } else {
+        actions.push({ type: 'wave', x: d.x, y: d.y });
+      }
+      actions.push({ type: 'interestEnd' });
+      return actions;
+    }
+
+    _flushPendingSpeak(t) {
+      if (!this.pendingSpeak) return [];
+      if (t - this.pendingSpeak.t < this.doubleTapMs) return [];
+      const p = this.pendingSpeak;
+      this.pendingSpeak = null;
+      this.bodyTaps = [];
+      return [{ type: 'speak', x: p.x, y: p.y }];
+    }
+
+    pointerCancel() {
+      this.down = null;
+      this.moved = false;
+      this.longFired = false;
+      return [{ type: 'interestEnd' }];
+    }
+  }
+
   return {
     VERSION,
     SeededRNG,
@@ -7231,7 +7546,8 @@ brain.importBrain(sauvegarde);</pre>
     GremlinVoice,
     NeuroSaveManager,
     computeChecksum,
-    CuriosityEngine
+    CuriosityEngine,
+    GremlinTouchController
   };
 }));
 
@@ -7244,6 +7560,7 @@ brain.importBrain(sauvegarde);</pre>
 
   const STORAGE_KEY = 'neurocore_brain_v1';
   const engine = new window.NeuroCore.NeuroCoreEngine({ seed: 2026 });
+  window.__neurocoreEngine = engine; // lecture seule pour diagnostics/tests (même instance)
   let activeTab = 'gremlin';
   let saveTimer = null;
   let agentTimer = null;
@@ -7360,7 +7677,7 @@ brain.importBrain(sauvegarde);</pre>
             const res = await saveManager.restoreSnapshot(s.key);
             if (res.ok) {
               refreshAll();
-              if (typeof syncVoiceControlsFromPrefs === 'function') syncVoiceControlsFromPrefs(); if (typeof bindCuriosityCallbacks === 'function') { bindCuriosityCallbacks(); syncCuriosityControlsFromEngine(); }
+              if (typeof syncVoiceControlsFromPrefs === 'function') syncVoiceControlsFromPrefs(); if (typeof bindCuriosityCallbacks === 'function') { bindCuriosityCallbacks(); syncCuriosityControlsFromEngine(); } if (typeof syncFullscreenPrefUI === 'function') syncFullscreenPrefUI();
               toast('Snapshot « ' + s.key + ' » restauré (' + (res.summary ? res.summary.words : 0) + ' mots).');
             } else {
               toast('Impossible de restaurer : ' + (res.reason || 'erreur'));
@@ -7407,7 +7724,7 @@ brain.importBrain(sauvegarde);</pre>
   saveManager.loadBest().then((res) => {
     if (res && res.restored) {
       refreshAll();
-      if (typeof syncVoiceControlsFromPrefs === 'function') syncVoiceControlsFromPrefs(); if (typeof bindCuriosityCallbacks === 'function') { bindCuriosityCallbacks(); syncCuriosityControlsFromEngine(); }
+      if (typeof syncVoiceControlsFromPrefs === 'function') syncVoiceControlsFromPrefs(); if (typeof bindCuriosityCallbacks === 'function') { bindCuriosityCallbacks(); syncCuriosityControlsFromEngine(); } if (typeof syncFullscreenPrefUI === 'function') syncFullscreenPrefUI();
       if (res.recoveredFromBackup) {
         toast('⚠ Cerveau récupéré automatiquement depuis ' + res.key + ' (' + res.sourceLabel + ') !');
       }
@@ -7562,7 +7879,7 @@ brain.importBrain(sauvegarde);</pre>
         engine.importBrain(String(reader.result));
         await saveManager.flushNow({ reason: 'import', force: true });
         refreshAll();
-        if (typeof syncVoiceControlsFromPrefs === 'function') syncVoiceControlsFromPrefs(); if (typeof bindCuriosityCallbacks === 'function') { bindCuriosityCallbacks(); syncCuriosityControlsFromEngine(); }
+        if (typeof syncVoiceControlsFromPrefs === 'function') syncVoiceControlsFromPrefs(); if (typeof bindCuriosityCallbacks === 'function') { bindCuriosityCallbacks(); syncCuriosityControlsFromEngine(); } if (typeof syncFullscreenPrefUI === 'function') syncFullscreenPrefUI();
         toast('Cerveau importé (sauvegarde précédente conservée en backup_1).');
       } catch (err) {
         toast('Erreur import JSON : ' + err.message);
@@ -7579,7 +7896,7 @@ brain.importBrain(sauvegarde);</pre>
     engine.importBrain(fresh.exportBrain());
     await saveManager.flushNow({ reason: 'manual_reset', force: true });
     refreshAll();
-    if (typeof syncVoiceControlsFromPrefs === 'function') syncVoiceControlsFromPrefs(); if (typeof bindCuriosityCallbacks === 'function') { bindCuriosityCallbacks(); syncCuriosityControlsFromEngine(); }
+    if (typeof syncVoiceControlsFromPrefs === 'function') syncVoiceControlsFromPrefs(); if (typeof bindCuriosityCallbacks === 'function') { bindCuriosityCallbacks(); syncCuriosityControlsFromEngine(); } if (typeof syncFullscreenPrefUI === 'function') syncFullscreenPrefUI();
     toast('Réseaux réinitialisés (ancien cerveau conservé dans backup_1).');
   });
 
@@ -8472,10 +8789,11 @@ brain.importBrain(sauvegarde);</pre>
     const gy = gremlinSmoothPos.y * H;
     const speed = Math.hypot(g.vel.x, g.vel.y);
     const breath = Math.sin(gremlinAnimTime * (g.sleeping ? 1.8 : 3.6)) * (g.sleeping ? 2.2 : 3.0);
-    const hop = g.sleeping ? 0 : Math.abs(Math.sin(gremlinAnimTime * 9)) * Math.min(10, speed * 260);
+    const hopTap = performance.now() < gremlinHopUntil ? Math.sin(((gremlinHopUntil - performance.now()) / 520) * Math.PI) * 26 : 0;
+    const hop = (g.sleeping ? 0 : Math.abs(Math.sin(gremlinAnimTime * 9)) * Math.min(10, speed * 260)) + hopTap;
     const cx = gx;
     const cy = gy - hop + breath * 0.5;
-    const scale = Math.min(W, H) < 270 ? 0.88 : 1.02;
+    const scale = (Math.min(W, H) < 270 ? 0.88 : 1.02) * (gremlinFsOpen ? Math.max(1.25, Math.min(2.4, Math.min(W, H) / 300)) : 1);
 
     // Aura synaptique proportionnelle au taux de décharge SNN
     const hz = g.brain.firingRateHz || 0;
@@ -8698,6 +9016,22 @@ brain.importBrain(sauvegarde);</pre>
     }
     ctx.restore();
 
+    // Ondes synaptiques sous le doigt (mode tactile v1.7)
+    for (let i = gremlinTouchFx.length - 1; i >= 0; i--) {
+      const fx = gremlinTouchFx[i];
+      fx.life += dt;
+      if (fx.life >= fx.maxLife) { gremlinTouchFx.splice(i, 1); continue; }
+      const p = fx.life / fx.maxLife;
+      ctx.save();
+      ctx.globalAlpha = (1 - p) * 0.75;
+      ctx.strokeStyle = fx.wave ? '#38bdf8' : '#a5f3fc';
+      ctx.lineWidth = fx.wave ? 2.2 : 1.4;
+      ctx.beginPath();
+      ctx.arc(fx.x * W, fx.y * H, 6 + p * (fx.wave ? 70 : 26), 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
     // 6. Symboles flottants animés (♥, ✦, !, zZz, ♪, 🍖)
     for (let i = gremlinFloaters.length - 1; i >= 0; i--) {
       const fl = gremlinFloaters[i];
@@ -8727,47 +9061,132 @@ brain.importBrain(sauvegarde);</pre>
 
   function clamp(v, lo, hi) { return v < lo ? lo : (v > hi ? hi : v); }
 
-  // Interactions tactiles directes sur le canvas du Gremlin
+  // Interactions tactiles directes sur le canvas du Gremlin (v1.7 : gestes classés par GremlinTouchController)
   const gCanvas = $('gremlinCanvas');
+  const gremlinTouch = new window.NeuroCore.GremlinTouchController();
+  let gremlinHopUntil = 0;
+  const gremlinTouchFx = []; // ondes lumineuses sous le doigt
   function canvasNormPos(e) {
     const r = gCanvas.getBoundingClientRect();
     return {
-      x: clamp((e.clientX - r.left) / Math.max(1, r.width), 0.05, 0.95),
-      y: clamp((e.clientY - r.top) / Math.max(1, r.height), 0.08, 0.92)
+      x: clamp((e.clientX - r.left) / Math.max(1, r.width), 0.02, 0.98),
+      y: clamp((e.clientY - r.top) / Math.max(1, r.height), 0.03, 0.97)
     };
   }
-  gCanvas.addEventListener('pointerdown', (e) => {
-    gremlinPointerDown = true;
-    const p = canvasNormPos(e);
-    engine.gremlin.gazeTarget = p;
-    const dist = Math.hypot(p.x - gremlinSmoothPos.x, p.y - gremlinSmoothPos.y);
-    if (dist < 0.22) {
-      engine.gremlin.pet(0.9);
-      spawnGremlinFloater('♥', p.x, p.y - 0.05, '#f472b6');
+  function fsToast(msg) {
+    const el = $('fsToast');
+    if (!el || !$('gremlinFullscreen').classList.contains('open')) return;
+    el.textContent = msg;
+    el.classList.add('show');
+    clearTimeout(fsToast._t);
+    fsToast._t = setTimeout(() => el.classList.remove('show'), 1800);
+  }
+  function vibrateSoft(ms) { try { if (navigator.vibrate) navigator.vibrate(ms); } catch (e) {} }
+  function applyGremlinTouchActions(actions) {
+    const g = engine.gremlin;
+    let changed = false;
+    (actions || []).forEach((a) => {
+      if (a.type === 'gaze') {
+        g.gazeTarget = { x: a.x, y: a.y };
+      } else if (a.type === 'interest') {
+        g.touchInterest = { x: a.x, y: a.y };
+        gremlinTouchFx.push({ x: a.x, y: a.y, life: 0, maxLife: 0.55 });
+        if (gremlinTouchFx.length > 24) gremlinTouchFx.shift();
+      } else if (a.type === 'interestEnd') {
+        g.touchInterest = null;
+      } else if (a.type === 'trail') {
+        gremlinTouchFx.push({ x: a.x, y: a.y, life: 0, maxLife: 0.5 });
+      } else if (a.type === 'pet') {
+        g.pet(a.intensity || 0.7);
+        spawnGremlinFloater('♥', a.x, a.y - 0.05, '#f472b6');
+        spawnGremlinFloater('✦', a.x + 0.03, a.y - 0.02, '#fbbf24');
+        vibrateSoft(12);
+        fsToast('Caresse · +DA');
+        changed = true;
+      } else if (a.type === 'blink') {
+        gremlinBlinkTimer = 0; gremlinBlinkOpen = 0.2;
+      } else if (a.type === 'hop') {
+        g.curiosity = Math.min(1, g.curiosity + 0.06);
+        g.affection = Math.min(1, g.affection + 0.02);
+        gremlinHopUntil = performance.now() + 520;
+        spawnGremlinFloater('♪', gremlinSmoothPos.x, gremlinSmoothPos.y - 0.16, '#fbbf24');
+        changed = true;
+      } else if (a.type === 'annoyed') {
+        g.speech = 'Doucement… je préfère les caresses ou jouer à la balle !';
+        spawnGremlinFloater('?', gremlinSmoothPos.x, gremlinSmoothPos.y - 0.16, '#f87171');
+        fsToast('Tapotements rapides : le Gremlin est étonné');
+        changed = true;
+      } else if (a.type === 'speak') {
+        gremlinSpeakSpontaneousUI();
+      } else if (a.type === 'dropFood') {
+        g.feed(a.x, a.y);
+        spawnGremlinFloater('🍎', a.x, a.y - 0.04, '#22c55e');
+        fsToast(a.source === 'longpress' ? 'Friandise déposée (appui long)' : 'Friandise déposée');
+        changed = true;
+      } else if (a.type === 'throwFood') {
+        g.feed(a.x, a.y);
+        g.food.vx = a.vx; g.food.vy = a.vy;
+        spawnGremlinFloater('🍎', a.x, a.y - 0.04, '#22c55e');
+        fsToast('Friandise lancée !');
+        changed = true;
+      } else if (a.type === 'dropToy') {
+        g.play(a.x, a.y);
+        spawnGremlinFloater('🎾', a.x, a.y - 0.04, '#fbbf24');
+        fsToast('Balle lancée !');
+        changed = true;
+      } else if (a.type === 'throwToy') {
+        g.play(a.x, a.y);
+        g.toy.vx = a.vx; g.toy.vy = a.vy;
+        spawnGremlinFloater('🎾', a.x, a.y - 0.04, '#fbbf24');
+        fsToast('Balle lancée !');
+        changed = true;
+      } else if (a.type === 'wave') {
+        g.gazeTarget = { x: a.x, y: a.y };
+        g.touchInterest = { x: a.x, y: a.y };
+        gremlinTouchFx.push({ x: a.x, y: a.y, life: 0, maxLife: 1.1, wave: true });
+        spawnGremlinFloater('✦', a.x, a.y, '#38bdf8');
+      }
+    });
+    if (changed) {
       renderGremlinStats();
       refreshTelemetryAndDiag();
       scheduleAutoSave();
-    } else {
-      spawnGremlinFloater('✦', p.x, p.y, '#38bdf8');
     }
+  }
+  function gremlinSpeakSpontaneousUI() {
+    const res = engine.gremlin.speakSpontaneous();
+    spawnGremlinFloater('🗣', gremlinSmoothPos.x, gremlinSmoothPos.y - 0.16, '#a78bfa');
+    renderGremlinStats();
+    if (typeof renderSpeechHistory === 'function') renderSpeechHistory();
+    speakGremlinText(res.reply, false);
+    scheduleAutoSave();
+    return res;
+  }
+  gCanvas.addEventListener('pointerdown', (e) => {
+    gremlinPointerDown = true;
+    try { gCanvas.setPointerCapture(e.pointerId); } catch (err) {}
+    const gp = { x: gremlinSmoothPos.x, y: gremlinSmoothPos.y };
+    applyGremlinTouchActions(gremlinTouch.pointerDown(canvasNormPos(e), performance.now(), gp));
   });
   gCanvas.addEventListener('pointermove', (e) => {
-    const p = canvasNormPos(e);
-    engine.gremlin.gazeTarget = p;
-    if (gremlinPointerDown) {
-      const now = Date.now();
-      const dist = Math.hypot(p.x - gremlinSmoothPos.x, p.y - gremlinSmoothPos.y);
-      if (dist < 0.22 && now - gremlinLastStrokeMs > 420) {
-        gremlinLastStrokeMs = now;
-        engine.gremlin.pet(0.6);
-        spawnGremlinFloater('♥', p.x, p.y - 0.06, '#f472b6');
-        renderGremlinStats();
-        refreshTelemetryAndDiag();
-      }
-    }
+    const gp = { x: gremlinSmoothPos.x, y: gremlinSmoothPos.y };
+    applyGremlinTouchActions(gremlinTouch.pointerMove(canvasNormPos(e), performance.now(), gp));
   });
-  gCanvas.addEventListener('pointerup', () => { gremlinPointerDown = false; });
-  gCanvas.addEventListener('pointercancel', () => { gremlinPointerDown = false; });
+  gCanvas.addEventListener('pointerup', (e) => {
+    gremlinPointerDown = false;
+    const gp = { x: gremlinSmoothPos.x, y: gremlinSmoothPos.y };
+    applyGremlinTouchActions(gremlinTouch.pointerUp(canvasNormPos(e), performance.now(), gp));
+  });
+  gCanvas.addEventListener('pointercancel', () => {
+    gremlinPointerDown = false;
+    applyGremlinTouchActions(gremlinTouch.pointerCancel());
+  });
+  gCanvas.addEventListener('contextmenu', (e) => e.preventDefault());
+  setInterval(() => {
+    if (!gremlinTouch.down && !gremlinTouch.pendingSpeak) return;
+    const gp = { x: gremlinSmoothPos.x, y: gremlinSmoothPos.y };
+    applyGremlinTouchActions(gremlinTouch.tick(performance.now(), gp));
+  }, 60);
 
   // Boutons d'interaction du Gremlin
   $('gremlinNameInput').addEventListener('change', () => {
@@ -9341,8 +9760,9 @@ brain.importBrain(sauvegarde);</pre>
   function gremlinFrame(now) {
     const dt = Math.min(0.06, Math.max(0.008, (now - lastFrameMs) / 1000));
     lastFrameMs = now;
-    if (activeTab === 'gremlin') {
+    if (activeTab === 'gremlin' || gremlinFsOpen) {
       drawGremlinScene(dt);
+      if (gremlinFsOpen) updateFullscreenHud();
     }
     requestAnimationFrame(gremlinFrame);
   }
@@ -9613,6 +10033,156 @@ brain.importBrain(sauvegarde);</pre>
   $('chatInput').addEventListener('keydown',(event)=>{ if(event.key==='Enter'){event.preventDefault();runLearnedChat();} });
   $('btnChatClear').addEventListener('click',()=>{ $('chatMessages').replaceChildren(); appendChatBubble('bot','Historique du chat effacé. Le cerveau appris reste inchangé.'); $('chatStatus').textContent='Le chat est prêt à tester les connaissances séquentielles du réseau.'; });
   renderWebHistory();
+
+  /* ===================== Plein écran Gremlin + tactile (v1.7) ===================== */
+  let gremlinFsOpen = false;
+  let gremlinFsPure = false;
+  let gremlinFsHistoryPushed = false;
+  let gremlinFsStartArmed = false;
+  const fsOverlay = $('gremlinFullscreen');
+  const gremlinStageEl = $('gremlinStage');
+
+  function nativePlugin() {
+    try { return window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.GremlinNative; } catch (e) { return null; }
+  }
+  function setNativeImmersive(enabled) {
+    const p = nativePlugin();
+    if (p && typeof p.setImmersiveMode === 'function') {
+      try { Promise.resolve(p.setImmersiveMode({ enabled: !!enabled })).catch(() => {}); } catch (e) {}
+    }
+  }
+  function updateFullscreenHud() {
+    if (!gremlinFsOpen || !engine.gremlin) return;
+    const g = engine.gremlin.getState();
+    $('fsPillName').textContent = g.name + ' · ' + g.mood;
+    $('fsPillEnergy').textContent = 'Énergie ' + Math.round(g.energy * 100) + '%';
+    $('fsPillCortex').textContent = 'Cortex ' + (g.cortex ? g.cortex.indexPct : 0) + '%';
+    $('fsPillSave').textContent = ($('gremlinSavePill').textContent || 'Auto-sauvegarde').replace('Auto-sauvegarde · ', '💾 ');
+    $('fsPillCuriosity').textContent = ($('gremlinCuriosityPill').textContent || '🧭 Curiosité : OFF');
+    const sp = $('fsSpeech');
+    sp.textContent = g.speech || '';
+    sp.classList.toggle('speaking', !!gremlinIsSpeaking);
+    $('btnFsSleep').textContent = g.sleeping ? '☀ Réveil' : '🌙 Dormir';
+  }
+  function openGremlinFullscreen(fromGesture) {
+    if (gremlinFsOpen) return;
+    gremlinFsOpen = true;
+    fsOverlay.appendChild(gCanvas);
+    fsOverlay.classList.add('open');
+    fsOverlay.setAttribute('aria-hidden', 'false');
+    document.body.style.overflow = 'hidden';
+    if (fromGesture) {
+      try {
+        const el = document.documentElement;
+        if (!document.fullscreenElement && el.requestFullscreen) {
+          const pr = el.requestFullscreen({ navigationUI: 'hide' });
+          if (pr && pr.catch) pr.catch(() => {});
+        }
+      } catch (e) {}
+      setNativeImmersive(true);
+    }
+    try { history.pushState({ neurocoreFs: true }, ''); gremlinFsHistoryPushed = true; } catch (e) {}
+    updateFullscreenHud();
+  }
+  function closeGremlinFullscreen(opts) {
+    if (!gremlinFsOpen) return;
+    const o = opts || {};
+    gremlinFsOpen = false;
+    gremlinFsPure = false;
+    fsOverlay.classList.remove('open', 'pure');
+    fsOverlay.setAttribute('aria-hidden', 'true');
+    $('btnFsPure').setAttribute('aria-pressed', 'false');
+    $('fsChat').classList.remove('open');
+    gremlinStageEl.insertBefore(gCanvas, $('btnGremlinFullscreen'));
+    document.body.style.overflow = '';
+    engine.gremlin.touchInterest = null;
+    try { if (document.fullscreenElement && document.exitFullscreen) { const pr = document.exitFullscreen(); if (pr && pr.catch) pr.catch(() => {}); } } catch (e) {}
+    setNativeImmersive(false);
+    if (gremlinFsHistoryPushed && !o.fromPop) {
+      gremlinFsHistoryPushed = false;
+      try { history.back(); } catch (e) {}
+    } else {
+      gremlinFsHistoryPushed = false;
+    }
+    renderGremlinStats();
+  }
+  $('btnGremlinFullscreen').addEventListener('click', () => openGremlinFullscreen(true));
+  $('btnFsExit').addEventListener('click', () => closeGremlinFullscreen());
+  $('btnFsPure').addEventListener('click', () => {
+    gremlinFsPure = !gremlinFsPure;
+    fsOverlay.classList.toggle('pure', gremlinFsPure);
+    $('btnFsPure').setAttribute('aria-pressed', gremlinFsPure ? 'true' : 'false');
+  });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && gremlinFsOpen) closeGremlinFullscreen(); });
+  window.addEventListener('popstate', () => { if (gremlinFsOpen) closeGremlinFullscreen({ fromPop: true }); });
+  document.addEventListener('fullscreenchange', () => {
+    // Sortie du plein écran système (geste système) → on garde l'overlay CSS, rien à casser
+  });
+  ['resize', 'orientationchange'].forEach(ev => window.addEventListener(ev, () => { if (gremlinFsOpen) updateFullscreenHud(); }));
+  if (window.ResizeObserver) {
+    try { new ResizeObserver(() => {}).observe(gCanvas); } catch (e) {}
+  }
+
+  function setFsTool(tool) {
+    gremlinTouch.setTool(tool);
+    ['btnFsToolPet', 'btnFsToolFeed', 'btnFsToolPlay'].forEach(id => {
+      $(id).classList.toggle('active', $(id).dataset.tool === tool);
+    });
+  }
+  $('btnFsToolPet').addEventListener('click', () => setFsTool('pet'));
+  $('btnFsToolFeed').addEventListener('click', () => setFsTool('feed'));
+  $('btnFsToolPlay').addEventListener('click', () => setFsTool('play'));
+  $('btnFsSpeak').addEventListener('click', () => { gremlinSpeakSpontaneousUI(); updateFullscreenHud(); });
+  $('btnFsSleep').addEventListener('click', () => { $('btnGremlinSleep').click(); updateFullscreenHud(); });
+  $('btnFsChat').addEventListener('click', () => {
+    const c = $('fsChat');
+    c.classList.toggle('open');
+    if (c.classList.contains('open')) $('fsChatInput').focus();
+  });
+  function fsSendChat() {
+    const inp = $('fsChatInput');
+    const txt = inp.value.trim();
+    if (!txt) return;
+    const learnOpt = $('chkGremlinLearnTalk') ? $('chkGremlinLearnTalk').checked : true;
+    const res = engine.gremlin.converse(txt, { learn: learnOpt });
+    inp.value = '';
+    renderGremlinStats();
+    renderSpeechHistory();
+    if (typeof renderCuriosityUI === 'function') renderCuriosityUI();
+    renderSequence();
+    scheduleAutoSave();
+    speakGremlinText(res.reply, false);
+    updateFullscreenHud();
+  }
+  $('btnFsChatSend').addEventListener('click', fsSendChat);
+  $('fsChatInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); fsSendChat(); } });
+  $('btnFsCuriosity').addEventListener('click', async () => {
+    fsToast('🧭 Recherche Wikipédia FR…');
+    try {
+      const res = await engine.curiosity.exploreNext({ manual: true });
+      if (!res.ok && !res.aborted) fsToast('Curiosité : ' + (res.reason || 'aucune piste'));
+    } catch (e) { fsToast('Curiosité indisponible'); }
+    if (typeof renderCuriosityUI === 'function') renderCuriosityUI();
+    updateFullscreenHud();
+  });
+
+  function syncFullscreenPrefUI() {
+    const cb = $('chkFullscreenStart');
+    if (cb) cb.checked = !!(engine.gremlin.voicePrefs && engine.gremlin.voicePrefs.fullscreenOnStart);
+  }
+  $('chkFullscreenStart').addEventListener('change', (e) => {
+    engine.gremlin.setVoicePrefs({ fullscreenOnStart: e.target.checked });
+    scheduleAutoSave();
+  });
+  syncFullscreenPrefUI();
+  // Option « plein écran au démarrage » : attend le premier geste utilisateur (jamais d'autoplay / plein écran non sollicité sans geste)
+  document.addEventListener('pointerdown', function armFsStart() {
+    if (gremlinFsStartArmed) return;
+    gremlinFsStartArmed = true;
+    if (engine.gremlin.voicePrefs && engine.gremlin.voicePrefs.fullscreenOnStart && activeTab === 'gremlin') {
+      setTimeout(() => openGremlinFullscreen(true), 0);
+    }
+  }, { capture: true });
 })();
 </script>
 </body>

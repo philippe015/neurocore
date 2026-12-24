@@ -22,7 +22,7 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
 
-  const VERSION = '1.6.0';
+  const VERSION = '1.7.0';
 
   function clamp(v, lo, hi) {
     return v < lo ? lo : (v > hi ? hi : v);
@@ -2420,7 +2420,8 @@
         beepFallback: vp.beepFallback !== undefined ? !!vp.beepFallback : true,
         rate: vp.rate !== undefined ? clamp(Number(vp.rate) || 1.0, 0.5, 2.0) : 1.0,
         pitch: vp.pitch !== undefined ? clamp(Number(vp.pitch) || 1.15, 0.5, 2.0) : 1.15,
-        voiceURI: typeof vp.voiceURI === 'string' ? vp.voiceURI.slice(0, 160) : ''
+        voiceURI: typeof vp.voiceURI === 'string' ? vp.voiceURI.slice(0, 160) : '',
+        fullscreenOnStart: !!vp.fullscreenOnStart
       };
       this.speechHistory = Array.isArray(o.speechHistory)
         ? o.speechHistory.slice(-16).map(h => ({
@@ -2442,6 +2443,7 @@
       if (patch.rate !== undefined) this.voicePrefs.rate = clamp(Number(patch.rate) || 1.0, 0.5, 2.0);
       if (patch.pitch !== undefined) this.voicePrefs.pitch = clamp(Number(patch.pitch) || 1.15, 0.5, 2.0);
       if (patch.voiceURI !== undefined) this.voicePrefs.voiceURI = String(patch.voiceURI || '').slice(0, 160);
+      if (patch.fullscreenOnStart !== undefined) this.voicePrefs.fullscreenOnStart = !!patch.fullscreenOnStart;
       return { ...this.voicePrefs };
     }
 
@@ -3002,6 +3004,26 @@
           this.gazeTarget = { x: this.toy.x, y: this.toy.y };
         }
 
+        // Friandise lancée (mode tactile v1.7) : glisse puis s'arrête, le Gremlin la poursuit
+        if (this.food.active && (Math.abs(this.food.vx || 0) > 0.0005 || Math.abs(this.food.vy || 0) > 0.0005)) {
+          this.food.x += this.food.vx;
+          this.food.y += this.food.vy;
+          this.food.vy += 0.0012;
+          if (this.food.x < 0.12 || this.food.x > 0.88) { this.food.vx *= -0.7; this.food.x = clamp(this.food.x, 0.12, 0.88); }
+          if (this.food.y < 0.36 || this.food.y > 0.82) { this.food.vy *= -0.55; this.food.y = clamp(this.food.y, 0.36, 0.82); }
+          this.food.vx *= 0.93;
+          this.food.vy *= 0.93;
+        }
+        // Suivi doux du doigt / zone d'intérêt (mode tactile v1.7)
+        if (this.touchInterest && !this.food.active && !this.toy.active) {
+          const ix = this.touchInterest.x - this.pos.x;
+          const iy = this.touchInterest.y - this.pos.y;
+          const id = Math.hypot(ix, iy) || 1;
+          if (id > 0.06) {
+            vx += (ix / id) * 0.016;
+            vy += (iy / id) * 0.012;
+          }
+        }
         this.vel.x = this.vel.x * 0.45 + vx * 0.55;
         this.vel.y = this.vel.y * 0.45 + vy * 0.55;
         this.pos.x = clamp(this.pos.x + this.vel.x, 0.14, 0.86);
@@ -5660,6 +5682,204 @@
     }
   }
 
+
+  /* =========================================================================
+   * 12. GremlinTouchController (v1.7) — Classification pure des gestes tactiles
+   *     (suivi du doigt, caresse, tapotement, double-tap, appui long, lancer).
+   *     Ne dépend d'aucun DOM : testable en Node. L'UI applique les actions.
+   * ========================================================================= */
+  class GremlinTouchController {
+    constructor(opts) {
+      const o = opts || {};
+      this.tool = 'pet'; // 'pet' | 'feed' | 'play'
+      this.longPressMs = o.longPressMs || 550;
+      this.doubleTapMs = o.doubleTapMs || 340;
+      this.petThrottleMs = o.petThrottleMs || 550;
+      this.rapidWindowMs = o.rapidWindowMs || 1100;
+      this.moveThreshold = o.moveThreshold || 0.035;
+      this.down = null;          // { x, y, t, zone }
+      this.moved = false;
+      this.longFired = false;
+      this.lastPetMs = -1e9;
+      this.lastTap = null;       // { t, zone, onGremlin }
+      this.bodyTaps = [];        // timestamps of rapid body taps
+      this.samples = [];         // recent move samples for throw velocity
+      this.pointer = null;       // last pointer position (gaze)
+    }
+
+    setTool(tool) {
+      if (tool === 'pet' || tool === 'feed' || tool === 'play') this.tool = tool;
+      return this.tool;
+    }
+
+    /** Zone touchée : 'head' (haut du Gremlin), 'body' (bas du Gremlin) ou 'ground'. */
+    static classifyZone(p, gpos) {
+      const dx = p.x - gpos.x;
+      const dy = p.y - gpos.y;
+      // Corps dessiné ~ rayon 0.17 en x, tête jusqu'à ~0.20 au-dessus du centre
+      const inside = Math.abs(dx) < 0.19 && dy > -0.24 && dy < 0.17;
+      if (!inside) return 'ground';
+      return dy < -0.035 ? 'head' : 'body';
+    }
+
+    pointerDown(p, t, gpos) {
+      this.down = { x: p.x, y: p.y, t, zone: GremlinTouchController.classifyZone(p, gpos) };
+      this.moved = false;
+      this.longFired = false;
+      this.samples = [{ x: p.x, y: p.y, t }];
+      this.pointer = { x: p.x, y: p.y };
+      return [{ type: 'gaze', x: p.x, y: p.y }, { type: 'interest', x: p.x, y: p.y }];
+    }
+
+    pointerMove(p, t, gpos) {
+      this.pointer = { x: p.x, y: p.y };
+      const actions = [{ type: 'gaze', x: p.x, y: p.y }];
+      if (!this.down) {
+        // Survol (souris) : suit simplement du regard
+        return actions;
+      }
+      this.samples.push({ x: p.x, y: p.y, t });
+      if (this.samples.length > 8) this.samples.shift();
+      const dist = Math.hypot(p.x - this.down.x, p.y - this.down.y);
+      if (dist > this.moveThreshold) this.moved = true;
+      const zone = GremlinTouchController.classifyZone(p, gpos);
+      if (this.moved && (zone === 'head' || zone === 'body') && (this.down.zone !== 'ground' || this.tool === 'pet')) {
+        if (t - this.lastPetMs >= this.petThrottleMs) {
+          this.lastPetMs = t;
+          actions.push({ type: 'pet', intensity: 0.6, source: 'stroke', x: p.x, y: p.y });
+        }
+      } else if (this.moved) {
+        actions.push({ type: 'trail', x: p.x, y: p.y });
+      }
+      actions.push({ type: 'interest', x: p.x, y: p.y });
+      return actions;
+    }
+
+    /** À appeler périodiquement pendant l'appui pour détecter l'appui long. */
+    tick(t, gpos) {
+      const flushed = this._flushPendingSpeak(t);
+      if (!this.down || this.moved || this.longFired) return flushed;
+      if (t - this.down.t < this.longPressMs) return [];
+      this.longFired = true;
+      if (this.down.zone === 'ground') {
+        return [{ type: 'dropFood', x: this.down.x, y: this.down.y, source: 'longpress' }];
+      }
+      return [{ type: 'pet', intensity: 1.0, source: 'longpress', x: this.down.x, y: this.down.y }];
+    }
+
+    _throwVelocity() {
+      const s = this.samples;
+      if (s.length < 2) return { vx: 0, vy: 0 };
+      const a = s[0], b = s[s.length - 1];
+      const dt = Math.max(16, b.t - a.t) / 1000;
+      // px normalisés / s → vitesse par tick (~0.38 s)
+      let vx = ((b.x - a.x) / dt) * 0.05;
+      let vy = ((b.y - a.y) / dt) * 0.05;
+      const sp = Math.hypot(vx, vy);
+      const max = 0.06;
+      if (sp > max) { vx *= max / sp; vy *= max / sp; }
+      return { vx, vy };
+    }
+
+    pointerUp(p, t, gpos) {
+      const d = this.down;
+      this.down = null;
+      if (!d) return [];
+      const actions = [];
+      const wasMoved = this.moved;
+      const wasLong = this.longFired;
+      this.moved = false;
+      this.longFired = false;
+      if (wasLong) return [{ type: 'interestEnd' }];
+
+      if (wasMoved) {
+        const v = this._throwVelocity();
+        const speed = Math.hypot(v.vx, v.vy);
+        if (this.tool === 'play' && speed > 0.004) {
+          actions.push({ type: 'throwToy', x: d.x, y: d.y, vx: v.vx, vy: v.vy });
+        } else if (this.tool === 'feed' && speed > 0.004) {
+          actions.push({ type: 'throwFood', x: d.x, y: d.y, vx: v.vx, vy: v.vy });
+        } else if (d.zone !== 'ground') {
+          if (t - this.lastPetMs >= this.petThrottleMs) {
+            this.lastPetMs = t;
+            actions.push({ type: 'pet', intensity: 0.7, source: 'stroke', x: p.x, y: p.y });
+          }
+        } else {
+          actions.push({ type: 'gaze', x: p.x, y: p.y });
+        }
+        actions.push({ type: 'interestEnd' });
+        return actions;
+      }
+
+      // Tapotement
+      const zone = d.zone;
+      const onGremlin = zone !== 'ground';
+      // Tapotements rapides sur le corps : comptés avant le double-tap pour ne pas les confondre
+      if (zone === 'body') {
+        this.bodyTaps = this.bodyTaps.filter(ts => t - ts <= this.rapidWindowMs);
+      }
+      const isDouble = this.lastTap && (t - this.lastTap.t) <= this.doubleTapMs && this.lastTap.onGremlin && onGremlin;
+      if (isDouble) {
+        // Parole différée : confirmée par tick() si aucun tapotement supplémentaire n'arrive
+        this.lastTap = null;
+        this.pendingSpeak = { t, x: d.x, y: d.y, zone };
+        if (zone === 'body') this.bodyTaps.push(t);
+        actions.push({ type: 'interestEnd' });
+        return actions;
+      }
+      if (this.pendingSpeak) {
+        // 3e tapotement rapide : annule la parole différée
+        this.pendingSpeak = null;
+        this.lastTap = { t, zone, onGremlin };
+        if (zone === 'body') {
+          this.bodyTaps.push(t);
+          if (this.bodyTaps.length >= 3) { this.bodyTaps = []; actions.push({ type: 'annoyed', x: d.x, y: d.y }); }
+          else actions.push({ type: 'hop', x: d.x, y: d.y });
+        }
+        actions.push({ type: 'interestEnd' });
+        return actions;
+      }
+      this.lastTap = { t, zone, onGremlin };
+
+      if (zone === 'head') {
+        actions.push({ type: 'pet', intensity: 0.55, source: 'tapHead', x: d.x, y: d.y });
+        actions.push({ type: 'blink' });
+      } else if (zone === 'body') {
+        this.bodyTaps.push(t);
+        if (this.bodyTaps.length >= 4) {
+          this.bodyTaps = [];
+          actions.push({ type: 'annoyed', x: d.x, y: d.y });
+        } else {
+          actions.push({ type: 'hop', x: d.x, y: d.y });
+        }
+      } else if (this.tool === 'feed') {
+        actions.push({ type: 'dropFood', x: d.x, y: d.y, source: 'tap' });
+      } else if (this.tool === 'play') {
+        actions.push({ type: 'dropToy', x: d.x, y: d.y, source: 'tap' });
+      } else {
+        actions.push({ type: 'wave', x: d.x, y: d.y });
+      }
+      actions.push({ type: 'interestEnd' });
+      return actions;
+    }
+
+    _flushPendingSpeak(t) {
+      if (!this.pendingSpeak) return [];
+      if (t - this.pendingSpeak.t < this.doubleTapMs) return [];
+      const p = this.pendingSpeak;
+      this.pendingSpeak = null;
+      this.bodyTaps = [];
+      return [{ type: 'speak', x: p.x, y: p.y }];
+    }
+
+    pointerCancel() {
+      this.down = null;
+      this.moved = false;
+      this.longFired = false;
+      return [{ type: 'interestEnd' }];
+    }
+  }
+
   return {
     VERSION,
     SeededRNG,
@@ -5682,6 +5902,7 @@
     GremlinVoice,
     NeuroSaveManager,
     computeChecksum,
-    CuriosityEngine
+    CuriosityEngine,
+    GremlinTouchController
   };
 }));
