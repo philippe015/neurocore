@@ -22,7 +22,7 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
 
-  const VERSION = '1.8.0';
+  const VERSION = '1.9.0';
   function round4(v) { return typeof v === 'number' && Number.isFinite(v) ? Math.round(v * 10000) / 10000 : 0; }
 
   function clamp(v, lo, hi) {
@@ -2532,6 +2532,78 @@
    *     4) Motricité & Homéostasie (AutonomousAgent / R-STDP DA-NA-5HT)
    *     5) Curiosité culturelle (WebLearner)
    * ========================================================================= */
+
+  const DIALOGUE_STOPWORDS_FR = new Set([
+    'le','la','les','un','une','des','du','de','d','l','et','ou','a','au','aux','en','dans','sur','sous',
+    'pour','par','avec','sans','ce','cet','cette','ces','mon','ma','mes','ton','ta','tes','son','sa','ses',
+    'je','j','tu','il','elle','on','nous','vous','ils','elles','me','te','se','moi','toi','lui','leur',
+    'est','es','suis','sont','etre','avoir','ai','as','ont','fait','fais','ne','pas','plus','que','qui',
+    'qu','quoi','donc','mais','car','si','bien','tres','tout','tous','toute','toutes','y','ici','la'
+  ]);
+
+  function tokenizeDialogue(text) {
+    return String(text || '')
+      .toLowerCase()
+      .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-z0-9'\s-]/g, ' ')
+      .split(/[\s'-]+/)
+      .filter(w => w.length >= 2);
+  }
+
+  function cleanSpeechOutput(str) {
+    let s = String(str || '').trim();
+    s = s.replace(/^[\s,.;:!?()\[\]«»"'-]+/, '').replace(/\s+/g, ' ').trim();
+    s = s.replace(/\s+([,.])/g, '$1');
+    if (s.length > 0 && /^[a-zàâäéèêëïîôöùûüç]/.test(s)) {
+      s = s.charAt(0).toUpperCase() + s.slice(1);
+    }
+    if (s.length > 0 && !/[.!?…]$/.test(s)) {
+      s += '.';
+    }
+    return s;
+  }
+
+  const GREMLIN_STARTER_FR = [
+    ['Bonjour !', 'Bonjour ! Je suis ravi de te parler, mes synapses SNN sont bien éveillées !'],
+    ['Salut', 'Salut ! Comment se passe ta journée ?'],
+    ['Coucou', 'Coucou ! Mes oreilles frétillent, de quoi veux-tu discuter ?'],
+    ['Bonsoir', 'Bonsoir ! L’ambiance du soir est douce, j’aime apprendre tranquillement.'],
+    ['Comment vas-tu ?', 'Je vais très bien ! Mon énergie et ma dopamine sont équilibrées, et toi ?'],
+    ['Ça va ?', 'Ça va super bien ! Mes neurones impulsionnels tournent en douceur. Et toi ?'],
+    ['Tu vas bien ?', 'Oui, merci de demander ! Je suis curieux et prêt à apprendre avec toi.'],
+    ['Qui es-tu ?', 'Je suis ton Gremlin SNN : un petit compagnon à vrais neurones impulsionnels qui apprend en direct !'],
+    ['Comment tu t’appelles ?', 'Je m’appelle Gizmo-SNN, ton compagnon biologique numérique !'],
+    ['Quel est ton nom ?', 'Mon nom est Gizmo-SNN, et tu peux le personnaliser quand tu veux.'],
+    ['Que sais-tu faire ?', 'Je peux apprendre tes phrases par STDP, reconnaître des formes 12×12, surveiller des anomalies et explorer Wikipédia FR !'],
+    ['Comment tu apprends ?', 'J’apprends sans rétropropagation : chaque échange renforce mes vraies synapses STDP et ma mémoire associative !'],
+    ['Tu es intelligent ?', 'Je démarre léger mais j’apprends vite à chaque mot, forme ou page que tu me montres !'],
+    ['Merci beaucoup', 'Avec plaisir ! Un merci fait toujours monter ma sérotonine.'],
+    ['Merci', 'De rien ! Je suis heureux de pouvoir t’aider et apprendre à tes côtés.'],
+    ['Bravo', 'Merci ! Mes neurones reçoivent une belle vague de dopamine !'],
+    ['Super', 'Génial ! Continuons d’explorer ensemble.'],
+    ['Je t’aime bien', 'Oh, merci ! Mon lien affectif grimpe tout de suite !'],
+    ['Tu es mignon', 'Hi hi, mes joues deviennent toutes roses !'],
+    ['Tu as faim ?', 'Une petite baie d’énergie ou un mot nouveau me ferait toujours plaisir !'],
+    ['Tu es fatigué ?', 'Si mon énergie baisse, un petit somme dans mon nid consolide toutes mes synapses !'],
+    ['Bonne nuit', 'Bonne nuit ! Je vais rejouer nos meilleurs souvenirs dans mon nid.'],
+    ['Dors bien', 'Merci, zZz… je consolide ma mémoire pendant mon sommeil.'],
+    ['Au revoir', 'À très bientôt ! Je garde tous nos souvenirs bien au chaud dans ma mémoire.'],
+    ['À plus tard', 'À tout à l’heure ! Mes sauvegardes veillent sur notre cerveau.'],
+    ['Qu’as-tu appris ?', 'Je retiens les mots de nos dialogues, les formes 12×12 et les pages web dans mes cinq lobes SNN.'],
+    ['Parle-moi de science', 'La science m’émerveille : étoiles, océans, neurones et mathématiques nourrissent ma curiosité !'],
+    ['Parle-moi des neurones', 'Les neurones impulsionnels communiquent par de brefs potentiels d’action et renforcent les liens causaux par STDP.'],
+    ['Parle-moi de la nature', 'J’adore la nature : les plantes poussent doucement avec la lumière, comme ma petite plante numérique !'],
+    ['Quel temps fait-il ?', 'Je n’ai pas de fenêtre dehors, mais mon habitat change de lumière entre le jour, le crépuscule et la nuit !'],
+    ['On joue ?', 'Oui ! Lance-moi la balle ou touche-moi dans l’habitat, j’adore bondir !'],
+    ['Raconte-moi quelque chose', 'Chaque fois que tu m’enseignes une réponse, je la grave dans ma mémoire associative pour m’en souvenir aussitôt !'],
+    ['Tu te souviens de moi ?', 'Bien sûr ! Mes trois couches de sauvegarde protègent nos échanges et mon affection pour toi.'],
+    ['Pourquoi ?', 'Bonne question ! La curiosité fait monter ma noradrénaline et me pousse à chercher des liens nouveaux.'],
+    ['C’est quoi NeuroCore ?', 'NeuroCore est mon moteur cérébral : cinq lobes SNN, homéostasie SFA, mémoire de travail et sommeil consolidateur.'],
+    ['Je suis content', 'Je suis super heureux pour toi ! Ta bonne humeur me donne plein d’élan !'],
+    ['Je suis fatigué', 'Prends le temps de te reposer, le sommeil est aussi précieux pour les humains que pour mes synapses.'],
+    ['Aide-moi', 'Je t’écoute ! Parle-moi, clique sur « Apprendre une réponse » pour m’enseigner un sujet, ou lance la curiosité Wikipédia.']
+  ];
+
   class GremlinCreature {
     constructor(engine, opts) {
       const o = opts || {};
@@ -2570,6 +2642,23 @@
           })).filter(it => it.label)
         : [];
       this.lastSleepReport = o.lastSleepReport ? { ...o.lastSleepReport } : null;
+      this.fastLearn = o.fastLearn !== undefined ? !!o.fastLearn : true;
+      this.starterLoaded = !!o.starterLoaded;
+      this.habitatTheme = ['auto', 'day', 'sunset', 'night', 'neon'].includes(o.habitatTheme) ? o.habitatTheme : 'auto';
+      this.dialogueMemory = Array.isArray(o.dialogueMemory)
+        ? o.dialogueMemory.slice(0, 120).map((it, idx) => {
+            if (Array.isArray(it)) {
+              const q = String(it[0] || '').slice(0, 140);
+              const a = String(it[1] || '').slice(0, 220);
+              return { id: 'dm_' + idx + '_' + (it[5] || 0), q, qTokens: tokenizeDialogue(q), a, weight: clamp(Number(it[2] || 1), 0.1, 3.0), uses: Number(it[3] || 0), source: String(it[4] || 'user'), ts: Number(it[5] || Date.now()) };
+            }
+            const q = String(it.q || '').slice(0, 140);
+            const a = String(it.a || '').slice(0, 220);
+            return { id: it.id || ('dm_' + idx), q, qTokens: Array.isArray(it.qTokens) ? it.qTokens : tokenizeDialogue(q), a, weight: clamp(Number(it.weight || 1), 0.1, 3.0), uses: Number(it.uses || 0), source: String(it.source || 'user'), ts: Number(it.ts || Date.now()) };
+          }).filter(it => it.q && it.a)
+        : [];
+      this.lastDialogueMatchId = null;
+      this.lastUserPrompt = '';
       this.tickCount = o.tickCount || 0;
       this.scoldCooldown = 0;
       this.interactions = o.interactions ? { ...o.interactions } : { pets: 0, feeds: 0, plays: 0, scolds: 0, talks: 0 };
@@ -3023,14 +3112,15 @@
       const seen = new Set();
       let ctx = seedCtx.slice(-3);
       // Si le dernier mot n'a pas encore de successeur synaptique (ex. première phrase), amorce sur le début du contexte connu
-      const probeLast = seq.predictNext(ctx.join(' '), 2);
-      if ((!probeLast || probeLast.length === 0) && seedCtx.length > 1) {
+      const probeLast = seq.predictNext(ctx.join(' '), 3);
+      const hasWordPred = probeLast && probeLast.some(p => !/^[,.;:!?()\[\]]+$/.test(p.token));
+      if (!hasWordPred && seedCtx.length > 1) {
         ctx = seedCtx.slice(0, Math.min(2, seedCtx.length - 1));
       }
       for (let step = 0; step < maxSteps; step++) {
         const preds = seq.predictNext(ctx.join(' '), 5);
         if (!preds || preds.length === 0) break;
-        const pick = preds.find(p => !seen.has(p.token)) || preds[0];
+        const pick = preds.find(p => !seen.has(p.token) && (chain.length > 0 || !/^[,.;:!?()\[\]]+$/.test(p.token))) || preds.find(p => !seen.has(p.token)) || preds[0];
         if (!pick || !pick.token) break;
         chain.push(pick.token);
         seen.add(pick.token);
@@ -3039,7 +3129,10 @@
       if (chain.length === 0) {
         return 'Apprends-moi encore quelques mots (' + vocabSize + '/6) ou une page web pour que je puisse te répondre !';
       }
-      let out = chain.join(' ');
+      let out = chain.join(' ').replace(/^[\s,.;:!?()\[\]]+/, '').replace(/\s+/g, ' ').trim();
+      if (!out || out === '.') {
+        return 'Apprends-moi encore quelques mots (' + vocabSize + '/6) ou une page web pour que je puisse te répondre !';
+      }
       if (o.includeContext) {
         if (this.vigilanceState.isAlert) {
           out += ' (alerte vigilance !)';
@@ -3050,8 +3143,310 @@
       return out;
     }
 
+
+    /** Détecte une intention simple et transparente (sans LLM caché). */
+    detectIntent(text) {
+      const low = String(text || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').trim();
+      if (!low) return 'statement';
+      if (/^(bonjour|salut|coucou|bonsoir|hello|hey)\b/.test(low)) return 'greeting';
+      if (/\b(merci|bravo|genial|super)\b/.test(low)) return 'thanks';
+      if (/\b(comment vas|ca va|tu vas bien)\b/.test(low)) return 'how_are_you';
+      if (/\b(qui es|ton nom|tu t'appelles|tu es qui)\b/.test(low)) return 'identity';
+      if (/\b(qu'as-tu appris|qu as tu appris|que sais-tu|combien de mots)\b/.test(low)) return 'memory_recall';
+      if (/\b(vu|forme|image|vision|dessin)\b/.test(low)) return 'vision_recall';
+      if (/\b(web|wikipedia|article|page|lu)\b/.test(low)) return 'web_recall';
+      if (/\b(aime|mignon|gentil|adore|caresse)\b/.test(low)) return 'affection';
+      if (/\b(mechant|gronde|non|stop|arrete)\b/.test(low)) return 'scold';
+      if (/\b(dors|bonne nuit|sommeil|dodo|fatigue)\b/.test(low)) return 'sleep';
+      if (low.includes('?') || /^(qui|que|quoi|pourquoi|comment|ou|quand|quel|quelle)\b/.test(low)) return 'question';
+      return 'statement';
+    }
+
+    /** Enseigne ou corrige une paire Question -> Réponse directement dans dialogueMemory + SequenceLearner. */
+    teachResponse(question, answer, opts) {
+      const o = opts || {};
+      const q = String(question || '').replace(/\s+/g, ' ').trim().slice(0, 140);
+      const a = cleanSpeechOutput(String(answer || '').replace(/\s+/g, ' ').trim().slice(0, 220));
+      if (!q || !a || a === '.') return null;
+
+      const qTokens = tokenizeDialogue(q);
+      const normQ = qTokens.join(' ');
+      const source = o.source || 'correction';
+      const existing = this.dialogueMemory.find(it => it.qTokens.join(' ') === normQ);
+      let entry;
+      if (existing) {
+        existing.a = a;
+        existing.weight = clamp(existing.weight + 0.30, 0.2, 3.0);
+        existing.source = source;
+        existing.ts = Date.now();
+        entry = existing;
+      } else {
+        entry = {
+          id: 'dm_' + Date.now().toString(36) + '_' + this.dialogueMemory.length,
+          q, qTokens, a,
+          weight: o.weight !== undefined ? clamp(o.weight, 0.2, 3.0) : (source === 'starter' ? 1.0 : 1.35),
+          uses: 0,
+          source,
+          ts: Date.now()
+        };
+        this.dialogueMemory.unshift(entry);
+        if (this.dialogueMemory.length > 120) {
+          this.dialogueMemory.sort((x, y) => (y.weight + y.uses * 0.1) - (x.weight + x.uses * 0.1));
+          this.dialogueMemory.length = 120;
+        }
+      }
+
+      if (o.trainSeq !== false) {
+        const epochs = o.epochs !== undefined ? o.epochs : (this.fastLearn ? 3 : 2);
+        this.engine.sequence.learnSequence(q + ' ' + a, { epochs: clamp(epochs, 1, 5) });
+      }
+      if (!o.silent) {
+        this.speech = a;
+        this.lastDialogueMatchId = entry.id;
+        this.affection = clamp(this.affection + 0.04, 0, 1);
+        this.engine.agent.step({ learn: true, manualDopamine: 0.32 });
+        if (qTokens.length > 0) this.pushWorkingMemory(qTokens[qTokens.length - 1], 'chat', 0.85);
+        this._emit('teach', '🎓');
+        this._log('langage', '🎓', 'Réponse apprise : « ' + q.slice(0, 30) + ' » → « ' + a.slice(0, 36) + ' »');
+        this._pushSpeechTurn('user', q, 0);
+        this._pushSpeechTurn('gremlin', a, 0);
+      }
+      return entry;
+    }
+
+    /** Recherche la meilleure association Question -> Réponse dans dialogueMemory (TF-IDF léger + recouvrement). */
+    findDialogueAssociation(userText) {
+      if (!this.dialogueMemory.length) return null;
+      const uTokens = tokenizeDialogue(userText);
+      if (!uTokens.length) return null;
+      const uNorm = uTokens.join(' ');
+      const uSet = new Set(uTokens);
+      const uContent = uTokens.filter(t => !DIALOGUE_STOPWORDS_FR.has(t));
+
+      // Fréquence documentaire légère pour pondérer les mots rares plus fortement
+      const df = new Map();
+      for (let i = 0; i < this.dialogueMemory.length; i++) {
+        const seen = new Set(this.dialogueMemory[i].qTokens);
+        for (const tok of seen) df.set(tok, (df.get(tok) || 0) + 1);
+      }
+      const totalDocs = this.dialogueMemory.length + 1;
+
+      let best = null;
+      let bestScore = 0;
+      for (let i = 0; i < this.dialogueMemory.length; i++) {
+        const pair = this.dialogueMemory[i];
+        const pNorm = pair.qTokens.join(' ');
+        if (pNorm === uNorm) {
+          const s = 1.0 * (0.75 + Math.min(1.5, pair.weight) * 0.25);
+          if (s > bestScore) { bestScore = s; best = pair; }
+          continue;
+        }
+        const pSet = new Set(pair.qTokens);
+        let interW = 0, unionW = 0;
+        const allToks = new Set([...uSet, ...pSet]);
+        for (const tok of allToks) {
+          const idf = Math.log(1 + totalDocs / (1 + (df.get(tok) || 0))) * (DIALOGUE_STOPWORDS_FR.has(tok) ? 0.35 : 1.0);
+          unionW += idf;
+          if (uSet.has(tok) && pSet.has(tok)) interW += idf;
+        }
+        let sim = unionW > 0 ? interW / unionW : 0;
+        // Bonus si tous les mots clés de la question apprise apparaissent dans la phrase utilisateur
+        if (pair.qTokens.length <= 4 && pair.qTokens.every(t => uSet.has(t))) {
+          sim = Math.max(sim, 0.72);
+        } else if (uContent.length > 0 && uContent.every(t => pSet.has(t))) {
+          sim = Math.max(sim, 0.65);
+        }
+        const weighted = sim * (0.75 + Math.min(1.6, pair.weight) * 0.25);
+        if (weighted > bestScore) {
+          bestScore = weighted;
+          best = pair;
+        }
+      }
+      if (best && bestScore >= 0.34) {
+        return { pair: best, score: round4(bestScore) };
+      }
+      return null;
+    }
+
+    /** Feedback 👍 / 👎 sur la dernière réponse du Gremlin : ajuste directement le poids synaptique/associatif. */
+    giveDialogueFeedback(positive) {
+      const ok = !!positive;
+      let pair = null;
+      if (this.lastDialogueMatchId) {
+        pair = this.dialogueMemory.find(it => it.id === this.lastDialogueMatchId) || null;
+      }
+      if (ok) {
+        if (pair) {
+          pair.weight = clamp(pair.weight + 0.28, 0.15, 3.0);
+          pair.uses = (pair.uses || 0) + 1;
+        } else if (this.lastUserPrompt && this.speech) {
+          pair = this.teachResponse(this.lastUserPrompt, this.speech, { source: 'user', silent: true, trainSeq: false });
+          if (pair) this.lastDialogueMatchId = pair.id;
+        }
+        this.affection = clamp(this.affection + 0.03, 0, 1);
+        this.engine.agent.serotonin = clamp(this.engine.agent.serotonin + 0.04, 0.05, 1.0);
+        this.engine.agent.step({ learn: true, manualDopamine: 0.30 });
+        this._emit('pet', '👍');
+        this._log('langage', '👍', 'Réponse validée (+DA, association renforcée).');
+        return { ok: true, positive: true, weight: pair ? round4(pair.weight) : null };
+      } else {
+        if (pair) {
+          pair.weight = clamp(pair.weight - 0.38, 0.05, 3.0);
+          if (pair.weight < 0.15) {
+            this.dialogueMemory = this.dialogueMemory.filter(it => it.id !== pair.id);
+          }
+        }
+        this.engine.agent.step({ learn: true, manualDopamine: -0.22 });
+        this._emit('scold', '👎');
+        this._log('langage', '👎', 'Réponse affaiblie — clique sur « Apprendre une réponse » pour me corriger.');
+        return { ok: true, positive: false, weight: pair ? round4(pair.weight) : null, lastPrompt: this.lastUserPrompt };
+      }
+    }
+
     /**
-     * Dialogue complet avec le Gremlin (v1.5) :
+     * Charge le pack d'amorce français (1 clic explicite) dans les VRAIES synapses SequenceLearner + dialogueMemory.
+     * Jamais appelé automatiquement au démarrage (préserve le cerveau vierge par défaut).
+     */
+    loadStarterPackFR() {
+      const t0 = typeof performance !== 'undefined' ? performance.now() : Date.now();
+      let pairsAdded = 0;
+      const corpusParts = [];
+      for (let i = 0; i < GREMLIN_STARTER_FR.length; i++) {
+        const [q, a] = GREMLIN_STARTER_FR[i];
+        const before = this.dialogueMemory.length;
+        this.teachResponse(q, a, { source: 'starter', silent: true, trainSeq: false, weight: 1.05 });
+        if (this.dialogueMemory.length > before) pairsAdded++;
+        corpusParts.push(q + ' ' + a);
+      }
+      // Entraîne réellement les synapses STDP de SequenceLearner en 2 passes sur tout le pack
+      this.engine.sequence.learnSequence(corpusParts.join(' '), { epochs: 2 });
+      this.starterLoaded = true;
+      this.speech = 'Super ! J’ai appris ' + this.dialogueMemory.length + ' échanges français dans mes vraies synapses SNN. Dis-moi bonjour ou pose-moi une question !';
+      this.pushWorkingMemory('Français', 'chat', 0.85);
+      this._emit('teach', '⚡');
+      this._log('langage', '⚡', 'Pack d’amorce FR appris : ' + this.dialogueMemory.length + ' dialogues, ' + this.engine.sequence.tokenToId.size + ' mots.');
+      const elapsedMs = Math.round((typeof performance !== 'undefined' ? performance.now() : Date.now()) - t0);
+      return {
+        pairsAdded,
+        totalPairs: this.dialogueMemory.length,
+        vocabSize: this.engine.sequence.tokenToId.size,
+        elapsedMs
+      };
+    }
+
+    /** Résout le thème lumineux de l'habitat selon l'heure réelle quand habitatTheme === 'auto'. */
+    resolveHabitatTheme(hourOverride) {
+      if (this.habitatTheme && this.habitatTheme !== 'auto') return this.habitatTheme;
+      const h = hourOverride !== undefined ? Number(hourOverride) : new Date().getHours();
+      if (h >= 6 && h < 18) return 'day';
+      if (h >= 18 && h < 21) return 'sunset';
+      return 'night';
+    }
+
+    /** Retourne l'état des éléments évolutifs du décor liés aux VRAIES capacités du cerveau SNN. */
+    getHabitatProps(hourOverride) {
+      const webPages = this.engine.web && Array.isArray(this.engine.web.history) ? this.engine.web.history.length : 0;
+      const webImages = this.engine.web && Array.isArray(this.engine.web.images) ? this.engine.web.images : [];
+      const exp = (this.interactions.pets || 0) + (this.interactions.feeds || 0) + (this.interactions.plays || 0) +
+        (this.interactions.talks || 0) + (this.sleepCycles || 0) * 3 + Math.floor(this.dialogueMemory.length / 4);
+      const plantStage = exp >= 18 ? 3 : exp >= 9 ? 2 : exp >= 3 ? 1 : 0;
+      const orbCrystals = Math.min(6, webPages + Math.min(3, Math.floor(this.dialogueMemory.length / 10)));
+
+      // Vraie miniature 12x12 issue de la dernière image web OU du dernier cluster WTA appris
+      let visionGrid12 = null;
+      let visionLabel = this.visionState.lastLabel || null;
+      if (webImages.length > 0 && Array.isArray(webImages[webImages.length - 1].grid)) {
+        visionGrid12 = webImages[webImages.length - 1].grid;
+        visionLabel = webImages[webImages.length - 1].label || visionLabel;
+      } else if (this.visionState.lastClusterId >= 0 && this.engine.pattern && typeof this.engine.pattern.getClusterReceptiveField === 'function') {
+        visionGrid12 = this.engine.pattern.getClusterReceptiveField(this.visionState.lastClusterId);
+      }
+
+      return {
+        theme: this.resolveHabitatTheme(hourOverride),
+        themeSetting: this.habitatTheme,
+        plantStage,
+        experience: exp,
+        orbCrystals,
+        webPages,
+        visionGrid12,
+        visionLabel,
+        zones: {
+          nest: { x: this.nest.x, y: this.nest.y, r: 0.095 },
+          orb: { x: 0.14, y: 0.23, r: 0.085 },
+          visionFrame: { x: 0.86, y: 0.25, w: 0.13, h: 0.17 },
+          plant: { x: 0.86, y: 0.78, r: 0.095 }
+        }
+      };
+    }
+
+    /** Hit-test propre des éléments interactifs du décor (ne vole jamais un toucher sur le Gremlin). */
+    hitTestHabitatProp(nx, ny) {
+      // Si le toucher est sur le Gremlin, priorité absolue au Gremlin
+      if (Math.hypot(nx - this.pos.x, ny - this.pos.y) < 0.13) return null;
+      const z = this.getHabitatProps().zones;
+      if (Math.hypot(nx - z.nest.x, ny - z.nest.y) <= z.nest.r) return 'nest';
+      if (Math.hypot(nx - z.orb.x, ny - z.orb.y) <= z.orb.r) return 'orb';
+      if (Math.abs(nx - z.visionFrame.x) <= z.visionFrame.w * 0.65 && Math.abs(ny - z.visionFrame.y) <= z.visionFrame.h * 0.65) return 'visionFrame';
+      if (Math.hypot(nx - z.plant.x, ny - z.plant.y) <= z.plant.r) return 'plant';
+      return null;
+    }
+
+    /** Déclenche l'interaction réelle liée à un élément du décor touché. */
+    interactHabitatProp(propId) {
+      if (propId === 'nest') {
+        this.pos.x = this.nest.x;
+        this.pos.y = this.nest.y - 0.04;
+        if (!this.sleeping) {
+          const rep = this.toggleSleep(true);
+          this.speech = 'Je me blottis dans mon nid douillet… zZz (consolidation de mes synapses !)';
+          return { prop: 'nest', action: 'sleep', state: rep };
+        }
+        const rep = this.toggleSleep(false);
+        this.speech = 'Bonjour ! Je sors de mon nid tout reposé !';
+        return { prop: 'nest', action: 'wake', state: rep };
+      }
+      if (propId === 'orb') {
+        const pages = this.engine.web && Array.isArray(this.engine.web.history) ? this.engine.web.history : [];
+        if (pages.length > 0) {
+          const last = pages[pages.length - 1];
+          this.speech = 'Mon orbe de savoir brille ! J’ai lu « ' + (last.title || 'une page web') + ' » (' + pages.length + ' page(s), ' + this.engine.sequence.tokenToId.size + ' mots).';
+          this.pushWorkingMemory(last.title || 'Savoir web', 'web', 0.80);
+        } else if (this.dialogueMemory.length > 0) {
+          this.speech = 'Mon orbe conserve ' + this.dialogueMemory.length + ' dialogues appris et ' + this.engine.sequence.tokenToId.size + ' mots ! Active la curiosité Wikipédia FR pour y ajouter des cristaux.';
+        } else {
+          this.speech = 'Mon orbe de savoir attend ses premiers cristaux ! Clique sur « Apprendre les bases du français » ou active la curiosité Wikipédia FR.';
+        }
+        this.curiosity = clamp(this.curiosity + 0.06, 0, 1);
+        this._emit('orb', '🔮');
+        return { prop: 'orb', action: 'recall', speech: this.speech };
+      }
+      if (propId === 'visionFrame') {
+        const props = this.getHabitatProps();
+        if (props.visionLabel) {
+          this.speech = 'Dans mon cadre 12×12, je me souviens de « ' + props.visionLabel + ' » (confiance ' + Math.round((this.visionState.lastConfidence || 0) * 100) + '%).';
+          this.pushWorkingMemory(props.visionLabel, 'vision', 0.78);
+        } else {
+          this.speech = 'Mon cadre de vision 12×12 est encore vierge : dessine-moi une forme dans l’onglet Motifs 2D ou montre-moi une image web !';
+        }
+        this._emit('vision', '👁');
+        return { prop: 'visionFrame', action: 'vision_recall', speech: this.speech };
+      }
+      if (propId === 'plant') {
+        const stageNames = ['une petite graine', 'une jeune pousse', 'une belle tige feuillue', 'une fleur numérique lumineuse'];
+        const st = this.getHabitatProps().plantStage;
+        this.engine.agent.serotonin = clamp(this.engine.agent.serotonin + 0.05, 0.05, 1.0);
+        this.affection = clamp(this.affection + 0.02, 0, 1);
+        this.speech = 'Ma plante numérique est maintenant ' + stageNames[st] + ' grâce à nos interactions !';
+        this.pushWorkingMemory('Plante', 'touch', 0.55);
+        this._emit('plant', '🌿');
+        return { prop: 'plant', action: 'plant_sparkle', stage: st, speech: this.speech };
+      }
+      return null;
+    }
+
+    /**
+     * Dialogue complet avec le Gremlin (v1.9) :
      * - Apprend réellement la phrase si opts.learn !== false (défaut: voicePrefs.learnFromUser)
      * - Génère une réponse 100 % issue des synapses apprises (SequenceLearner + contexte réel SNN)
      * - Journalise dans speechHistory (borné à 16 échanges)
@@ -3082,8 +3477,10 @@
         }
       }
       let res = { tokensProcessed: 0, meanSurprise: this.engine.sequence.lastSurprise };
+      const useFast = o.fastLearn !== undefined ? !!o.fastLearn : this.fastLearn;
+      const defaultEpochs = useFast ? 3 : 2;
       if (shouldLearn) {
-        res = this.engine.sequence.learnSequence(raw, { epochs: clamp(o.epochs || 2, 1, 6) });
+        res = this.engine.sequence.learnSequence(raw, { epochs: clamp(o.epochs || defaultEpochs, 1, 6) });
       } else if (typeof this.engine.sequence.evaluateSequence === 'function') {
         const ev = this.engine.sequence.evaluate(raw);
         if (ev && typeof ev.meanSurprise === 'number') res.meanSurprise = ev.meanSurprise;
@@ -3104,12 +3501,41 @@
         this.engine.agent.step({ learn: true, manualDopamine: bonus });
       }
 
+      this.lastUserPrompt = raw;
+      const intent = this.detectIntent(raw);
+      const assoc = this.findDialogueAssociation(raw);
       const topWmBefore = this.workingMemory.length > 0 ? this.workingMemory[0] : null;
-      const tokensRaw = raw.toLowerCase().replace(/[^a-zàâäéèêëïîôöùûüç0-9' -]/gi, ' ').split(/\s+/).filter(w => w.length >= 4);
-      const wmPrompt = (topWmBefore && topWmBefore.weight >= 0.35 && !raw.toLowerCase().includes(topWmBefore.label.toLowerCase()))
-        ? (raw + ' ' + topWmBefore.label)
-        : raw;
-      const reply = this.composeSpeech(wmPrompt, { includeContext: true, maxWords: o.maxWords || 7 });
+      const tokensRaw = raw.toLowerCase().replace(/[^a-zàâäéèêëïîôöùûüç0-9' -]/gi, ' ').split(/\s+/).filter(w => w.length >= 4 && !/^-/.test(w));
+
+      let reply = '';
+      let matchedPairId = null;
+      let matchScore = 0;
+
+      if (assoc && assoc.pair) {
+        reply = assoc.pair.a;
+        matchedPairId = assoc.pair.id;
+        matchScore = assoc.score;
+        assoc.pair.uses = (assoc.pair.uses || 0) + 1;
+        this.lastDialogueMatchId = matchedPairId;
+      } else if (intent === 'memory_recall' && (this.dialogueMemory.length > 0 || this.engine.sequence.tokenToId.size >= 6)) {
+        const pages = this.engine.web && Array.isArray(this.engine.web.history) ? this.engine.web.history.length : 0;
+        const wmList = this.workingMemory.slice(0, 3).map(it => it.label).join(', ');
+        reply = 'Je connais ' + this.engine.sequence.tokenToId.size + ' mots, ' + this.dialogueMemory.length + ' dialogues et ' + pages + ' page(s) web' + (wmList ? ' (mémoire active : ' + wmList + ').' : '.');
+        this.lastDialogueMatchId = null;
+      } else if (intent === 'vision_recall' && this.visionState.lastLabel) {
+        reply = 'La dernière chose que j’ai vue dans mon cortex 12×12 est « ' + this.visionState.lastLabel + ' » !';
+        this.lastDialogueMatchId = null;
+      } else if (intent === 'web_recall' && this.webState.lastTitle) {
+        reply = 'J’ai récemment lu « ' + this.webState.lastTitle + ' » sur le web (' + this.webState.pagesLearned + ' page(s) apprises).';
+        this.lastDialogueMatchId = null;
+      } else {
+        const wmPrompt = (topWmBefore && topWmBefore.weight >= 0.35 && !raw.toLowerCase().includes(topWmBefore.label.toLowerCase()))
+          ? (raw + ' ' + topWmBefore.label)
+          : raw;
+        reply = this.composeSpeech(wmPrompt, { includeContext: true, maxWords: o.maxWords || 7 });
+        this.lastDialogueMatchId = null;
+      }
+
       if (tokensRaw.length > 0) {
         this.pushWorkingMemory(tokensRaw[tokensRaw.length - 1], 'chat', 0.82);
       }
@@ -3129,7 +3555,11 @@
         surprise: res.meanSurprise,
         vocabSize: this.engine.sequence.tokenToId.size,
         learned: shouldLearn && res.tokensProcessed > 0,
-        mood: this.mood
+        mood: this.mood,
+        intent,
+        matchedPairId,
+        matchScore,
+        dialoguePairs: this.dialogueMemory.length
       };
     }
 
@@ -3371,6 +3801,11 @@
         workingMemory: this.getWorkingMemory(),
         lastSleepReport: this.lastSleepReport ? { ...this.lastSleepReport } : null,
         homeostasis: this.engine.agent.net.getHomeostasisMetrics(),
+        dialoguePairs: this.dialogueMemory.length,
+        fastLearn: this.fastLearn,
+        starterLoaded: this.starterLoaded,
+        habitatTheme: this.habitatTheme,
+        habitatProps: this.getHabitatProps(),
         sleepCycles: this.sleepCycles,
         tickCount: this.tickCount,
         interactions: { ...this.interactions },
@@ -3418,7 +3853,11 @@
         voicePrefs: { ...this.voicePrefs },
         speechHistory: this.speechHistory.slice(-16),
         workingMemory: this.getWorkingMemory(),
-        lastSleepReport: this.lastSleepReport ? { ...this.lastSleepReport } : null
+        lastSleepReport: this.lastSleepReport ? { ...this.lastSleepReport } : null,
+        fastLearn: this.fastLearn,
+        starterLoaded: this.starterLoaded,
+        habitatTheme: this.habitatTheme,
+        dialogueMemory: this.dialogueMemory.slice(0, 120).map(it => [it.q, it.a, round4(it.weight), it.uses || 0, it.source || 'user', it.ts || 0])
       };
     }
 

@@ -1322,6 +1322,98 @@ async function test15() {
   console.log('');
 }
 
+
+/* ---------------------------------------------------------------------------
+ * TEST 16 : Apprentissage rapide du dialogue, Pack FR & Environnement vivant (v1.9)
+ * --------------------------------------------------------------------------- */
+async function test16() {
+  console.log('TEST 16 — Apprentissage rapide du dialogue, Pack FR & Environnement vivant (v1.9)');
+  const eng = new NeuroCoreEngine({ seed: 1901 });
+  const g = eng.gremlin;
+
+  // 1. Starter pack NON chargé automatiquement au démarrage (cerveau vierge respecté)
+  const cleanStart = g.dialogueMemory.length === 0 && g.starterLoaded === false && g.fastLearn === true;
+
+  // 2. Enseignement direct Q -> R + rappel immédiat dans converse() + feedback 👍/👎
+  const taught = g.teachResponse('Quel est ton plat préféré ?', 'J’adore les orbes de dopamine !');
+  const rTaught = g.converse('Quel est ton plat préféré ?');
+  const recallOk = rTaught.reply === 'J’adore les orbes de dopamine !' && rTaught.matchedPairId === taught.id && rTaught.matchScore >= 0.7;
+
+  const wBefore = taught.weight;
+  const fbUp = g.giveDialogueFeedback(true);
+  const wAfterUp = taught.weight;
+  const fbDown = g.giveDialogueFeedback(false);
+  const wAfterDown = taught.weight;
+  const feedbackOk = fbUp.ok && fbDown.ok && wAfterUp > wBefore && wAfterDown < wAfterUp;
+
+  // 3. Pack d'amorce français 1 clic -> enrichit réellement SequenceLearner + dialogueMemory
+  const packRes = g.loadStarterPackFR();
+  const rBonj = g.converse('Bonjour !');
+  const rHow = g.converse('Comment vas-tu ?');
+  const rWho = g.converse('Qui es-tu ?');
+  const rLearn = g.converse('Qu’as-tu appris ?');
+  const noLeadingPunct = [rBonj.reply, rHow.reply, rWho.reply, rLearn.reply].every(s => s && !/^[,.;:!?]/.test(s));
+  const starterOk = packRes.totalPairs >= 30 && packRes.vocabSize >= 80 && g.starterLoaded === true &&
+    /bonjour/i.test(rBonj.reply) && /bien/i.test(rHow.reply) && /gremlin/i.test(rWho.reply) && noLeadingPunct;
+
+  // 4. Environnement évolutif (thème auto jour/crépuscule/nuit, plante 0..3, orbe, miniature 12x12, hit-test)
+  const themeDay = g.resolveHabitatTheme(11) === 'day';
+  const themeSunset = g.resolveHabitatTheme(19) === 'sunset';
+  const themeNight = g.resolveHabitatTheme(23) === 'night';
+  const gridCross = new Array(144).fill(0);
+  for (let i = 0; i < 12; i++) { gridCross[6 * 12 + i] = 1; gridCross[i * 12 + 6] = 1; }
+  g.observePattern(gridCross, { train: true, label: 'Étoile' });
+  for (let i = 0; i < 10; i++) g.pet(0.8);
+  const props = g.getHabitatProps(22);
+  const propsOk = themeDay && themeSunset && themeNight &&
+    props.theme === 'night' &&
+    props.plantStage >= 2 &&
+    props.orbCrystals >= 1 &&
+    Array.isArray(props.visionGrid12) && props.visionGrid12.length === 144;
+
+  // Hit-test : Gremlin prioritaire, puis nid/orbe/cadre/plante
+  g.pos = { x: 0.50, y: 0.58 };
+  const hitGremlin = g.hitTestHabitatProp(0.50, 0.58) === null;
+  const hitNest = g.hitTestHabitatProp(props.zones.nest.x, props.zones.nest.y) === 'nest';
+  const hitOrb = g.hitTestHabitatProp(props.zones.orb.x, props.zones.orb.y) === 'orb';
+  const hitVision = g.hitTestHabitatProp(props.zones.visionFrame.x, props.zones.visionFrame.y) === 'visionFrame';
+  const hitPlant = g.hitTestHabitatProp(props.zones.plant.x, props.zones.plant.y) === 'plant';
+  const nestAct = g.interactHabitatProp('nest');
+  const hitOk = hitGremlin && hitNest && hitOrb && hitVision && hitPlant && nestAct && nestAct.action === 'sleep' && g.sleeping === true;
+
+  // 5. Persistance JSON v1.9 + rétro-compatibilité v1.8 -> v1.9
+  g.habitatTheme = 'sunset';
+  const v19Json = eng.exportBrain();
+  const eng2 = new NeuroCoreEngine({ seed: 2 });
+  eng2.importBrain(v19Json);
+  const persistOk = eng2.gremlin.dialogueMemory.length === g.dialogueMemory.length &&
+    eng2.gremlin.habitatTheme === 'sunset' &&
+    eng2.gremlin.starterLoaded === true;
+
+  const v18Legacy = JSON.parse(v19Json);
+  v18Legacy.version = '1.8.0';
+  delete v18Legacy.gremlin.dialogueMemory;
+  delete v18Legacy.gremlin.habitatTheme;
+  delete v18Legacy.gremlin.fastLearn;
+  delete v18Legacy.gremlin.starterLoaded;
+  const engLegacy = new NeuroCoreEngine({ seed: 3 });
+  engLegacy.importBrain(v18Legacy);
+  const compatOk = Array.isArray(engLegacy.gremlin.dialogueMemory) &&
+    engLegacy.gremlin.habitatTheme === 'auto' &&
+    engLegacy.gremlin.fastLearn === true;
+
+  console.log('  Pack FR : ' + packRes.totalPairs + ' dialogues, ' + packRes.vocabSize + ' mots en ' + packRes.elapsedMs + ' ms');
+  console.log('  Exemples : "Bonjour !" → « ' + rBonj.reply.slice(0, 52) + ' » | "Plat préféré ?" → « ' + rTaught.reply + ' »');
+  console.log('  Habitat : thème(22h)=' + props.theme + ', plante stade ' + props.plantStage + '/3, cristaux=' + props.orbCrystals + ', vision 12×12=' + (props.visionGrid12 ? 'OK' : 'non'));
+
+  check('Starter pack OFF au démarrage (cerveau vierge préservé)', cleanStart);
+  check('Enseignement Q→R (teachResponse) + rappel immédiat + feedback 👍/👎', recallOk && feedbackOk);
+  check('Pack FR 1 clic enrichit SequenceLearner & dialogueMemory, réponses naturelles sans virgule de tête', starterOk);
+  check('Habitat évolutif (thèmes auto, plante, orbe, vision 12×12, hit-test & sommeil au nid)', propsOk && hitOk);
+  check('Persistance JSON v1.9 + rétro-compatibilité v1.8 → v1.9', persistOk && compatOk);
+  console.log('');
+}
+
 test7().then(async () => {
   test8();
   await test9();
@@ -1331,8 +1423,9 @@ test7().then(async () => {
   await test13();
   await test14();
   await test15();
+  await test16();
   console.log('====================================================================');
-  console.log('  RÉSULTAT GLOBAL : ' + (allPassed ? 'TOUS LES BENCHMARKS RÉUSSIS (15/15)' : 'CERTAINS TESTS ONT ÉCHOUÉ'));
+  console.log('  RÉSULTAT GLOBAL : ' + (allPassed ? 'TOUS LES BENCHMARKS RÉUSSIS (16/16)' : 'CERTAINS TESTS ONT ÉCHOUÉ'));
   console.log('====================================================================');
   process.exit(allPassed ? 0 : 1);
 }).catch((e) => {

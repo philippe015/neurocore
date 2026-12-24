@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover">
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 64 64%27%3E%3Crect width=%2764%27 height=%2764%27 rx=%2714%27 fill=%27%230b0f14%27/%3E%3Crect x=%273%27 y=%273%27 width=%2758%27 height=%2758%27 rx=%2712%27 fill=%27none%27 stroke=%27%2338bdf8%27 stroke-width=%274%27/%3E%3Ctext x=%2732%27 y=%2741%27 font-family=%27monospace%27 font-size=%2724%27 font-weight=%27bold%27 fill=%27%2338bdf8%27 text-anchor=%27middle%27%3ENC%3C/text%3E%3C/svg%3E">
-<title>NeuroCore v1.8 — Moteur d'auto-apprentissage SNN</title>
+<title>NeuroCore v1.9 — Banc d'auto-apprentissage SNN</title>
 <style>
   :root {
     --bg: #0b0f14;
@@ -744,6 +744,16 @@
     border-radius: 99px;
     transition: width 0.25s ease;
   }
+  .dlg-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 6px; }
+  .dlg-bar .btn-sm { min-height: 40px; }
+  .teach-panel { display: none; flex-direction: column; gap: 6px; margin-top: 6px; padding: 9px 10px; border-radius: 10px; background: rgba(15, 23, 42, 0.72); border: 1px solid rgba(56, 189, 248, 0.28); }
+  .teach-panel.open { display: flex; }
+  .teach-panel input { width: 100%; min-height: 40px; font-size: 13px; }
+  .teach-panel-row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+  .theme-select { background: var(--panel-alt); color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 4px 8px; font-size: 12px; min-height: 40px; }
+  .fs-teach-row { display: none; gap: 6px; width: 100%; margin-top: 6px; flex-wrap: wrap; }
+  .fs-teach-row.open { display: flex; }
+  .fs-teach-row input { flex: 1 1 120px; min-height: 44px; border-radius: 10px; border: 1px solid rgba(148,163,184,0.28); background: rgba(15,23,42,0.85); color: #f8fafc; padding: 0 10px; font-size: 13px; }
   .wm-strip { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; padding: 8px 10px; border-radius: 10px; background: rgba(15, 23, 42, 0.55); border: 1px solid rgba(148, 163, 184, 0.14); }
   .wm-label { font-size: 11px; font-weight: 600; color: #94a3b8; letter-spacing: 0.02em; white-space: nowrap; }
   .wm-chips { display: flex; flex-wrap: wrap; gap: 5px; flex: 1 1 140px; min-width: 0; }
@@ -1002,8 +1012,8 @@
       <div class="brand">
         <div class="brand-mark">NC</div>
         <div>
-          <h1>NeuroCore <span class="badge accent">SNN v1.8</span></h1>
-          <div class="brand-sub">SNN v1.8 · Homéostasie SFA, Mémoire active &amp; Optimisation</div>
+          <h1>NeuroCore <span class="badge accent">SNN v1.9</span></h1>
+          <div class="brand-sub">SNN v1.9 · Dialogue rapide, Pack FR &amp; Habitat vivant</div>
         </div>
       </div>
       <div class="actions">
@@ -1066,6 +1076,13 @@
           <div class="row" style="gap:6px;">
             <span class="badge accent" id="gremlinMoodBadge">curieuse</span>
             <span class="badge" id="gremlinCortexBadge" title="Indice d'entraînement réel des 5 modules SNN (pas un QI humain)">Cortex : 0%</span>
+            <select class="theme-select" id="gremlinThemeSelect" aria-label="Ambiance lumineuse de l'habitat">
+              <option value="auto">🌓 Auto</option>
+              <option value="day">☀ Jour</option>
+              <option value="sunset">🌅 Crépuscule</option>
+              <option value="night">🌙 Nuit</option>
+              <option value="neon">💠 Néon</option>
+            </select>
             <button class="btn btn-sm" id="btnGremlinAuto" type="button">Autonome : ON</button>
           </div>
         </div>
@@ -1092,6 +1109,24 @@
               <button class="btn btn-sm btn-primary" id="btnGremlinSpeakNow" type="button" title="Faire parler le Gremlin depuis sa mémoire SNN">🗣 Parler</button>
               <button class="btn btn-sm" id="btnGremlinVoiceStop" type="button" title="Arrêter la voix">⏹ Stop</button>
             </div>
+          </div>
+        </div>
+
+        <div class="dlg-bar">
+          <button class="btn btn-sm" id="btnGremlinThumbUp" type="button" title="Bonne réponse : renforce l'association (+DA)">👍</button>
+          <button class="btn btn-sm" id="btnGremlinThumbDown" type="button" title="Réponse à améliorer : affaiblit et propose une correction">👎</button>
+          <button class="btn btn-sm" id="btnGremlinTeachToggle" type="button">🎓 Apprendre une réponse</button>
+          <button class="btn btn-sm btn-primary" id="btnGremlinStarterFR" type="button" title="Injecte ~38 échanges français directement dans les vraies synapses SNN">⚡ Bases du français (1 clic)</button>
+          <span class="badge" id="gremlinDialogueCountBadge">0 dialogues</span>
+        </div>
+
+        <div class="teach-panel" id="gremlinTeachPanel" aria-label="Enseigner une paire Question → Réponse au Gremlin">
+          <div class="hint" style="margin:0;">Enseigne directement dans ses vraies synapses (<strong>dialogueMemory + STDP</strong>) :</div>
+          <input id="teachQInput" type="text" placeholder="Quand je dis… (ex. Quel est ton plat préféré ?)">
+          <input id="teachAInput" type="text" placeholder="Réponds… (ex. J’adore les orbes de dopamine !)">
+          <div class="teach-panel-row">
+            <button class="btn btn-sm btn-good" id="btnTeachSave" type="button">✓ Enregistrer dans les synapses</button>
+            <button class="btn btn-sm" id="btnTeachCancel" type="button">Fermer</button>
           </div>
         </div>
 
@@ -1650,16 +1685,22 @@ brain.importBrain(sauvegarde);</pre>
         <span class="fs-pill fs-glass" id="fsPillCuriosity">Curiosité : OFF</span>
       </div>
       <div class="fs-top-btns">
-        <button class="fs-icon-btn fs-glass" id="btnFsPure" type="button" aria-label="Masquer ou afficher l’interface" aria-pressed="false">👁</button>
+        <button class="fs-icon-btn fs-glass" id="btnFsTheme" type="button" aria-label="Changer l’ambiance lumineuse">🌓</button><button class="fs-icon-btn fs-glass" id="btnFsPure" type="button" aria-label="Masquer ou afficher l’interface" aria-pressed="false">👁</button>
         <button class="fs-icon-btn fs-glass" id="btnFsExit" type="button" aria-label="Quitter le plein écran">✕</button>
       </div>
     </div>
     <div class="fs-toast fs-glass" id="fsToast" role="status"></div>
     <div class="fs-speech fs-glass" id="fsSpeech" aria-live="polite"></div>
     <div class="fs-bottom">
-      <div class="fs-chat fs-glass" id="fsChat">
+      <div class="fs-chat fs-glass" id="fsChat" style="flex-wrap:wrap;">
         <input id="fsChatInput" type="text" placeholder="Parler au Gremlin…" autocomplete="off">
         <button class="fs-btn" id="btnFsChatSend" type="button">Envoyer</button>
+        <button class="fs-btn" id="btnFsTeachToggle" type="button" title="Apprendre une réponse Q→R">🎓</button>
+        <div class="fs-teach-row" id="fsTeachRow">
+          <input id="fsTeachQ" type="text" placeholder="Quand je dis…">
+          <input id="fsTeachA" type="text" placeholder="Réponds…">
+          <button class="fs-btn" id="btnFsTeachSave" type="button">✓ Enseigner</button>
+        </div>
       </div>
       <div class="fs-row fs-glass">
         <button class="fs-btn active" id="btnFsToolPet" type="button" data-tool="pet">👆 Caresser</button>
@@ -2744,6 +2785,10 @@ brain.importBrain(sauvegarde);</pre>
     $('gStatSurprise').textContent = b.avgSurprise.toFixed(3);
     $('gStatMem').textContent = b.vocabWords + ' mots · ' + b.webPages + ' p.';
     setTextIfChanged($('gStatSleep'), String(g.sleepCycles));
+    setTextIfChanged($('gremlinDialogueCountBadge'), (g.dialoguePairs || 0) + ' dialogues');
+    if ($('gremlinThemeSelect') && $('gremlinThemeSelect').value !== (g.habitatTheme || 'auto')) {
+      $('gremlinThemeSelect').value = g.habitatTheme || 'auto';
+    }
 
     // Mémoire de travail active (pastilles)
     const wmBox = $('gremlinWmChips');
@@ -2917,31 +2962,69 @@ brain.importBrain(sauvegarde);</pre>
       gremlinBlinkOpen = Math.min(1, gremlinBlinkOpen + dt * 12);
     }
 
-    // 1. Arrière-plan habitat bio-numérique (dégradés mis en cache par taille/état)
+    // 1. Arrière-plan habitat évolutif (dégradés mis en cache par taille/thème/sommeil)
+    const hProps = g.habitatProps || { theme: 'neon', plantStage: 0, orbCrystals: 0, visionGrid12: null, visionLabel: null, zones: { nest: { x: 0.17, y: 0.78 }, orb: { x: 0.14, y: 0.23 }, visionFrame: { x: 0.86, y: 0.25 }, plant: { x: 0.86, y: 0.78 } } };
+    const theme = hProps.theme || 'neon';
     const horizon = H * 0.30;
-    const bgKey = W + 'x' + H + ':' + (g.sleeping ? 1 : 0);
+    const bgKey = W + 'x' + H + ':' + theme + ':' + (g.sleeping ? 1 : 0);
     if (bgKey !== cachedBgKey || !cachedBgGrad || !cachedFloorGrad) {
       cachedBgKey = bgKey;
-      cachedBgGrad = ctx.createRadialGradient(W * 0.5, H * 0.35, 18, W * 0.5, H * 0.55, W * 0.78);
-      if (g.sleeping) {
-        cachedBgGrad.addColorStop(0, '#161b33');
-        cachedBgGrad.addColorStop(1, '#070a12');
+      cachedBgGrad = ctx.createRadialGradient(W * 0.5, H * 0.28, 18, W * 0.5, H * 0.55, W * 0.82);
+      cachedFloorGrad = ctx.createLinearGradient(0, horizon, 0, H);
+      cachedFloorGrad.addColorStop(0, 'rgba(18, 28, 44, 0.0)');
+      if (g.sleeping || theme === 'night') {
+        cachedBgGrad.addColorStop(0, '#171c3a');
+        cachedBgGrad.addColorStop(1, '#070a14');
+        cachedFloorGrad.addColorStop(1, 'rgba(30, 27, 65, 0.48)');
+      } else if (theme === 'sunset') {
+        cachedBgGrad.addColorStop(0, '#3b2042');
+        cachedBgGrad.addColorStop(0.55, '#1e1936');
+        cachedBgGrad.addColorStop(1, '#0c0d1b');
+        cachedFloorGrad.addColorStop(1, 'rgba(88, 28, 72, 0.38)');
+      } else if (theme === 'day') {
+        cachedBgGrad.addColorStop(0, '#183b4e');
+        cachedBgGrad.addColorStop(0.6, '#102636');
+        cachedBgGrad.addColorStop(1, '#0a1622');
+        cachedFloorGrad.addColorStop(1, 'rgba(20, 66, 82, 0.42)');
       } else {
         cachedBgGrad.addColorStop(0, '#152438');
         cachedBgGrad.addColorStop(1, '#090d14');
+        cachedFloorGrad.addColorStop(1, 'rgba(20, 42, 66, 0.42)');
       }
-      cachedFloorGrad = ctx.createLinearGradient(0, horizon, 0, H);
-      cachedFloorGrad.addColorStop(0, 'rgba(18, 28, 44, 0.0)');
-      cachedFloorGrad.addColorStop(1, g.sleeping ? 'rgba(30, 27, 65, 0.45)' : 'rgba(20, 42, 66, 0.42)');
     }
     ctx.fillStyle = cachedBgGrad;
     ctx.fillRect(0, 0, W, H);
+
+    // Étoiles scintillantes & lucioles douces (nuit / crépuscule / sommeil)
+    if (theme === 'night' || theme === 'sunset' || g.sleeping) {
+      for (let i = 0; i < 18; i++) {
+        const sx = ((i * 73 + 19) % 97) / 100 * W;
+        const sy = ((i * 41 + 11) % 34) / 100 * H + 6;
+        const tw = 0.25 + 0.55 * (0.5 + 0.5 * Math.sin(gremlinAnimTime * (1.2 + (i % 4) * 0.4) + i));
+        ctx.fillStyle = theme === 'sunset' ? 'rgba(253, 224, 171, ' + tw.toFixed(2) + ')' : 'rgba(224, 242, 254, ' + tw.toFixed(2) + ')';
+        ctx.beginPath(); ctx.arc(sx, sy, (i % 3 === 0) ? 1.6 : 1.0, 0, Math.PI * 2); ctx.fill();
+      }
+      // Lucioles flottantes
+      for (let i = 0; i < 5; i++) {
+        const fx = (0.18 + i * 0.16 + Math.sin(gremlinAnimTime * 0.55 + i * 1.7) * 0.05) * W;
+        const fy = (0.38 + Math.cos(gremlinAnimTime * 0.7 + i * 2.1) * 0.12) * H;
+        const fa = 0.22 + 0.45 * (0.5 + 0.5 * Math.sin(gremlinAnimTime * 2.4 + i));
+        ctx.fillStyle = 'rgba(250, 204, 21, ' + (fa * 0.35).toFixed(2) + ')';
+        ctx.beginPath(); ctx.arc(fx, fy, 5.5, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = 'rgba(254, 240, 138, ' + fa.toFixed(2) + ')';
+        ctx.beginPath(); ctx.arc(fx, fy, 1.8, 0, Math.PI * 2); ctx.fill();
+      }
+    } else if (theme === 'day') {
+      // Doux halo solaire discret en haut à droite
+      ctx.fillStyle = 'rgba(253, 224, 71, 0.09)';
+      ctx.beginPath(); ctx.arc(W * 0.5, H * 0.14, Math.min(W, H) * 0.14, 0, Math.PI * 2); ctx.fill();
+    }
 
     // Sol doux en perspective + grille synaptique légère
     ctx.fillStyle = cachedFloorGrad;
     ctx.fillRect(0, horizon, W, H - horizon);
 
-    ctx.strokeStyle = g.sleeping ? 'rgba(129, 140, 248, 0.09)' : 'rgba(56, 189, 248, 0.09)';
+    ctx.strokeStyle = (theme === 'sunset') ? 'rgba(244, 114, 182, 0.09)' : (g.sleeping || theme === 'night') ? 'rgba(129, 140, 248, 0.09)' : 'rgba(56, 189, 248, 0.09)';
     ctx.lineWidth = 1;
     for (let i = 1; i <= 5; i++) {
       const y = horizon + ((H - horizon) * (i / 5));
@@ -2954,19 +3037,119 @@ brain.importBrain(sauvegarde);</pre>
       ctx.stroke();
     }
 
-    // 2. Nid douillet en bas à gauche
+    // 2A. Nid douillet en bas à gauche (cliquable -> sommeil)
     const nestX = g.nest.x * W, nestY = g.nest.y * H;
     ctx.save();
-    ctx.fillStyle = g.sleeping ? 'rgba(129, 140, 248, 0.26)' : 'rgba(99, 102, 241, 0.16)';
-    ctx.strokeStyle = g.sleeping ? '#a5b4fc' : 'rgba(129, 140, 248, 0.55)';
+    if (g.sleeping) {
+      ctx.fillStyle = 'rgba(129, 140, 248, 0.14)';
+      ctx.beginPath(); ctx.ellipse(nestX, nestY, 44, 21, 0, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.fillStyle = g.sleeping ? 'rgba(129, 140, 248, 0.30)' : 'rgba(99, 102, 241, 0.18)';
+    ctx.strokeStyle = g.sleeping ? '#c7d2fe' : 'rgba(129, 140, 248, 0.60)';
     ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.ellipse(nestX, nestY, 34, 15, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = 'rgba(165, 180, 252, 0.26)';
+    ctx.beginPath(); ctx.ellipse(nestX, nestY - 1, 22, 8, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+
+    // 2B. Orbe de savoir (haut gauche) + cristaux orbitants selon pages web/dialogues appris
+    const orbX = (hProps.zones.orb.x) * W, orbY = (hProps.zones.orb.y) * H;
+    ctx.save();
+    const orbBob = Math.sin(gremlinAnimTime * 1.8) * 2.5;
+    ctx.fillStyle = 'rgba(56, 189, 248, 0.14)';
+    ctx.beginPath(); ctx.arc(orbX, orbY + orbBob, 19, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = 'rgba(99, 102, 241, 0.35)';
+    ctx.strokeStyle = '#38bdf8';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath(); ctx.arc(orbX, orbY + orbBob, 12, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = 'rgba(224, 242, 254, 0.65)';
+    ctx.beginPath(); ctx.arc(orbX - 3.5, orbY + orbBob - 3.5, 3.2, 0, Math.PI * 2); ctx.fill();
+    const nCryst = hProps.orbCrystals || 0;
+    for (let c = 0; c < nCryst; c++) {
+      const ang = gremlinAnimTime * 1.1 + (c / Math.max(1, nCryst)) * Math.PI * 2;
+      const cx = orbX + Math.cos(ang) * 21;
+      const cy = orbY + orbBob + Math.sin(ang) * 11;
+      ctx.fillStyle = (c % 2 === 0) ? '#38bdf8' : '#c084fc';
+      ctx.beginPath(); ctx.arc(cx, cy, 2.7, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.restore();
+
+    // 2C. Cadre / totem de vision 12x12 (haut droit) — vraie miniature depuis le cortex visuel !
+    const vfX = (hProps.zones.visionFrame.x) * W, vfY = (hProps.zones.visionFrame.y) * H;
+    const vfS = Math.min(44, Math.max(32, Math.round(W * 0.095)));
+    ctx.save();
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.72)';
+    ctx.strokeStyle = hProps.visionGrid12 ? 'rgba(192, 132, 252, 0.75)' : 'rgba(148, 163, 184, 0.35)';
+    ctx.lineWidth = 1.5;
     ctx.beginPath();
-    ctx.ellipse(nestX, nestY, 34, 15, 0, 0, Math.PI * 2);
+    ctx.roundRect ? ctx.roundRect(vfX - vfS * 0.5 - 3, vfY - vfS * 0.5 - 3, vfS + 6, vfS + 6, 7) : ctx.rect(vfX - vfS * 0.5 - 3, vfY - vfS * 0.5 - 3, vfS + 6, vfS + 6);
     ctx.fill(); ctx.stroke();
-    ctx.fillStyle = 'rgba(165, 180, 252, 0.22)';
+    if (Array.isArray(hProps.visionGrid12) && hProps.visionGrid12.length === 144) {
+      const cell = vfS / 12;
+      const x0 = vfX - vfS * 0.5, y0 = vfY - vfS * 0.5;
+      for (let py = 0; py < 12; py++) {
+        for (let px = 0; px < 12; px++) {
+          const v = hProps.visionGrid12[py * 12 + px];
+          if (v > 0.14) {
+            ctx.fillStyle = 'rgba(192, 132, 252, ' + Math.min(1, v).toFixed(2) + ')';
+            ctx.fillRect(x0 + px * cell, y0 + py * cell, Math.ceil(cell), Math.ceil(cell));
+          }
+        }
+      }
+    } else {
+      ctx.fillStyle = 'rgba(148, 163, 184, 0.45)';
+      ctx.font = '11px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('12×12', vfX, vfY + 4);
+    }
+    ctx.restore();
+
+    // 2D. Plante numérique évolutive (bas droit, 4 stades selon l'expérience réelle)
+    const plX = (hProps.zones.plant.x) * W, plY = (hProps.zones.plant.y) * H;
+    const pStage = hProps.plantStage || 0;
+    const sway = Math.sin(gremlinAnimTime * 1.5) * 2.2;
+    ctx.save();
+    // Petit pot bio-numérique
+    ctx.fillStyle = 'rgba(120, 53, 15, 0.55)';
+    ctx.strokeStyle = 'rgba(251, 191, 36, 0.45)';
+    ctx.lineWidth = 1.4;
     ctx.beginPath();
-    ctx.ellipse(nestX, nestY - 1, 22, 8, 0, 0, Math.PI * 2);
-    ctx.fill();
+    ctx.moveTo(plX - 11, plY - 4); ctx.lineTo(plX + 11, plY - 4);
+    ctx.lineTo(plX + 8, plY + 10); ctx.lineTo(plX - 8, plY + 10);
+    ctx.closePath(); ctx.fill(); ctx.stroke();
+    if (pStage === 0) {
+      // Stade 0 : graine lumineuse
+      ctx.fillStyle = '#86efac';
+      ctx.beginPath(); ctx.ellipse(plX, plY - 5, 4.5, 3, 0, 0, Math.PI * 2); ctx.fill();
+    } else {
+      const stemH = pStage === 1 ? 14 : pStage === 2 ? 24 : 31;
+      ctx.strokeStyle = '#22c55e';
+      ctx.lineWidth = 2.4;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(plX, plY - 4);
+      ctx.quadraticCurveTo(plX + sway * 0.5, plY - 4 - stemH * 0.5, plX + sway, plY - 4 - stemH);
+      ctx.stroke();
+      // Feuilles
+      ctx.fillStyle = '#4ade80';
+      ctx.beginPath(); ctx.ellipse(plX - 6 + sway * 0.4, plY - 12, 6, 3.2, -0.45, 0, Math.PI * 2); ctx.fill();
+      if (pStage >= 2) {
+        ctx.beginPath(); ctx.ellipse(plX + 7 + sway * 0.6, plY - 19, 6.5, 3.4, 0.45, 0, Math.PI * 2); ctx.fill();
+      }
+      if (pStage >= 3) {
+        // Fleur lumineuse au sommet
+        const fx = plX + sway, fy = plY - 4 - stemH;
+        ctx.fillStyle = 'rgba(244, 114, 182, 0.25)';
+        ctx.beginPath(); ctx.arc(fx, fy, 11, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#f472b6';
+        for (let p = 0; p < 5; p++) {
+          const a = (p / 5) * Math.PI * 2 + gremlinAnimTime * 0.25;
+          ctx.beginPath(); ctx.arc(fx + Math.cos(a) * 4.5, fy + Math.sin(a) * 4.5, 3.2, 0, Math.PI * 2); ctx.fill();
+        }
+        ctx.fillStyle = '#fde047';
+        ctx.beginPath(); ctx.arc(fx, fy, 3.0, 0, Math.PI * 2); ctx.fill();
+      }
+    }
     ctx.restore();
 
     // 3. Baie d'énergie (nourriture)
@@ -3360,10 +3543,26 @@ brain.importBrain(sauvegarde);</pre>
         fsToast('Balle lancée !');
         changed = true;
       } else if (a.type === 'wave') {
-        g.gazeTarget = { x: a.x, y: a.y };
-        g.touchInterest = { x: a.x, y: a.y };
-        gremlinTouchFx.push({ x: a.x, y: a.y, life: 0, maxLife: 1.1, wave: true });
-        spawnGremlinFloater('✦', a.x, a.y, '#38bdf8');
+        const hitProp = typeof g.hitTestHabitatProp === 'function' ? g.hitTestHabitatProp(a.x, a.y) : null;
+        if (hitProp) {
+          const resProp = g.interactHabitatProp(hitProp);
+          const propSym = hitProp === 'nest' ? 'zZz' : hitProp === 'orb' ? '🔮' : hitProp === 'visionFrame' ? '👁' : '🌿';
+          const propCol = hitProp === 'nest' ? '#a5b4fc' : hitProp === 'orb' ? '#38bdf8' : hitProp === 'visionFrame' ? '#c084fc' : '#4ade80';
+          spawnGremlinFloater(propSym, a.x, a.y - 0.04, propCol);
+          vibrateSoft(10);
+          if (resProp && resProp.speech) {
+            fsToast(resProp.speech.slice(0, 48));
+            speakGremlinText(resProp.speech, false);
+          } else if (hitProp === 'nest') {
+            fsToast(g.sleeping ? 'Sommeil au nid · consolidation SNN' : 'Réveil du nid !');
+          }
+          changed = true;
+        } else {
+          g.gazeTarget = { x: a.x, y: a.y };
+          g.touchInterest = { x: a.x, y: a.y };
+          gremlinTouchFx.push({ x: a.x, y: a.y, life: 0, maxLife: 1.1, wave: true });
+          spawnGremlinFloater('✦', a.x, a.y, '#38bdf8');
+        }
       }
     });
     if (changed) {
@@ -3583,6 +3782,126 @@ brain.importBrain(sauvegarde);</pre>
       : 'Réponse SNN (apprentissage désactivé) · ' + res.vocabSize + ' mots.');
   }
   $('btnGremlinTalk').addEventListener('click', runGremlinTalk);
+
+  // Contrôles v1.9 : Pack FR 1 clic, 👍/👎, Apprendre Q->R et Thème habitat
+  if ($('btnGremlinStarterFR')) {
+    $('btnGremlinStarterFR').addEventListener('click', () => {
+      const r = engine.gremlin.loadStarterPackFR();
+      renderGremlinStats();
+      if (typeof renderSpeechHistory === 'function') renderSpeechHistory();
+      refreshTelemetryAndDiag();
+      scheduleAutoSave();
+      toast('Pack FR appris : ' + r.totalPairs + ' dialogues, ' + r.vocabSize + ' mots (' + r.elapsedMs + ' ms)');
+      speakGremlinText(engine.gremlin.speech, false);
+    });
+  }
+  if ($('btnGremlinThumbUp')) {
+    $('btnGremlinThumbUp').addEventListener('click', () => {
+      engine.gremlin.giveDialogueFeedback(true);
+      spawnGremlinFloater('👍', gremlinSmoothPos.x, gremlinSmoothPos.y - 0.14, '#22c55e');
+      renderGremlinStats();
+      scheduleAutoSave();
+      toast('Réponse renforcée dans les synapses (+DA)');
+    });
+  }
+  if ($('btnGremlinThumbDown')) {
+    $('btnGremlinThumbDown').addEventListener('click', () => {
+      const r = engine.gremlin.giveDialogueFeedback(false);
+      spawnGremlinFloater('👎', gremlinSmoothPos.x, gremlinSmoothPos.y - 0.14, '#f59e0b');
+      renderGremlinStats();
+      scheduleAutoSave();
+      const panel = $('gremlinTeachPanel');
+      if (panel) {
+        panel.classList.add('open');
+        if ($('teachQInput') && r.lastPrompt) $('teachQInput').value = r.lastPrompt;
+        if ($('teachAInput')) $('teachAInput').focus();
+      }
+      toast('Association affaiblie — apprends-lui une meilleure réponse !');
+    });
+  }
+  if ($('btnGremlinTeachToggle')) {
+    $('btnGremlinTeachToggle').addEventListener('click', () => {
+      const panel = $('gremlinTeachPanel');
+      if (!panel) return;
+      panel.classList.toggle('open');
+      if (panel.classList.contains('open')) {
+        if ($('teachQInput') && !$('teachQInput').value && engine.gremlin.lastUserPrompt) {
+          $('teachQInput').value = engine.gremlin.lastUserPrompt;
+        }
+        ($('teachQInput').value ? $('teachAInput') : $('teachQInput')).focus();
+      }
+    });
+  }
+  if ($('btnTeachCancel')) {
+    $('btnTeachCancel').addEventListener('click', () => { $('gremlinTeachPanel').classList.remove('open'); });
+  }
+  if ($('btnTeachSave')) {
+    $('btnTeachSave').addEventListener('click', () => {
+      const q = ($('teachQInput').value || '').trim();
+      const a = ($('teachAInput').value || '').trim();
+      if (!q || !a) { toast('Saisis à la fois la question et la réponse.'); return; }
+      engine.gremlin.teachResponse(q, a, { source: 'correction' });
+      $('teachQInput').value = '';
+      $('teachAInput').value = '';
+      $('gremlinTeachPanel').classList.remove('open');
+      spawnGremlinFloater('🎓', gremlinSmoothPos.x, gremlinSmoothPos.y - 0.15, '#38bdf8');
+      renderGremlinStats();
+      if (typeof renderSpeechHistory === 'function') renderSpeechHistory();
+      refreshTelemetryAndDiag();
+      scheduleAutoSave();
+      toast('Paire Question → Réponse gravée dans les synapses !');
+    });
+  }
+  if ($('gremlinThemeSelect')) {
+    $('gremlinThemeSelect').addEventListener('change', () => {
+      engine.gremlin.habitatTheme = $('gremlinThemeSelect').value;
+      cachedBgKey = '';
+      renderGremlinStats();
+      scheduleAutoSave();
+      toast('Ambiance habitat : ' + $('gremlinThemeSelect').options[$('gremlinThemeSelect').selectedIndex].text);
+    });
+  }
+  const THEME_ORDER = ['auto', 'day', 'sunset', 'night', 'neon'];
+  const THEME_ICONS = { auto: '🌓', day: '☀', sunset: '🌅', night: '🌙', neon: '💠' };
+  if ($('btnFsTheme')) {
+    $('btnFsTheme').addEventListener('click', () => {
+      const cur = engine.gremlin.habitatTheme || 'auto';
+      const next = THEME_ORDER[(THEME_ORDER.indexOf(cur) + 1) % THEME_ORDER.length];
+      engine.gremlin.habitatTheme = next;
+      cachedBgKey = '';
+      $('btnFsTheme').textContent = THEME_ICONS[next] || '🌓';
+      renderGremlinStats();
+      scheduleAutoSave();
+      fsToast('Ambiance : ' + next);
+    });
+  }
+  if ($('btnFsTeachToggle')) {
+    $('btnFsTeachToggle').addEventListener('click', () => {
+      const row = $('fsTeachRow');
+      if (!row) return;
+      row.classList.toggle('open');
+      if (row.classList.contains('open')) {
+        if ($('fsTeachQ') && !$('fsTeachQ').value && engine.gremlin.lastUserPrompt) $('fsTeachQ').value = engine.gremlin.lastUserPrompt;
+        ($('fsTeachQ').value ? $('fsTeachA') : $('fsTeachQ')).focus();
+      }
+    });
+  }
+  if ($('btnFsTeachSave')) {
+    $('btnFsTeachSave').addEventListener('click', () => {
+      const q = ($('fsTeachQ').value || '').trim();
+      const a = ($('fsTeachA').value || '').trim();
+      if (!q || !a) { fsToast('Remplis Question et Réponse'); return; }
+      engine.gremlin.teachResponse(q, a, { source: 'correction' });
+      $('fsTeachQ').value = '';
+      $('fsTeachA').value = '';
+      $('fsTeachRow').classList.remove('open');
+      spawnGremlinFloater('🎓', gremlinSmoothPos.x, gremlinSmoothPos.y - 0.15, '#38bdf8');
+      renderGremlinStats();
+      updateFullscreenHud();
+      scheduleAutoSave();
+      fsToast('Réponse apprise dans les synapses !');
+    });
+  }
 
   if ($('btnGremlinSpeakNow')) {
     $('btnGremlinSpeakNow').addEventListener('click', () => {

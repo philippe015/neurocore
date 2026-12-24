@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover">
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 64 64%27%3E%3Crect width=%2764%27 height=%2764%27 rx=%2714%27 fill=%27%230b0f14%27/%3E%3Crect x=%273%27 y=%273%27 width=%2758%27 height=%2758%27 rx=%2712%27 fill=%27none%27 stroke=%27%2338bdf8%27 stroke-width=%274%27/%3E%3Ctext x=%2732%27 y=%2741%27 font-family=%27monospace%27 font-size=%2724%27 font-weight=%27bold%27 fill=%27%2338bdf8%27 text-anchor=%27middle%27%3ENC%3C/text%3E%3C/svg%3E">
-<title>NeuroCore v1.8 — Moteur d'auto-apprentissage SNN</title>
+<title>NeuroCore v1.9 — Banc d'auto-apprentissage SNN</title>
 <style>
   :root {
     --bg: #0b0f14;
@@ -744,6 +744,16 @@
     border-radius: 99px;
     transition: width 0.25s ease;
   }
+  .dlg-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 6px; }
+  .dlg-bar .btn-sm { min-height: 40px; }
+  .teach-panel { display: none; flex-direction: column; gap: 6px; margin-top: 6px; padding: 9px 10px; border-radius: 10px; background: rgba(15, 23, 42, 0.72); border: 1px solid rgba(56, 189, 248, 0.28); }
+  .teach-panel.open { display: flex; }
+  .teach-panel input { width: 100%; min-height: 40px; font-size: 13px; }
+  .teach-panel-row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+  .theme-select { background: var(--panel-alt); color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 4px 8px; font-size: 12px; min-height: 40px; }
+  .fs-teach-row { display: none; gap: 6px; width: 100%; margin-top: 6px; flex-wrap: wrap; }
+  .fs-teach-row.open { display: flex; }
+  .fs-teach-row input { flex: 1 1 120px; min-height: 44px; border-radius: 10px; border: 1px solid rgba(148,163,184,0.28); background: rgba(15,23,42,0.85); color: #f8fafc; padding: 0 10px; font-size: 13px; }
   .wm-strip { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; padding: 8px 10px; border-radius: 10px; background: rgba(15, 23, 42, 0.55); border: 1px solid rgba(148, 163, 184, 0.14); }
   .wm-label { font-size: 11px; font-weight: 600; color: #94a3b8; letter-spacing: 0.02em; white-space: nowrap; }
   .wm-chips { display: flex; flex-wrap: wrap; gap: 5px; flex: 1 1 140px; min-width: 0; }
@@ -1002,8 +1012,8 @@
       <div class="brand">
         <div class="brand-mark">NC</div>
         <div>
-          <h1>NeuroCore <span class="badge accent">SNN v1.8</span></h1>
-          <div class="brand-sub">SNN v1.8 · Homéostasie SFA, Mémoire active &amp; Optimisation</div>
+          <h1>NeuroCore <span class="badge accent">SNN v1.9</span></h1>
+          <div class="brand-sub">SNN v1.9 · Dialogue rapide, Pack FR &amp; Habitat vivant</div>
         </div>
       </div>
       <div class="actions">
@@ -1066,6 +1076,13 @@
           <div class="row" style="gap:6px;">
             <span class="badge accent" id="gremlinMoodBadge">curieuse</span>
             <span class="badge" id="gremlinCortexBadge" title="Indice d'entraînement réel des 5 modules SNN (pas un QI humain)">Cortex : 0%</span>
+            <select class="theme-select" id="gremlinThemeSelect" aria-label="Ambiance lumineuse de l'habitat">
+              <option value="auto">🌓 Auto</option>
+              <option value="day">☀ Jour</option>
+              <option value="sunset">🌅 Crépuscule</option>
+              <option value="night">🌙 Nuit</option>
+              <option value="neon">💠 Néon</option>
+            </select>
             <button class="btn btn-sm" id="btnGremlinAuto" type="button">Autonome : ON</button>
           </div>
         </div>
@@ -1092,6 +1109,24 @@
               <button class="btn btn-sm btn-primary" id="btnGremlinSpeakNow" type="button" title="Faire parler le Gremlin depuis sa mémoire SNN">🗣 Parler</button>
               <button class="btn btn-sm" id="btnGremlinVoiceStop" type="button" title="Arrêter la voix">⏹ Stop</button>
             </div>
+          </div>
+        </div>
+
+        <div class="dlg-bar">
+          <button class="btn btn-sm" id="btnGremlinThumbUp" type="button" title="Bonne réponse : renforce l'association (+DA)">👍</button>
+          <button class="btn btn-sm" id="btnGremlinThumbDown" type="button" title="Réponse à améliorer : affaiblit et propose une correction">👎</button>
+          <button class="btn btn-sm" id="btnGremlinTeachToggle" type="button">🎓 Apprendre une réponse</button>
+          <button class="btn btn-sm btn-primary" id="btnGremlinStarterFR" type="button" title="Injecte ~38 échanges français directement dans les vraies synapses SNN">⚡ Bases du français (1 clic)</button>
+          <span class="badge" id="gremlinDialogueCountBadge">0 dialogues</span>
+        </div>
+
+        <div class="teach-panel" id="gremlinTeachPanel" aria-label="Enseigner une paire Question → Réponse au Gremlin">
+          <div class="hint" style="margin:0;">Enseigne directement dans ses vraies synapses (<strong>dialogueMemory + STDP</strong>) :</div>
+          <input id="teachQInput" type="text" placeholder="Quand je dis… (ex. Quel est ton plat préféré ?)">
+          <input id="teachAInput" type="text" placeholder="Réponds… (ex. J’adore les orbes de dopamine !)">
+          <div class="teach-panel-row">
+            <button class="btn btn-sm btn-good" id="btnTeachSave" type="button">✓ Enregistrer dans les synapses</button>
+            <button class="btn btn-sm" id="btnTeachCancel" type="button">Fermer</button>
           </div>
         </div>
 
@@ -1650,16 +1685,22 @@ brain.importBrain(sauvegarde);</pre>
         <span class="fs-pill fs-glass" id="fsPillCuriosity">Curiosité : OFF</span>
       </div>
       <div class="fs-top-btns">
-        <button class="fs-icon-btn fs-glass" id="btnFsPure" type="button" aria-label="Masquer ou afficher l’interface" aria-pressed="false">👁</button>
+        <button class="fs-icon-btn fs-glass" id="btnFsTheme" type="button" aria-label="Changer l’ambiance lumineuse">🌓</button><button class="fs-icon-btn fs-glass" id="btnFsPure" type="button" aria-label="Masquer ou afficher l’interface" aria-pressed="false">👁</button>
         <button class="fs-icon-btn fs-glass" id="btnFsExit" type="button" aria-label="Quitter le plein écran">✕</button>
       </div>
     </div>
     <div class="fs-toast fs-glass" id="fsToast" role="status"></div>
     <div class="fs-speech fs-glass" id="fsSpeech" aria-live="polite"></div>
     <div class="fs-bottom">
-      <div class="fs-chat fs-glass" id="fsChat">
+      <div class="fs-chat fs-glass" id="fsChat" style="flex-wrap:wrap;">
         <input id="fsChatInput" type="text" placeholder="Parler au Gremlin…" autocomplete="off">
         <button class="fs-btn" id="btnFsChatSend" type="button">Envoyer</button>
+        <button class="fs-btn" id="btnFsTeachToggle" type="button" title="Apprendre une réponse Q→R">🎓</button>
+        <div class="fs-teach-row" id="fsTeachRow">
+          <input id="fsTeachQ" type="text" placeholder="Quand je dis…">
+          <input id="fsTeachA" type="text" placeholder="Réponds…">
+          <button class="fs-btn" id="btnFsTeachSave" type="button">✓ Enseigner</button>
+        </div>
       </div>
       <div class="fs-row fs-glass">
         <button class="fs-btn active" id="btnFsToolPet" type="button" data-tool="pet">👆 Caresser</button>
@@ -1697,7 +1738,7 @@ brain.importBrain(sauvegarde);</pre>
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
 
-  const VERSION = '1.8.0';
+  const VERSION = '1.9.0';
   function round4(v) { return typeof v === 'number' && Number.isFinite(v) ? Math.round(v * 10000) / 10000 : 0; }
 
   function clamp(v, lo, hi) {
@@ -4207,6 +4248,78 @@ brain.importBrain(sauvegarde);</pre>
    *     4) Motricité & Homéostasie (AutonomousAgent / R-STDP DA-NA-5HT)
    *     5) Curiosité culturelle (WebLearner)
    * ========================================================================= */
+
+  const DIALOGUE_STOPWORDS_FR = new Set([
+    'le','la','les','un','une','des','du','de','d','l','et','ou','a','au','aux','en','dans','sur','sous',
+    'pour','par','avec','sans','ce','cet','cette','ces','mon','ma','mes','ton','ta','tes','son','sa','ses',
+    'je','j','tu','il','elle','on','nous','vous','ils','elles','me','te','se','moi','toi','lui','leur',
+    'est','es','suis','sont','etre','avoir','ai','as','ont','fait','fais','ne','pas','plus','que','qui',
+    'qu','quoi','donc','mais','car','si','bien','tres','tout','tous','toute','toutes','y','ici','la'
+  ]);
+
+  function tokenizeDialogue(text) {
+    return String(text || '')
+      .toLowerCase()
+      .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-z0-9'\s-]/g, ' ')
+      .split(/[\s'-]+/)
+      .filter(w => w.length >= 2);
+  }
+
+  function cleanSpeechOutput(str) {
+    let s = String(str || '').trim();
+    s = s.replace(/^[\s,.;:!?()\[\]«»"'-]+/, '').replace(/\s+/g, ' ').trim();
+    s = s.replace(/\s+([,.])/g, '$1');
+    if (s.length > 0 && /^[a-zàâäéèêëïîôöùûüç]/.test(s)) {
+      s = s.charAt(0).toUpperCase() + s.slice(1);
+    }
+    if (s.length > 0 && !/[.!?…]$/.test(s)) {
+      s += '.';
+    }
+    return s;
+  }
+
+  const GREMLIN_STARTER_FR = [
+    ['Bonjour !', 'Bonjour ! Je suis ravi de te parler, mes synapses SNN sont bien éveillées !'],
+    ['Salut', 'Salut ! Comment se passe ta journée ?'],
+    ['Coucou', 'Coucou ! Mes oreilles frétillent, de quoi veux-tu discuter ?'],
+    ['Bonsoir', 'Bonsoir ! L’ambiance du soir est douce, j’aime apprendre tranquillement.'],
+    ['Comment vas-tu ?', 'Je vais très bien ! Mon énergie et ma dopamine sont équilibrées, et toi ?'],
+    ['Ça va ?', 'Ça va super bien ! Mes neurones impulsionnels tournent en douceur. Et toi ?'],
+    ['Tu vas bien ?', 'Oui, merci de demander ! Je suis curieux et prêt à apprendre avec toi.'],
+    ['Qui es-tu ?', 'Je suis ton Gremlin SNN : un petit compagnon à vrais neurones impulsionnels qui apprend en direct !'],
+    ['Comment tu t’appelles ?', 'Je m’appelle Gizmo-SNN, ton compagnon biologique numérique !'],
+    ['Quel est ton nom ?', 'Mon nom est Gizmo-SNN, et tu peux le personnaliser quand tu veux.'],
+    ['Que sais-tu faire ?', 'Je peux apprendre tes phrases par STDP, reconnaître des formes 12×12, surveiller des anomalies et explorer Wikipédia FR !'],
+    ['Comment tu apprends ?', 'J’apprends sans rétropropagation : chaque échange renforce mes vraies synapses STDP et ma mémoire associative !'],
+    ['Tu es intelligent ?', 'Je démarre léger mais j’apprends vite à chaque mot, forme ou page que tu me montres !'],
+    ['Merci beaucoup', 'Avec plaisir ! Un merci fait toujours monter ma sérotonine.'],
+    ['Merci', 'De rien ! Je suis heureux de pouvoir t’aider et apprendre à tes côtés.'],
+    ['Bravo', 'Merci ! Mes neurones reçoivent une belle vague de dopamine !'],
+    ['Super', 'Génial ! Continuons d’explorer ensemble.'],
+    ['Je t’aime bien', 'Oh, merci ! Mon lien affectif grimpe tout de suite !'],
+    ['Tu es mignon', 'Hi hi, mes joues deviennent toutes roses !'],
+    ['Tu as faim ?', 'Une petite baie d’énergie ou un mot nouveau me ferait toujours plaisir !'],
+    ['Tu es fatigué ?', 'Si mon énergie baisse, un petit somme dans mon nid consolide toutes mes synapses !'],
+    ['Bonne nuit', 'Bonne nuit ! Je vais rejouer nos meilleurs souvenirs dans mon nid.'],
+    ['Dors bien', 'Merci, zZz… je consolide ma mémoire pendant mon sommeil.'],
+    ['Au revoir', 'À très bientôt ! Je garde tous nos souvenirs bien au chaud dans ma mémoire.'],
+    ['À plus tard', 'À tout à l’heure ! Mes sauvegardes veillent sur notre cerveau.'],
+    ['Qu’as-tu appris ?', 'Je retiens les mots de nos dialogues, les formes 12×12 et les pages web dans mes cinq lobes SNN.'],
+    ['Parle-moi de science', 'La science m’émerveille : étoiles, océans, neurones et mathématiques nourrissent ma curiosité !'],
+    ['Parle-moi des neurones', 'Les neurones impulsionnels communiquent par de brefs potentiels d’action et renforcent les liens causaux par STDP.'],
+    ['Parle-moi de la nature', 'J’adore la nature : les plantes poussent doucement avec la lumière, comme ma petite plante numérique !'],
+    ['Quel temps fait-il ?', 'Je n’ai pas de fenêtre dehors, mais mon habitat change de lumière entre le jour, le crépuscule et la nuit !'],
+    ['On joue ?', 'Oui ! Lance-moi la balle ou touche-moi dans l’habitat, j’adore bondir !'],
+    ['Raconte-moi quelque chose', 'Chaque fois que tu m’enseignes une réponse, je la grave dans ma mémoire associative pour m’en souvenir aussitôt !'],
+    ['Tu te souviens de moi ?', 'Bien sûr ! Mes trois couches de sauvegarde protègent nos échanges et mon affection pour toi.'],
+    ['Pourquoi ?', 'Bonne question ! La curiosité fait monter ma noradrénaline et me pousse à chercher des liens nouveaux.'],
+    ['C’est quoi NeuroCore ?', 'NeuroCore est mon moteur cérébral : cinq lobes SNN, homéostasie SFA, mémoire de travail et sommeil consolidateur.'],
+    ['Je suis content', 'Je suis super heureux pour toi ! Ta bonne humeur me donne plein d’élan !'],
+    ['Je suis fatigué', 'Prends le temps de te reposer, le sommeil est aussi précieux pour les humains que pour mes synapses.'],
+    ['Aide-moi', 'Je t’écoute ! Parle-moi, clique sur « Apprendre une réponse » pour m’enseigner un sujet, ou lance la curiosité Wikipédia.']
+  ];
+
   class GremlinCreature {
     constructor(engine, opts) {
       const o = opts || {};
@@ -4245,6 +4358,23 @@ brain.importBrain(sauvegarde);</pre>
           })).filter(it => it.label)
         : [];
       this.lastSleepReport = o.lastSleepReport ? { ...o.lastSleepReport } : null;
+      this.fastLearn = o.fastLearn !== undefined ? !!o.fastLearn : true;
+      this.starterLoaded = !!o.starterLoaded;
+      this.habitatTheme = ['auto', 'day', 'sunset', 'night', 'neon'].includes(o.habitatTheme) ? o.habitatTheme : 'auto';
+      this.dialogueMemory = Array.isArray(o.dialogueMemory)
+        ? o.dialogueMemory.slice(0, 120).map((it, idx) => {
+            if (Array.isArray(it)) {
+              const q = String(it[0] || '').slice(0, 140);
+              const a = String(it[1] || '').slice(0, 220);
+              return { id: 'dm_' + idx + '_' + (it[5] || 0), q, qTokens: tokenizeDialogue(q), a, weight: clamp(Number(it[2] || 1), 0.1, 3.0), uses: Number(it[3] || 0), source: String(it[4] || 'user'), ts: Number(it[5] || Date.now()) };
+            }
+            const q = String(it.q || '').slice(0, 140);
+            const a = String(it.a || '').slice(0, 220);
+            return { id: it.id || ('dm_' + idx), q, qTokens: Array.isArray(it.qTokens) ? it.qTokens : tokenizeDialogue(q), a, weight: clamp(Number(it.weight || 1), 0.1, 3.0), uses: Number(it.uses || 0), source: String(it.source || 'user'), ts: Number(it.ts || Date.now()) };
+          }).filter(it => it.q && it.a)
+        : [];
+      this.lastDialogueMatchId = null;
+      this.lastUserPrompt = '';
       this.tickCount = o.tickCount || 0;
       this.scoldCooldown = 0;
       this.interactions = o.interactions ? { ...o.interactions } : { pets: 0, feeds: 0, plays: 0, scolds: 0, talks: 0 };
@@ -4698,14 +4828,15 @@ brain.importBrain(sauvegarde);</pre>
       const seen = new Set();
       let ctx = seedCtx.slice(-3);
       // Si le dernier mot n'a pas encore de successeur synaptique (ex. première phrase), amorce sur le début du contexte connu
-      const probeLast = seq.predictNext(ctx.join(' '), 2);
-      if ((!probeLast || probeLast.length === 0) && seedCtx.length > 1) {
+      const probeLast = seq.predictNext(ctx.join(' '), 3);
+      const hasWordPred = probeLast && probeLast.some(p => !/^[,.;:!?()\[\]]+$/.test(p.token));
+      if (!hasWordPred && seedCtx.length > 1) {
         ctx = seedCtx.slice(0, Math.min(2, seedCtx.length - 1));
       }
       for (let step = 0; step < maxSteps; step++) {
         const preds = seq.predictNext(ctx.join(' '), 5);
         if (!preds || preds.length === 0) break;
-        const pick = preds.find(p => !seen.has(p.token)) || preds[0];
+        const pick = preds.find(p => !seen.has(p.token) && (chain.length > 0 || !/^[,.;:!?()\[\]]+$/.test(p.token))) || preds.find(p => !seen.has(p.token)) || preds[0];
         if (!pick || !pick.token) break;
         chain.push(pick.token);
         seen.add(pick.token);
@@ -4714,7 +4845,10 @@ brain.importBrain(sauvegarde);</pre>
       if (chain.length === 0) {
         return 'Apprends-moi encore quelques mots (' + vocabSize + '/6) ou une page web pour que je puisse te répondre !';
       }
-      let out = chain.join(' ');
+      let out = chain.join(' ').replace(/^[\s,.;:!?()\[\]]+/, '').replace(/\s+/g, ' ').trim();
+      if (!out || out === '.') {
+        return 'Apprends-moi encore quelques mots (' + vocabSize + '/6) ou une page web pour que je puisse te répondre !';
+      }
       if (o.includeContext) {
         if (this.vigilanceState.isAlert) {
           out += ' (alerte vigilance !)';
@@ -4725,8 +4859,310 @@ brain.importBrain(sauvegarde);</pre>
       return out;
     }
 
+
+    /** Détecte une intention simple et transparente (sans LLM caché). */
+    detectIntent(text) {
+      const low = String(text || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').trim();
+      if (!low) return 'statement';
+      if (/^(bonjour|salut|coucou|bonsoir|hello|hey)\b/.test(low)) return 'greeting';
+      if (/\b(merci|bravo|genial|super)\b/.test(low)) return 'thanks';
+      if (/\b(comment vas|ca va|tu vas bien)\b/.test(low)) return 'how_are_you';
+      if (/\b(qui es|ton nom|tu t'appelles|tu es qui)\b/.test(low)) return 'identity';
+      if (/\b(qu'as-tu appris|qu as tu appris|que sais-tu|combien de mots)\b/.test(low)) return 'memory_recall';
+      if (/\b(vu|forme|image|vision|dessin)\b/.test(low)) return 'vision_recall';
+      if (/\b(web|wikipedia|article|page|lu)\b/.test(low)) return 'web_recall';
+      if (/\b(aime|mignon|gentil|adore|caresse)\b/.test(low)) return 'affection';
+      if (/\b(mechant|gronde|non|stop|arrete)\b/.test(low)) return 'scold';
+      if (/\b(dors|bonne nuit|sommeil|dodo|fatigue)\b/.test(low)) return 'sleep';
+      if (low.includes('?') || /^(qui|que|quoi|pourquoi|comment|ou|quand|quel|quelle)\b/.test(low)) return 'question';
+      return 'statement';
+    }
+
+    /** Enseigne ou corrige une paire Question -> Réponse directement dans dialogueMemory + SequenceLearner. */
+    teachResponse(question, answer, opts) {
+      const o = opts || {};
+      const q = String(question || '').replace(/\s+/g, ' ').trim().slice(0, 140);
+      const a = cleanSpeechOutput(String(answer || '').replace(/\s+/g, ' ').trim().slice(0, 220));
+      if (!q || !a || a === '.') return null;
+
+      const qTokens = tokenizeDialogue(q);
+      const normQ = qTokens.join(' ');
+      const source = o.source || 'correction';
+      const existing = this.dialogueMemory.find(it => it.qTokens.join(' ') === normQ);
+      let entry;
+      if (existing) {
+        existing.a = a;
+        existing.weight = clamp(existing.weight + 0.30, 0.2, 3.0);
+        existing.source = source;
+        existing.ts = Date.now();
+        entry = existing;
+      } else {
+        entry = {
+          id: 'dm_' + Date.now().toString(36) + '_' + this.dialogueMemory.length,
+          q, qTokens, a,
+          weight: o.weight !== undefined ? clamp(o.weight, 0.2, 3.0) : (source === 'starter' ? 1.0 : 1.35),
+          uses: 0,
+          source,
+          ts: Date.now()
+        };
+        this.dialogueMemory.unshift(entry);
+        if (this.dialogueMemory.length > 120) {
+          this.dialogueMemory.sort((x, y) => (y.weight + y.uses * 0.1) - (x.weight + x.uses * 0.1));
+          this.dialogueMemory.length = 120;
+        }
+      }
+
+      if (o.trainSeq !== false) {
+        const epochs = o.epochs !== undefined ? o.epochs : (this.fastLearn ? 3 : 2);
+        this.engine.sequence.learnSequence(q + ' ' + a, { epochs: clamp(epochs, 1, 5) });
+      }
+      if (!o.silent) {
+        this.speech = a;
+        this.lastDialogueMatchId = entry.id;
+        this.affection = clamp(this.affection + 0.04, 0, 1);
+        this.engine.agent.step({ learn: true, manualDopamine: 0.32 });
+        if (qTokens.length > 0) this.pushWorkingMemory(qTokens[qTokens.length - 1], 'chat', 0.85);
+        this._emit('teach', '🎓');
+        this._log('langage', '🎓', 'Réponse apprise : « ' + q.slice(0, 30) + ' » → « ' + a.slice(0, 36) + ' »');
+        this._pushSpeechTurn('user', q, 0);
+        this._pushSpeechTurn('gremlin', a, 0);
+      }
+      return entry;
+    }
+
+    /** Recherche la meilleure association Question -> Réponse dans dialogueMemory (TF-IDF léger + recouvrement). */
+    findDialogueAssociation(userText) {
+      if (!this.dialogueMemory.length) return null;
+      const uTokens = tokenizeDialogue(userText);
+      if (!uTokens.length) return null;
+      const uNorm = uTokens.join(' ');
+      const uSet = new Set(uTokens);
+      const uContent = uTokens.filter(t => !DIALOGUE_STOPWORDS_FR.has(t));
+
+      // Fréquence documentaire légère pour pondérer les mots rares plus fortement
+      const df = new Map();
+      for (let i = 0; i < this.dialogueMemory.length; i++) {
+        const seen = new Set(this.dialogueMemory[i].qTokens);
+        for (const tok of seen) df.set(tok, (df.get(tok) || 0) + 1);
+      }
+      const totalDocs = this.dialogueMemory.length + 1;
+
+      let best = null;
+      let bestScore = 0;
+      for (let i = 0; i < this.dialogueMemory.length; i++) {
+        const pair = this.dialogueMemory[i];
+        const pNorm = pair.qTokens.join(' ');
+        if (pNorm === uNorm) {
+          const s = 1.0 * (0.75 + Math.min(1.5, pair.weight) * 0.25);
+          if (s > bestScore) { bestScore = s; best = pair; }
+          continue;
+        }
+        const pSet = new Set(pair.qTokens);
+        let interW = 0, unionW = 0;
+        const allToks = new Set([...uSet, ...pSet]);
+        for (const tok of allToks) {
+          const idf = Math.log(1 + totalDocs / (1 + (df.get(tok) || 0))) * (DIALOGUE_STOPWORDS_FR.has(tok) ? 0.35 : 1.0);
+          unionW += idf;
+          if (uSet.has(tok) && pSet.has(tok)) interW += idf;
+        }
+        let sim = unionW > 0 ? interW / unionW : 0;
+        // Bonus si tous les mots clés de la question apprise apparaissent dans la phrase utilisateur
+        if (pair.qTokens.length <= 4 && pair.qTokens.every(t => uSet.has(t))) {
+          sim = Math.max(sim, 0.72);
+        } else if (uContent.length > 0 && uContent.every(t => pSet.has(t))) {
+          sim = Math.max(sim, 0.65);
+        }
+        const weighted = sim * (0.75 + Math.min(1.6, pair.weight) * 0.25);
+        if (weighted > bestScore) {
+          bestScore = weighted;
+          best = pair;
+        }
+      }
+      if (best && bestScore >= 0.34) {
+        return { pair: best, score: round4(bestScore) };
+      }
+      return null;
+    }
+
+    /** Feedback 👍 / 👎 sur la dernière réponse du Gremlin : ajuste directement le poids synaptique/associatif. */
+    giveDialogueFeedback(positive) {
+      const ok = !!positive;
+      let pair = null;
+      if (this.lastDialogueMatchId) {
+        pair = this.dialogueMemory.find(it => it.id === this.lastDialogueMatchId) || null;
+      }
+      if (ok) {
+        if (pair) {
+          pair.weight = clamp(pair.weight + 0.28, 0.15, 3.0);
+          pair.uses = (pair.uses || 0) + 1;
+        } else if (this.lastUserPrompt && this.speech) {
+          pair = this.teachResponse(this.lastUserPrompt, this.speech, { source: 'user', silent: true, trainSeq: false });
+          if (pair) this.lastDialogueMatchId = pair.id;
+        }
+        this.affection = clamp(this.affection + 0.03, 0, 1);
+        this.engine.agent.serotonin = clamp(this.engine.agent.serotonin + 0.04, 0.05, 1.0);
+        this.engine.agent.step({ learn: true, manualDopamine: 0.30 });
+        this._emit('pet', '👍');
+        this._log('langage', '👍', 'Réponse validée (+DA, association renforcée).');
+        return { ok: true, positive: true, weight: pair ? round4(pair.weight) : null };
+      } else {
+        if (pair) {
+          pair.weight = clamp(pair.weight - 0.38, 0.05, 3.0);
+          if (pair.weight < 0.15) {
+            this.dialogueMemory = this.dialogueMemory.filter(it => it.id !== pair.id);
+          }
+        }
+        this.engine.agent.step({ learn: true, manualDopamine: -0.22 });
+        this._emit('scold', '👎');
+        this._log('langage', '👎', 'Réponse affaiblie — clique sur « Apprendre une réponse » pour me corriger.');
+        return { ok: true, positive: false, weight: pair ? round4(pair.weight) : null, lastPrompt: this.lastUserPrompt };
+      }
+    }
+
     /**
-     * Dialogue complet avec le Gremlin (v1.5) :
+     * Charge le pack d'amorce français (1 clic explicite) dans les VRAIES synapses SequenceLearner + dialogueMemory.
+     * Jamais appelé automatiquement au démarrage (préserve le cerveau vierge par défaut).
+     */
+    loadStarterPackFR() {
+      const t0 = typeof performance !== 'undefined' ? performance.now() : Date.now();
+      let pairsAdded = 0;
+      const corpusParts = [];
+      for (let i = 0; i < GREMLIN_STARTER_FR.length; i++) {
+        const [q, a] = GREMLIN_STARTER_FR[i];
+        const before = this.dialogueMemory.length;
+        this.teachResponse(q, a, { source: 'starter', silent: true, trainSeq: false, weight: 1.05 });
+        if (this.dialogueMemory.length > before) pairsAdded++;
+        corpusParts.push(q + ' ' + a);
+      }
+      // Entraîne réellement les synapses STDP de SequenceLearner en 2 passes sur tout le pack
+      this.engine.sequence.learnSequence(corpusParts.join(' '), { epochs: 2 });
+      this.starterLoaded = true;
+      this.speech = 'Super ! J’ai appris ' + this.dialogueMemory.length + ' échanges français dans mes vraies synapses SNN. Dis-moi bonjour ou pose-moi une question !';
+      this.pushWorkingMemory('Français', 'chat', 0.85);
+      this._emit('teach', '⚡');
+      this._log('langage', '⚡', 'Pack d’amorce FR appris : ' + this.dialogueMemory.length + ' dialogues, ' + this.engine.sequence.tokenToId.size + ' mots.');
+      const elapsedMs = Math.round((typeof performance !== 'undefined' ? performance.now() : Date.now()) - t0);
+      return {
+        pairsAdded,
+        totalPairs: this.dialogueMemory.length,
+        vocabSize: this.engine.sequence.tokenToId.size,
+        elapsedMs
+      };
+    }
+
+    /** Résout le thème lumineux de l'habitat selon l'heure réelle quand habitatTheme === 'auto'. */
+    resolveHabitatTheme(hourOverride) {
+      if (this.habitatTheme && this.habitatTheme !== 'auto') return this.habitatTheme;
+      const h = hourOverride !== undefined ? Number(hourOverride) : new Date().getHours();
+      if (h >= 6 && h < 18) return 'day';
+      if (h >= 18 && h < 21) return 'sunset';
+      return 'night';
+    }
+
+    /** Retourne l'état des éléments évolutifs du décor liés aux VRAIES capacités du cerveau SNN. */
+    getHabitatProps(hourOverride) {
+      const webPages = this.engine.web && Array.isArray(this.engine.web.history) ? this.engine.web.history.length : 0;
+      const webImages = this.engine.web && Array.isArray(this.engine.web.images) ? this.engine.web.images : [];
+      const exp = (this.interactions.pets || 0) + (this.interactions.feeds || 0) + (this.interactions.plays || 0) +
+        (this.interactions.talks || 0) + (this.sleepCycles || 0) * 3 + Math.floor(this.dialogueMemory.length / 4);
+      const plantStage = exp >= 18 ? 3 : exp >= 9 ? 2 : exp >= 3 ? 1 : 0;
+      const orbCrystals = Math.min(6, webPages + Math.min(3, Math.floor(this.dialogueMemory.length / 10)));
+
+      // Vraie miniature 12x12 issue de la dernière image web OU du dernier cluster WTA appris
+      let visionGrid12 = null;
+      let visionLabel = this.visionState.lastLabel || null;
+      if (webImages.length > 0 && Array.isArray(webImages[webImages.length - 1].grid)) {
+        visionGrid12 = webImages[webImages.length - 1].grid;
+        visionLabel = webImages[webImages.length - 1].label || visionLabel;
+      } else if (this.visionState.lastClusterId >= 0 && this.engine.pattern && typeof this.engine.pattern.getClusterReceptiveField === 'function') {
+        visionGrid12 = this.engine.pattern.getClusterReceptiveField(this.visionState.lastClusterId);
+      }
+
+      return {
+        theme: this.resolveHabitatTheme(hourOverride),
+        themeSetting: this.habitatTheme,
+        plantStage,
+        experience: exp,
+        orbCrystals,
+        webPages,
+        visionGrid12,
+        visionLabel,
+        zones: {
+          nest: { x: this.nest.x, y: this.nest.y, r: 0.095 },
+          orb: { x: 0.14, y: 0.23, r: 0.085 },
+          visionFrame: { x: 0.86, y: 0.25, w: 0.13, h: 0.17 },
+          plant: { x: 0.86, y: 0.78, r: 0.095 }
+        }
+      };
+    }
+
+    /** Hit-test propre des éléments interactifs du décor (ne vole jamais un toucher sur le Gremlin). */
+    hitTestHabitatProp(nx, ny) {
+      // Si le toucher est sur le Gremlin, priorité absolue au Gremlin
+      if (Math.hypot(nx - this.pos.x, ny - this.pos.y) < 0.13) return null;
+      const z = this.getHabitatProps().zones;
+      if (Math.hypot(nx - z.nest.x, ny - z.nest.y) <= z.nest.r) return 'nest';
+      if (Math.hypot(nx - z.orb.x, ny - z.orb.y) <= z.orb.r) return 'orb';
+      if (Math.abs(nx - z.visionFrame.x) <= z.visionFrame.w * 0.65 && Math.abs(ny - z.visionFrame.y) <= z.visionFrame.h * 0.65) return 'visionFrame';
+      if (Math.hypot(nx - z.plant.x, ny - z.plant.y) <= z.plant.r) return 'plant';
+      return null;
+    }
+
+    /** Déclenche l'interaction réelle liée à un élément du décor touché. */
+    interactHabitatProp(propId) {
+      if (propId === 'nest') {
+        this.pos.x = this.nest.x;
+        this.pos.y = this.nest.y - 0.04;
+        if (!this.sleeping) {
+          const rep = this.toggleSleep(true);
+          this.speech = 'Je me blottis dans mon nid douillet… zZz (consolidation de mes synapses !)';
+          return { prop: 'nest', action: 'sleep', state: rep };
+        }
+        const rep = this.toggleSleep(false);
+        this.speech = 'Bonjour ! Je sors de mon nid tout reposé !';
+        return { prop: 'nest', action: 'wake', state: rep };
+      }
+      if (propId === 'orb') {
+        const pages = this.engine.web && Array.isArray(this.engine.web.history) ? this.engine.web.history : [];
+        if (pages.length > 0) {
+          const last = pages[pages.length - 1];
+          this.speech = 'Mon orbe de savoir brille ! J’ai lu « ' + (last.title || 'une page web') + ' » (' + pages.length + ' page(s), ' + this.engine.sequence.tokenToId.size + ' mots).';
+          this.pushWorkingMemory(last.title || 'Savoir web', 'web', 0.80);
+        } else if (this.dialogueMemory.length > 0) {
+          this.speech = 'Mon orbe conserve ' + this.dialogueMemory.length + ' dialogues appris et ' + this.engine.sequence.tokenToId.size + ' mots ! Active la curiosité Wikipédia FR pour y ajouter des cristaux.';
+        } else {
+          this.speech = 'Mon orbe de savoir attend ses premiers cristaux ! Clique sur « Apprendre les bases du français » ou active la curiosité Wikipédia FR.';
+        }
+        this.curiosity = clamp(this.curiosity + 0.06, 0, 1);
+        this._emit('orb', '🔮');
+        return { prop: 'orb', action: 'recall', speech: this.speech };
+      }
+      if (propId === 'visionFrame') {
+        const props = this.getHabitatProps();
+        if (props.visionLabel) {
+          this.speech = 'Dans mon cadre 12×12, je me souviens de « ' + props.visionLabel + ' » (confiance ' + Math.round((this.visionState.lastConfidence || 0) * 100) + '%).';
+          this.pushWorkingMemory(props.visionLabel, 'vision', 0.78);
+        } else {
+          this.speech = 'Mon cadre de vision 12×12 est encore vierge : dessine-moi une forme dans l’onglet Motifs 2D ou montre-moi une image web !';
+        }
+        this._emit('vision', '👁');
+        return { prop: 'visionFrame', action: 'vision_recall', speech: this.speech };
+      }
+      if (propId === 'plant') {
+        const stageNames = ['une petite graine', 'une jeune pousse', 'une belle tige feuillue', 'une fleur numérique lumineuse'];
+        const st = this.getHabitatProps().plantStage;
+        this.engine.agent.serotonin = clamp(this.engine.agent.serotonin + 0.05, 0.05, 1.0);
+        this.affection = clamp(this.affection + 0.02, 0, 1);
+        this.speech = 'Ma plante numérique est maintenant ' + stageNames[st] + ' grâce à nos interactions !';
+        this.pushWorkingMemory('Plante', 'touch', 0.55);
+        this._emit('plant', '🌿');
+        return { prop: 'plant', action: 'plant_sparkle', stage: st, speech: this.speech };
+      }
+      return null;
+    }
+
+    /**
+     * Dialogue complet avec le Gremlin (v1.9) :
      * - Apprend réellement la phrase si opts.learn !== false (défaut: voicePrefs.learnFromUser)
      * - Génère une réponse 100 % issue des synapses apprises (SequenceLearner + contexte réel SNN)
      * - Journalise dans speechHistory (borné à 16 échanges)
@@ -4757,8 +5193,10 @@ brain.importBrain(sauvegarde);</pre>
         }
       }
       let res = { tokensProcessed: 0, meanSurprise: this.engine.sequence.lastSurprise };
+      const useFast = o.fastLearn !== undefined ? !!o.fastLearn : this.fastLearn;
+      const defaultEpochs = useFast ? 3 : 2;
       if (shouldLearn) {
-        res = this.engine.sequence.learnSequence(raw, { epochs: clamp(o.epochs || 2, 1, 6) });
+        res = this.engine.sequence.learnSequence(raw, { epochs: clamp(o.epochs || defaultEpochs, 1, 6) });
       } else if (typeof this.engine.sequence.evaluateSequence === 'function') {
         const ev = this.engine.sequence.evaluate(raw);
         if (ev && typeof ev.meanSurprise === 'number') res.meanSurprise = ev.meanSurprise;
@@ -4779,12 +5217,41 @@ brain.importBrain(sauvegarde);</pre>
         this.engine.agent.step({ learn: true, manualDopamine: bonus });
       }
 
+      this.lastUserPrompt = raw;
+      const intent = this.detectIntent(raw);
+      const assoc = this.findDialogueAssociation(raw);
       const topWmBefore = this.workingMemory.length > 0 ? this.workingMemory[0] : null;
-      const tokensRaw = raw.toLowerCase().replace(/[^a-zàâäéèêëïîôöùûüç0-9' -]/gi, ' ').split(/\s+/).filter(w => w.length >= 4);
-      const wmPrompt = (topWmBefore && topWmBefore.weight >= 0.35 && !raw.toLowerCase().includes(topWmBefore.label.toLowerCase()))
-        ? (raw + ' ' + topWmBefore.label)
-        : raw;
-      const reply = this.composeSpeech(wmPrompt, { includeContext: true, maxWords: o.maxWords || 7 });
+      const tokensRaw = raw.toLowerCase().replace(/[^a-zàâäéèêëïîôöùûüç0-9' -]/gi, ' ').split(/\s+/).filter(w => w.length >= 4 && !/^-/.test(w));
+
+      let reply = '';
+      let matchedPairId = null;
+      let matchScore = 0;
+
+      if (assoc && assoc.pair) {
+        reply = assoc.pair.a;
+        matchedPairId = assoc.pair.id;
+        matchScore = assoc.score;
+        assoc.pair.uses = (assoc.pair.uses || 0) + 1;
+        this.lastDialogueMatchId = matchedPairId;
+      } else if (intent === 'memory_recall' && (this.dialogueMemory.length > 0 || this.engine.sequence.tokenToId.size >= 6)) {
+        const pages = this.engine.web && Array.isArray(this.engine.web.history) ? this.engine.web.history.length : 0;
+        const wmList = this.workingMemory.slice(0, 3).map(it => it.label).join(', ');
+        reply = 'Je connais ' + this.engine.sequence.tokenToId.size + ' mots, ' + this.dialogueMemory.length + ' dialogues et ' + pages + ' page(s) web' + (wmList ? ' (mémoire active : ' + wmList + ').' : '.');
+        this.lastDialogueMatchId = null;
+      } else if (intent === 'vision_recall' && this.visionState.lastLabel) {
+        reply = 'La dernière chose que j’ai vue dans mon cortex 12×12 est « ' + this.visionState.lastLabel + ' » !';
+        this.lastDialogueMatchId = null;
+      } else if (intent === 'web_recall' && this.webState.lastTitle) {
+        reply = 'J’ai récemment lu « ' + this.webState.lastTitle + ' » sur le web (' + this.webState.pagesLearned + ' page(s) apprises).';
+        this.lastDialogueMatchId = null;
+      } else {
+        const wmPrompt = (topWmBefore && topWmBefore.weight >= 0.35 && !raw.toLowerCase().includes(topWmBefore.label.toLowerCase()))
+          ? (raw + ' ' + topWmBefore.label)
+          : raw;
+        reply = this.composeSpeech(wmPrompt, { includeContext: true, maxWords: o.maxWords || 7 });
+        this.lastDialogueMatchId = null;
+      }
+
       if (tokensRaw.length > 0) {
         this.pushWorkingMemory(tokensRaw[tokensRaw.length - 1], 'chat', 0.82);
       }
@@ -4804,7 +5271,11 @@ brain.importBrain(sauvegarde);</pre>
         surprise: res.meanSurprise,
         vocabSize: this.engine.sequence.tokenToId.size,
         learned: shouldLearn && res.tokensProcessed > 0,
-        mood: this.mood
+        mood: this.mood,
+        intent,
+        matchedPairId,
+        matchScore,
+        dialoguePairs: this.dialogueMemory.length
       };
     }
 
@@ -5046,6 +5517,11 @@ brain.importBrain(sauvegarde);</pre>
         workingMemory: this.getWorkingMemory(),
         lastSleepReport: this.lastSleepReport ? { ...this.lastSleepReport } : null,
         homeostasis: this.engine.agent.net.getHomeostasisMetrics(),
+        dialoguePairs: this.dialogueMemory.length,
+        fastLearn: this.fastLearn,
+        starterLoaded: this.starterLoaded,
+        habitatTheme: this.habitatTheme,
+        habitatProps: this.getHabitatProps(),
         sleepCycles: this.sleepCycles,
         tickCount: this.tickCount,
         interactions: { ...this.interactions },
@@ -5093,7 +5569,11 @@ brain.importBrain(sauvegarde);</pre>
         voicePrefs: { ...this.voicePrefs },
         speechHistory: this.speechHistory.slice(-16),
         workingMemory: this.getWorkingMemory(),
-        lastSleepReport: this.lastSleepReport ? { ...this.lastSleepReport } : null
+        lastSleepReport: this.lastSleepReport ? { ...this.lastSleepReport } : null,
+        fastLearn: this.fastLearn,
+        starterLoaded: this.starterLoaded,
+        habitatTheme: this.habitatTheme,
+        dialogueMemory: this.dialogueMemory.slice(0, 120).map(it => [it.q, it.a, round4(it.weight), it.uses || 0, it.source || 'user', it.ts || 0])
       };
     }
 
@@ -8957,6 +9437,10 @@ brain.importBrain(sauvegarde);</pre>
     $('gStatSurprise').textContent = b.avgSurprise.toFixed(3);
     $('gStatMem').textContent = b.vocabWords + ' mots · ' + b.webPages + ' p.';
     setTextIfChanged($('gStatSleep'), String(g.sleepCycles));
+    setTextIfChanged($('gremlinDialogueCountBadge'), (g.dialoguePairs || 0) + ' dialogues');
+    if ($('gremlinThemeSelect') && $('gremlinThemeSelect').value !== (g.habitatTheme || 'auto')) {
+      $('gremlinThemeSelect').value = g.habitatTheme || 'auto';
+    }
 
     // Mémoire de travail active (pastilles)
     const wmBox = $('gremlinWmChips');
@@ -9130,31 +9614,69 @@ brain.importBrain(sauvegarde);</pre>
       gremlinBlinkOpen = Math.min(1, gremlinBlinkOpen + dt * 12);
     }
 
-    // 1. Arrière-plan habitat bio-numérique (dégradés mis en cache par taille/état)
+    // 1. Arrière-plan habitat évolutif (dégradés mis en cache par taille/thème/sommeil)
+    const hProps = g.habitatProps || { theme: 'neon', plantStage: 0, orbCrystals: 0, visionGrid12: null, visionLabel: null, zones: { nest: { x: 0.17, y: 0.78 }, orb: { x: 0.14, y: 0.23 }, visionFrame: { x: 0.86, y: 0.25 }, plant: { x: 0.86, y: 0.78 } } };
+    const theme = hProps.theme || 'neon';
     const horizon = H * 0.30;
-    const bgKey = W + 'x' + H + ':' + (g.sleeping ? 1 : 0);
+    const bgKey = W + 'x' + H + ':' + theme + ':' + (g.sleeping ? 1 : 0);
     if (bgKey !== cachedBgKey || !cachedBgGrad || !cachedFloorGrad) {
       cachedBgKey = bgKey;
-      cachedBgGrad = ctx.createRadialGradient(W * 0.5, H * 0.35, 18, W * 0.5, H * 0.55, W * 0.78);
-      if (g.sleeping) {
-        cachedBgGrad.addColorStop(0, '#161b33');
-        cachedBgGrad.addColorStop(1, '#070a12');
+      cachedBgGrad = ctx.createRadialGradient(W * 0.5, H * 0.28, 18, W * 0.5, H * 0.55, W * 0.82);
+      cachedFloorGrad = ctx.createLinearGradient(0, horizon, 0, H);
+      cachedFloorGrad.addColorStop(0, 'rgba(18, 28, 44, 0.0)');
+      if (g.sleeping || theme === 'night') {
+        cachedBgGrad.addColorStop(0, '#171c3a');
+        cachedBgGrad.addColorStop(1, '#070a14');
+        cachedFloorGrad.addColorStop(1, 'rgba(30, 27, 65, 0.48)');
+      } else if (theme === 'sunset') {
+        cachedBgGrad.addColorStop(0, '#3b2042');
+        cachedBgGrad.addColorStop(0.55, '#1e1936');
+        cachedBgGrad.addColorStop(1, '#0c0d1b');
+        cachedFloorGrad.addColorStop(1, 'rgba(88, 28, 72, 0.38)');
+      } else if (theme === 'day') {
+        cachedBgGrad.addColorStop(0, '#183b4e');
+        cachedBgGrad.addColorStop(0.6, '#102636');
+        cachedBgGrad.addColorStop(1, '#0a1622');
+        cachedFloorGrad.addColorStop(1, 'rgba(20, 66, 82, 0.42)');
       } else {
         cachedBgGrad.addColorStop(0, '#152438');
         cachedBgGrad.addColorStop(1, '#090d14');
+        cachedFloorGrad.addColorStop(1, 'rgba(20, 42, 66, 0.42)');
       }
-      cachedFloorGrad = ctx.createLinearGradient(0, horizon, 0, H);
-      cachedFloorGrad.addColorStop(0, 'rgba(18, 28, 44, 0.0)');
-      cachedFloorGrad.addColorStop(1, g.sleeping ? 'rgba(30, 27, 65, 0.45)' : 'rgba(20, 42, 66, 0.42)');
     }
     ctx.fillStyle = cachedBgGrad;
     ctx.fillRect(0, 0, W, H);
+
+    // Étoiles scintillantes & lucioles douces (nuit / crépuscule / sommeil)
+    if (theme === 'night' || theme === 'sunset' || g.sleeping) {
+      for (let i = 0; i < 18; i++) {
+        const sx = ((i * 73 + 19) % 97) / 100 * W;
+        const sy = ((i * 41 + 11) % 34) / 100 * H + 6;
+        const tw = 0.25 + 0.55 * (0.5 + 0.5 * Math.sin(gremlinAnimTime * (1.2 + (i % 4) * 0.4) + i));
+        ctx.fillStyle = theme === 'sunset' ? 'rgba(253, 224, 171, ' + tw.toFixed(2) + ')' : 'rgba(224, 242, 254, ' + tw.toFixed(2) + ')';
+        ctx.beginPath(); ctx.arc(sx, sy, (i % 3 === 0) ? 1.6 : 1.0, 0, Math.PI * 2); ctx.fill();
+      }
+      // Lucioles flottantes
+      for (let i = 0; i < 5; i++) {
+        const fx = (0.18 + i * 0.16 + Math.sin(gremlinAnimTime * 0.55 + i * 1.7) * 0.05) * W;
+        const fy = (0.38 + Math.cos(gremlinAnimTime * 0.7 + i * 2.1) * 0.12) * H;
+        const fa = 0.22 + 0.45 * (0.5 + 0.5 * Math.sin(gremlinAnimTime * 2.4 + i));
+        ctx.fillStyle = 'rgba(250, 204, 21, ' + (fa * 0.35).toFixed(2) + ')';
+        ctx.beginPath(); ctx.arc(fx, fy, 5.5, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = 'rgba(254, 240, 138, ' + fa.toFixed(2) + ')';
+        ctx.beginPath(); ctx.arc(fx, fy, 1.8, 0, Math.PI * 2); ctx.fill();
+      }
+    } else if (theme === 'day') {
+      // Doux halo solaire discret en haut à droite
+      ctx.fillStyle = 'rgba(253, 224, 71, 0.09)';
+      ctx.beginPath(); ctx.arc(W * 0.5, H * 0.14, Math.min(W, H) * 0.14, 0, Math.PI * 2); ctx.fill();
+    }
 
     // Sol doux en perspective + grille synaptique légère
     ctx.fillStyle = cachedFloorGrad;
     ctx.fillRect(0, horizon, W, H - horizon);
 
-    ctx.strokeStyle = g.sleeping ? 'rgba(129, 140, 248, 0.09)' : 'rgba(56, 189, 248, 0.09)';
+    ctx.strokeStyle = (theme === 'sunset') ? 'rgba(244, 114, 182, 0.09)' : (g.sleeping || theme === 'night') ? 'rgba(129, 140, 248, 0.09)' : 'rgba(56, 189, 248, 0.09)';
     ctx.lineWidth = 1;
     for (let i = 1; i <= 5; i++) {
       const y = horizon + ((H - horizon) * (i / 5));
@@ -9167,19 +9689,119 @@ brain.importBrain(sauvegarde);</pre>
       ctx.stroke();
     }
 
-    // 2. Nid douillet en bas à gauche
+    // 2A. Nid douillet en bas à gauche (cliquable -> sommeil)
     const nestX = g.nest.x * W, nestY = g.nest.y * H;
     ctx.save();
-    ctx.fillStyle = g.sleeping ? 'rgba(129, 140, 248, 0.26)' : 'rgba(99, 102, 241, 0.16)';
-    ctx.strokeStyle = g.sleeping ? '#a5b4fc' : 'rgba(129, 140, 248, 0.55)';
+    if (g.sleeping) {
+      ctx.fillStyle = 'rgba(129, 140, 248, 0.14)';
+      ctx.beginPath(); ctx.ellipse(nestX, nestY, 44, 21, 0, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.fillStyle = g.sleeping ? 'rgba(129, 140, 248, 0.30)' : 'rgba(99, 102, 241, 0.18)';
+    ctx.strokeStyle = g.sleeping ? '#c7d2fe' : 'rgba(129, 140, 248, 0.60)';
     ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.ellipse(nestX, nestY, 34, 15, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = 'rgba(165, 180, 252, 0.26)';
+    ctx.beginPath(); ctx.ellipse(nestX, nestY - 1, 22, 8, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+
+    // 2B. Orbe de savoir (haut gauche) + cristaux orbitants selon pages web/dialogues appris
+    const orbX = (hProps.zones.orb.x) * W, orbY = (hProps.zones.orb.y) * H;
+    ctx.save();
+    const orbBob = Math.sin(gremlinAnimTime * 1.8) * 2.5;
+    ctx.fillStyle = 'rgba(56, 189, 248, 0.14)';
+    ctx.beginPath(); ctx.arc(orbX, orbY + orbBob, 19, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = 'rgba(99, 102, 241, 0.35)';
+    ctx.strokeStyle = '#38bdf8';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath(); ctx.arc(orbX, orbY + orbBob, 12, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = 'rgba(224, 242, 254, 0.65)';
+    ctx.beginPath(); ctx.arc(orbX - 3.5, orbY + orbBob - 3.5, 3.2, 0, Math.PI * 2); ctx.fill();
+    const nCryst = hProps.orbCrystals || 0;
+    for (let c = 0; c < nCryst; c++) {
+      const ang = gremlinAnimTime * 1.1 + (c / Math.max(1, nCryst)) * Math.PI * 2;
+      const cx = orbX + Math.cos(ang) * 21;
+      const cy = orbY + orbBob + Math.sin(ang) * 11;
+      ctx.fillStyle = (c % 2 === 0) ? '#38bdf8' : '#c084fc';
+      ctx.beginPath(); ctx.arc(cx, cy, 2.7, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.restore();
+
+    // 2C. Cadre / totem de vision 12x12 (haut droit) — vraie miniature depuis le cortex visuel !
+    const vfX = (hProps.zones.visionFrame.x) * W, vfY = (hProps.zones.visionFrame.y) * H;
+    const vfS = Math.min(44, Math.max(32, Math.round(W * 0.095)));
+    ctx.save();
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.72)';
+    ctx.strokeStyle = hProps.visionGrid12 ? 'rgba(192, 132, 252, 0.75)' : 'rgba(148, 163, 184, 0.35)';
+    ctx.lineWidth = 1.5;
     ctx.beginPath();
-    ctx.ellipse(nestX, nestY, 34, 15, 0, 0, Math.PI * 2);
+    ctx.roundRect ? ctx.roundRect(vfX - vfS * 0.5 - 3, vfY - vfS * 0.5 - 3, vfS + 6, vfS + 6, 7) : ctx.rect(vfX - vfS * 0.5 - 3, vfY - vfS * 0.5 - 3, vfS + 6, vfS + 6);
     ctx.fill(); ctx.stroke();
-    ctx.fillStyle = 'rgba(165, 180, 252, 0.22)';
+    if (Array.isArray(hProps.visionGrid12) && hProps.visionGrid12.length === 144) {
+      const cell = vfS / 12;
+      const x0 = vfX - vfS * 0.5, y0 = vfY - vfS * 0.5;
+      for (let py = 0; py < 12; py++) {
+        for (let px = 0; px < 12; px++) {
+          const v = hProps.visionGrid12[py * 12 + px];
+          if (v > 0.14) {
+            ctx.fillStyle = 'rgba(192, 132, 252, ' + Math.min(1, v).toFixed(2) + ')';
+            ctx.fillRect(x0 + px * cell, y0 + py * cell, Math.ceil(cell), Math.ceil(cell));
+          }
+        }
+      }
+    } else {
+      ctx.fillStyle = 'rgba(148, 163, 184, 0.45)';
+      ctx.font = '11px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('12×12', vfX, vfY + 4);
+    }
+    ctx.restore();
+
+    // 2D. Plante numérique évolutive (bas droit, 4 stades selon l'expérience réelle)
+    const plX = (hProps.zones.plant.x) * W, plY = (hProps.zones.plant.y) * H;
+    const pStage = hProps.plantStage || 0;
+    const sway = Math.sin(gremlinAnimTime * 1.5) * 2.2;
+    ctx.save();
+    // Petit pot bio-numérique
+    ctx.fillStyle = 'rgba(120, 53, 15, 0.55)';
+    ctx.strokeStyle = 'rgba(251, 191, 36, 0.45)';
+    ctx.lineWidth = 1.4;
     ctx.beginPath();
-    ctx.ellipse(nestX, nestY - 1, 22, 8, 0, 0, Math.PI * 2);
-    ctx.fill();
+    ctx.moveTo(plX - 11, plY - 4); ctx.lineTo(plX + 11, plY - 4);
+    ctx.lineTo(plX + 8, plY + 10); ctx.lineTo(plX - 8, plY + 10);
+    ctx.closePath(); ctx.fill(); ctx.stroke();
+    if (pStage === 0) {
+      // Stade 0 : graine lumineuse
+      ctx.fillStyle = '#86efac';
+      ctx.beginPath(); ctx.ellipse(plX, plY - 5, 4.5, 3, 0, 0, Math.PI * 2); ctx.fill();
+    } else {
+      const stemH = pStage === 1 ? 14 : pStage === 2 ? 24 : 31;
+      ctx.strokeStyle = '#22c55e';
+      ctx.lineWidth = 2.4;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(plX, plY - 4);
+      ctx.quadraticCurveTo(plX + sway * 0.5, plY - 4 - stemH * 0.5, plX + sway, plY - 4 - stemH);
+      ctx.stroke();
+      // Feuilles
+      ctx.fillStyle = '#4ade80';
+      ctx.beginPath(); ctx.ellipse(plX - 6 + sway * 0.4, plY - 12, 6, 3.2, -0.45, 0, Math.PI * 2); ctx.fill();
+      if (pStage >= 2) {
+        ctx.beginPath(); ctx.ellipse(plX + 7 + sway * 0.6, plY - 19, 6.5, 3.4, 0.45, 0, Math.PI * 2); ctx.fill();
+      }
+      if (pStage >= 3) {
+        // Fleur lumineuse au sommet
+        const fx = plX + sway, fy = plY - 4 - stemH;
+        ctx.fillStyle = 'rgba(244, 114, 182, 0.25)';
+        ctx.beginPath(); ctx.arc(fx, fy, 11, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#f472b6';
+        for (let p = 0; p < 5; p++) {
+          const a = (p / 5) * Math.PI * 2 + gremlinAnimTime * 0.25;
+          ctx.beginPath(); ctx.arc(fx + Math.cos(a) * 4.5, fy + Math.sin(a) * 4.5, 3.2, 0, Math.PI * 2); ctx.fill();
+        }
+        ctx.fillStyle = '#fde047';
+        ctx.beginPath(); ctx.arc(fx, fy, 3.0, 0, Math.PI * 2); ctx.fill();
+      }
+    }
     ctx.restore();
 
     // 3. Baie d'énergie (nourriture)
@@ -9573,10 +10195,26 @@ brain.importBrain(sauvegarde);</pre>
         fsToast('Balle lancée !');
         changed = true;
       } else if (a.type === 'wave') {
-        g.gazeTarget = { x: a.x, y: a.y };
-        g.touchInterest = { x: a.x, y: a.y };
-        gremlinTouchFx.push({ x: a.x, y: a.y, life: 0, maxLife: 1.1, wave: true });
-        spawnGremlinFloater('✦', a.x, a.y, '#38bdf8');
+        const hitProp = typeof g.hitTestHabitatProp === 'function' ? g.hitTestHabitatProp(a.x, a.y) : null;
+        if (hitProp) {
+          const resProp = g.interactHabitatProp(hitProp);
+          const propSym = hitProp === 'nest' ? 'zZz' : hitProp === 'orb' ? '🔮' : hitProp === 'visionFrame' ? '👁' : '🌿';
+          const propCol = hitProp === 'nest' ? '#a5b4fc' : hitProp === 'orb' ? '#38bdf8' : hitProp === 'visionFrame' ? '#c084fc' : '#4ade80';
+          spawnGremlinFloater(propSym, a.x, a.y - 0.04, propCol);
+          vibrateSoft(10);
+          if (resProp && resProp.speech) {
+            fsToast(resProp.speech.slice(0, 48));
+            speakGremlinText(resProp.speech, false);
+          } else if (hitProp === 'nest') {
+            fsToast(g.sleeping ? 'Sommeil au nid · consolidation SNN' : 'Réveil du nid !');
+          }
+          changed = true;
+        } else {
+          g.gazeTarget = { x: a.x, y: a.y };
+          g.touchInterest = { x: a.x, y: a.y };
+          gremlinTouchFx.push({ x: a.x, y: a.y, life: 0, maxLife: 1.1, wave: true });
+          spawnGremlinFloater('✦', a.x, a.y, '#38bdf8');
+        }
       }
     });
     if (changed) {
@@ -9796,6 +10434,126 @@ brain.importBrain(sauvegarde);</pre>
       : 'Réponse SNN (apprentissage désactivé) · ' + res.vocabSize + ' mots.');
   }
   $('btnGremlinTalk').addEventListener('click', runGremlinTalk);
+
+  // Contrôles v1.9 : Pack FR 1 clic, 👍/👎, Apprendre Q->R et Thème habitat
+  if ($('btnGremlinStarterFR')) {
+    $('btnGremlinStarterFR').addEventListener('click', () => {
+      const r = engine.gremlin.loadStarterPackFR();
+      renderGremlinStats();
+      if (typeof renderSpeechHistory === 'function') renderSpeechHistory();
+      refreshTelemetryAndDiag();
+      scheduleAutoSave();
+      toast('Pack FR appris : ' + r.totalPairs + ' dialogues, ' + r.vocabSize + ' mots (' + r.elapsedMs + ' ms)');
+      speakGremlinText(engine.gremlin.speech, false);
+    });
+  }
+  if ($('btnGremlinThumbUp')) {
+    $('btnGremlinThumbUp').addEventListener('click', () => {
+      engine.gremlin.giveDialogueFeedback(true);
+      spawnGremlinFloater('👍', gremlinSmoothPos.x, gremlinSmoothPos.y - 0.14, '#22c55e');
+      renderGremlinStats();
+      scheduleAutoSave();
+      toast('Réponse renforcée dans les synapses (+DA)');
+    });
+  }
+  if ($('btnGremlinThumbDown')) {
+    $('btnGremlinThumbDown').addEventListener('click', () => {
+      const r = engine.gremlin.giveDialogueFeedback(false);
+      spawnGremlinFloater('👎', gremlinSmoothPos.x, gremlinSmoothPos.y - 0.14, '#f59e0b');
+      renderGremlinStats();
+      scheduleAutoSave();
+      const panel = $('gremlinTeachPanel');
+      if (panel) {
+        panel.classList.add('open');
+        if ($('teachQInput') && r.lastPrompt) $('teachQInput').value = r.lastPrompt;
+        if ($('teachAInput')) $('teachAInput').focus();
+      }
+      toast('Association affaiblie — apprends-lui une meilleure réponse !');
+    });
+  }
+  if ($('btnGremlinTeachToggle')) {
+    $('btnGremlinTeachToggle').addEventListener('click', () => {
+      const panel = $('gremlinTeachPanel');
+      if (!panel) return;
+      panel.classList.toggle('open');
+      if (panel.classList.contains('open')) {
+        if ($('teachQInput') && !$('teachQInput').value && engine.gremlin.lastUserPrompt) {
+          $('teachQInput').value = engine.gremlin.lastUserPrompt;
+        }
+        ($('teachQInput').value ? $('teachAInput') : $('teachQInput')).focus();
+      }
+    });
+  }
+  if ($('btnTeachCancel')) {
+    $('btnTeachCancel').addEventListener('click', () => { $('gremlinTeachPanel').classList.remove('open'); });
+  }
+  if ($('btnTeachSave')) {
+    $('btnTeachSave').addEventListener('click', () => {
+      const q = ($('teachQInput').value || '').trim();
+      const a = ($('teachAInput').value || '').trim();
+      if (!q || !a) { toast('Saisis à la fois la question et la réponse.'); return; }
+      engine.gremlin.teachResponse(q, a, { source: 'correction' });
+      $('teachQInput').value = '';
+      $('teachAInput').value = '';
+      $('gremlinTeachPanel').classList.remove('open');
+      spawnGremlinFloater('🎓', gremlinSmoothPos.x, gremlinSmoothPos.y - 0.15, '#38bdf8');
+      renderGremlinStats();
+      if (typeof renderSpeechHistory === 'function') renderSpeechHistory();
+      refreshTelemetryAndDiag();
+      scheduleAutoSave();
+      toast('Paire Question → Réponse gravée dans les synapses !');
+    });
+  }
+  if ($('gremlinThemeSelect')) {
+    $('gremlinThemeSelect').addEventListener('change', () => {
+      engine.gremlin.habitatTheme = $('gremlinThemeSelect').value;
+      cachedBgKey = '';
+      renderGremlinStats();
+      scheduleAutoSave();
+      toast('Ambiance habitat : ' + $('gremlinThemeSelect').options[$('gremlinThemeSelect').selectedIndex].text);
+    });
+  }
+  const THEME_ORDER = ['auto', 'day', 'sunset', 'night', 'neon'];
+  const THEME_ICONS = { auto: '🌓', day: '☀', sunset: '🌅', night: '🌙', neon: '💠' };
+  if ($('btnFsTheme')) {
+    $('btnFsTheme').addEventListener('click', () => {
+      const cur = engine.gremlin.habitatTheme || 'auto';
+      const next = THEME_ORDER[(THEME_ORDER.indexOf(cur) + 1) % THEME_ORDER.length];
+      engine.gremlin.habitatTheme = next;
+      cachedBgKey = '';
+      $('btnFsTheme').textContent = THEME_ICONS[next] || '🌓';
+      renderGremlinStats();
+      scheduleAutoSave();
+      fsToast('Ambiance : ' + next);
+    });
+  }
+  if ($('btnFsTeachToggle')) {
+    $('btnFsTeachToggle').addEventListener('click', () => {
+      const row = $('fsTeachRow');
+      if (!row) return;
+      row.classList.toggle('open');
+      if (row.classList.contains('open')) {
+        if ($('fsTeachQ') && !$('fsTeachQ').value && engine.gremlin.lastUserPrompt) $('fsTeachQ').value = engine.gremlin.lastUserPrompt;
+        ($('fsTeachQ').value ? $('fsTeachA') : $('fsTeachQ')).focus();
+      }
+    });
+  }
+  if ($('btnFsTeachSave')) {
+    $('btnFsTeachSave').addEventListener('click', () => {
+      const q = ($('fsTeachQ').value || '').trim();
+      const a = ($('fsTeachA').value || '').trim();
+      if (!q || !a) { fsToast('Remplis Question et Réponse'); return; }
+      engine.gremlin.teachResponse(q, a, { source: 'correction' });
+      $('fsTeachQ').value = '';
+      $('fsTeachA').value = '';
+      $('fsTeachRow').classList.remove('open');
+      spawnGremlinFloater('🎓', gremlinSmoothPos.x, gremlinSmoothPos.y - 0.15, '#38bdf8');
+      renderGremlinStats();
+      updateFullscreenHud();
+      scheduleAutoSave();
+      fsToast('Réponse apprise dans les synapses !');
+    });
+  }
 
   if ($('btnGremlinSpeakNow')) {
     $('btnGremlinSpeakNow').addEventListener('click', () => {
