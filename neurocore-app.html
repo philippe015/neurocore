@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover">
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 64 64%27%3E%3Crect width=%2764%27 height=%2764%27 rx=%2714%27 fill=%27%230b0f14%27/%3E%3Crect x=%273%27 y=%273%27 width=%2758%27 height=%2758%27 rx=%2712%27 fill=%27none%27 stroke=%27%2338bdf8%27 stroke-width=%274%27/%3E%3Ctext x=%2732%27 y=%2741%27 font-family=%27monospace%27 font-size=%2724%27 font-weight=%27bold%27 fill=%27%2338bdf8%27 text-anchor=%27middle%27%3ENC%3C/text%3E%3C/svg%3E">
-<title>NeuroCore v1.12 — Banc d'auto-apprentissage SNN</title>
+<title>NeuroCore v1.13 — Banc d'auto-apprentissage SNN</title>
 <style>
   :root {
     --bg: #0b0f14;
@@ -1037,7 +1037,7 @@
   .cam-opts-row { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; font-size: 12px; }
   .cam-opts-row select { width: auto; min-height: 36px; }
   /* Mini-PiP Caméra en Plein écran */
-  .fs-cam-pip { position: absolute; z-index: 6; top: calc(env(safe-area-inset-top, 0px) + 106px); left: max(10px, env(safe-area-inset-left, 0px)); width: min(210px, calc(100vw - 20px)); padding: 8px; display: none; flex-direction: column; gap: 6px; pointer-events: auto; }
+  .fs-cam-pip { position: absolute; z-index: 6; top: calc(env(safe-area-inset-top, 0px) + 134px); left: max(10px, env(safe-area-inset-left, 0px)); width: min(210px, calc(100vw - 20px)); padding: 8px; display: none; flex-direction: column; gap: 6px; pointer-events: auto; }
   .fs-cam-pip.open { display: flex; }
   .fs-cam-pip-top { display: flex; gap: 6px; align-items: center; }
   .fs-cam-pip video { width: 84px; height: 84px; border-radius: 8px; object-fit: cover; background: #070b11; border: 1px solid rgba(148,163,184,0.3); flex: 0 0 auto; }
@@ -1050,6 +1050,32 @@
   .fs-cam-pip-teach.open { display: flex; }
   .fs-cam-pip-teach input { flex: 1 1 auto; min-width: 0; min-height: 36px; border-radius: 8px; border: 1px solid rgba(148,163,184,0.3); background: rgba(15,23,42,0.88); color: #f8fafc; padding: 0 8px; font-size: 12px; }
 
+
+  /* Parole libre autonome SNN (v1.13) */
+  .free-speech-card { display: flex; flex-direction: column; gap: 8px; padding: 10px; border-radius: 10px; background: rgba(56, 189, 248, 0.06); border: 1px solid rgba(56, 189, 248, 0.24); }
+  .free-speech-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .free-speech-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(135px, 1fr)); gap: 8px; }
+  .free-speech-grid label { display: flex; flex-direction: column; gap: 4px; font-size: 11px; color: var(--muted); }
+  .free-speech-grid select { min-height: 38px; width: 100%; }
+  .free-speech-log { display: flex; flex-direction: column; gap: 6px; max-height: 230px; overflow-y: auto; }
+  .free-thought-item { display: flex; flex-direction: column; gap: 5px; padding: 8px 9px; border-radius: 9px; background: rgba(15, 23, 42, 0.65); border: 1px solid rgba(148, 163, 184, 0.18); }
+  .free-thought-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap; }
+  .free-thought-meta { display: flex; align-items: center; gap: 6px; font-size: 11px; font-family: var(--mono); color: var(--muted); }
+  .free-src-chip { font-size: 10px; font-family: var(--mono); font-weight: 600; padding: 2px 7px; border-radius: 999px; border: 1px solid rgba(56,189,248,0.4); background: rgba(56,189,248,0.14); color: #bae6fd; }
+  .free-src-chip.src-memory { border-color: rgba(168,85,247,0.45); background: rgba(168,85,247,0.15); color: #e9d5ff; }
+  .free-src-chip.src-vision { border-color: rgba(52,211,153,0.45); background: rgba(52,211,153,0.14); color: #a7f3d0; }
+  .free-src-chip.src-web { border-color: rgba(251,191,36,0.45); background: rgba(251,191,36,0.14); color: #fde68a; }
+  .free-src-chip.src-mood { border-color: rgba(244,114,182,0.45); background: rgba(244,114,182,0.14); color: #fbcfe8; }
+  .free-src-chip.src-question { border-color: rgba(96,165,250,0.45); background: rgba(96,165,250,0.15); color: #bfdbfe; }
+  .free-thought-text { font-size: 13px; line-height: 1.4; color: #f1f5f9; word-break: break-word; }
+  .free-thought-acts { display: flex; gap: 5px; align-items: center; }
+  .free-thought-acts .btn { min-height: 32px; min-width: 34px; padding: 2px 8px; font-size: 12px; }
+  .free-thought-acts .btn.rated-up { border-color: rgba(34,197,94,0.8); background: rgba(34,197,94,0.22); color: #bbf7d0; }
+  .free-thought-acts .btn.rated-down { border-color: rgba(248,113,113,0.8); background: rgba(248,113,113,0.22); color: #fecaca; }
+  .fs-free-row { display: flex; gap: 6px; width: 100%; align-items: center; flex-wrap: wrap; margin-top: 4px; padding-top: 6px; border-top: 1px solid rgba(148,163,184,0.2); }
+  .fs-free-row select { min-height: 40px; border-radius: 10px; border: 1px solid rgba(148,163,184,0.3); background: rgba(15,23,42,0.9); color: #f8fafc; padding: 0 8px; font-size: 12px; flex: 1 1 110px; min-width: 0; }
+  .fs-free-row .fs-btn { min-height: 40px; }
+  .gremlin-fs.chat-open .fs-speech { bottom: calc(env(safe-area-inset-bottom, 0px) + 335px); }
 </style>
 </head>
 <body>
@@ -1060,8 +1086,8 @@
       <div class="brand">
         <div class="brand-mark">NC</div>
         <div>
-          <h1>NeuroCore <span class="badge accent">SNN v1.12</span></h1>
-          <div class="brand-sub">SNN v1.12 · Vision caméra locale, Synapses STC &amp; Habitat vivant</div>
+          <h1>NeuroCore <span class="badge accent">SNN v1.13</span></h1>
+          <div class="brand-sub">SNN v1.13 · Parole libre SNN, Caméra locale &amp; Synapses STC</div>
         </div>
       </div>
       <div class="actions">
@@ -1450,9 +1476,40 @@
           </div>
         </details>
 
-        <details class="cortex-drawer" id="drawerVoice">
-          <summary>🗣 Voix &amp; Parole du Gremlin</summary>
+        <details class="cortex-drawer" id="drawerVoice" open>
+          <summary>🗣 Voix &amp; Parole libre du Gremlin</summary>
           <div class="cortex-drawer-body">
+            <div class="free-speech-card" id="freeSpeechCard">
+              <div class="free-speech-head">
+                <button class="btn btn-sm" id="btnFreeSpeechToggle" type="button" aria-pressed="false">🗣 Parole libre : OFF</button>
+                <button class="btn btn-sm btn-primary" id="btnFreeSpeechNow" type="button">💭 Parler librement</button>
+              </div>
+              <div class="free-speech-grid">
+                <label>Mode de parole
+                  <select id="selFreeSpeechMode">
+                    <option value="guided">Guidé (Q→R)</option>
+                    <option value="free" selected>Libre (SNN + vécu)</option>
+                    <option value="creative">Créatif — SNN pur</option>
+                  </select>
+                </label>
+                <label>Cadence autonome
+                  <select id="selFreeSpeechInterval">
+                    <option value="20">Toutes les 20 s</option>
+                    <option value="45" selected>Toutes les 45 s</option>
+                    <option value="90">Toutes les 90 s</option>
+                  </select>
+                </label>
+              </div>
+              <div class="voice-slider-row">
+                <span>Créativité (température)</span>
+                <input id="rngFreeSpeechCreativity" type="range" min="0.2" max="1.3" step="0.05" value="0.75">
+                <strong id="valFreeSpeechCreativity" style="font-family:var(--mono);min-width:34px;text-align:right;">0.75</strong>
+              </div>
+              <div>
+                <div class="hint" style="margin-bottom:4px;">Journal des pensées libres (👍 consolide les synapses STC · 👎 atténue) :</div>
+                <div class="free-speech-log" id="freeSpeechLogList"><div class="hint">Aucune pensée libre encore émise. Clique sur « 💭 Parler librement » !</div></div>
+              </div>
+            </div>
             <div class="row" style="justify-content:space-between;align-items:center;">
               <span class="hint">Moteur actif :</span>
               <span class="badge accent" id="voiceBackendBadge">Détection…</span>
@@ -1842,6 +1899,15 @@ brain.importBrain(sauvegarde);</pre>
           <input id="fsTeachA" type="text" placeholder="Réponds…">
           <button class="fs-btn" id="btnFsTeachSave" type="button">✓ Enseigner</button>
         </div>
+        <div class="fs-free-row" id="fsFreeRow">
+          <button class="fs-btn" id="btnFsFreeNow" type="button" title="Émettre une pensée libre SNN">💭 Libre</button>
+          <select id="selFsSpeechMode" aria-label="Mode de parole libre">
+            <option value="guided">Guidé</option>
+            <option value="free" selected>Libre</option>
+            <option value="creative">Créatif SNN</option>
+          </select>
+          <button class="fs-btn" id="btnFsFreeAuto" type="button" aria-pressed="false">🗣 Auto OFF</button>
+        </div>
       </div>
       <div class="fs-row fs-glass">
         <button class="fs-btn active" id="btnFsToolPet" type="button" data-tool="pet">👆 Caresser</button>
@@ -1881,7 +1947,7 @@ brain.importBrain(sauvegarde);</pre>
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
 
-  const VERSION = '1.12.0';
+  const VERSION = '1.13.0';
   function round4(v) { return typeof v === 'number' && Number.isFinite(v) ? Math.round(v * 10000) / 10000 : 0; }
 
   function clamp(v, lo, hi) {
@@ -3113,8 +3179,9 @@ brain.importBrain(sauvegarde);</pre>
      * Prédit le prochain token strictement à partir des décharges & dépolarisations
      * post-synaptiques évoquées dans SpikingNetwork
      */
-    predictNext(contextTextOrTokens, topK) {
+    predictNext(contextTextOrTokens, topK, tempOpt) {
       const k = topK || 5;
+      const temp = clamp(tempOpt !== undefined ? Number(tempOpt) : 0.55, 0.15, 2.0);
       const tokens = Array.isArray(contextTextOrTokens)
         ? contextTextOrTokens
         : SequenceLearner.tokenize(contextTextOrTokens);
@@ -3176,7 +3243,6 @@ brain.importBrain(sauvegarde);</pre>
 
       if (raw.length === 0) return [];
       let sumExp = 0;
-      const temp = 0.55;
       for (let i = 0; i < raw.length; i++) {
         raw[i]._e = Math.exp((raw[i].score - maxScore) / temp);
         sumExp += raw[i]._e;
@@ -3309,6 +3375,250 @@ brain.importBrain(sauvegarde);</pre>
         vocabSize: this.idToToken.length,
         meanSurprise: surpriseCount > 0 ? surpriseSum / surpriseCount : this.lastSurprise
       };
+    }
+
+    /**
+     * Nettoyage grammatical français léger pour les sorties libres SNN (sans LLM externe).
+     */
+    static cleanFreeTokens(tokens) {
+      if (!Array.isArray(tokens) || tokens.length === 0) return '';
+      const DANGLING_FR = new Set([
+        'le', 'la', 'les', 'de', 'du', 'des', 'un', 'une', 'et', 'ou', 'à', 'en', 'pour',
+        'avec', 'dans', 'sur', 'par', 'qui', 'que', 'ne', 'se', 'ce', 'ces', 'cet', 'cette',
+        'au', 'aux', 'mais', 'donc', 'or', 'ni', 'car', 'vers', 'chez', 'sans', 'sous', 'mon', 'ma', 'mes', 'ton', 'ta', 'tes', 'son', 'sa', 'ses', 'leur', 'leurs', 'je', 'tu', 'il', 'elle', 'on', 'nous', 'vous', 'ils', 'elles', 'd', 'l', 'j', 'n', 's', 'c', 'qu'
+      ]);
+      const arr = tokens.slice();
+      // Retire ponctuation initiale
+      while (arr.length > 0 && /^[,.;:!?()\[\]]+$/.test(arr[0])) arr.shift();
+      // Retire ponctuation finale non terminale et mots-outils pendants
+      while (arr.length > 1) {
+        const last = arr[arr.length - 1];
+        if (/^[,;:()\[\]]+$/.test(last) || DANGLING_FR.has(last.toLowerCase())) {
+          arr.pop();
+        } else {
+          break;
+        }
+      }
+      if (arr.length === 0) return '';
+      let out = '';
+      for (let i = 0; i < arr.length; i++) {
+        const tok = arr[i];
+        if (i === 0) {
+          out = tok;
+        } else if (/^[,.]$/.test(tok)) {
+          out += tok;
+        } else if (/^[;:!?]$/.test(tok)) {
+          out += ' ' + tok;
+        } else if (/[’']$/.test(out)) {
+          out += tok;
+        } else {
+          out += ' ' + tok;
+        }
+      }
+      out = out.replace(/\s+/g, ' ').replace(/^[,.;:!?\s]+/, '').trim();
+      if (!out) return '';
+      if (/^[a-zàâäéèêëïîôöùûüç]/.test(out)) {
+        out = out.charAt(0).toUpperCase() + out.slice(1);
+      }
+      if (!/[.!?…]$/.test(out)) out += '.';
+      return out;
+    }
+
+    /**
+     * Génération libre probabiliste (v1.13) strictement issue des synapses SNN :
+     * - Échantillonnage à température (0.2..1.5)
+     * - Filtrage top-k & noyau (top-p)
+     * - Pénalité anti-répétition + rupture de boucles de bigrammes
+     * - Retourne le texte ET la chaîne exacte d'arêtes synaptiques [{ from, to }]
+     */
+    generateFreeSequence(seedTokens, opts) {
+      const o = opts || {};
+      const maxWords = clamp(o.maxWords || 10, 3, 18);
+      const minWords = clamp(o.minWords || 4, 2, Math.min(10, maxWords));
+      const temperature = clamp(o.temperature !== undefined ? Number(o.temperature) : 0.75, 0.2, 1.5);
+      const topK = clamp(o.topK || 7, 2, 14);
+      const topP = clamp(o.topP !== undefined ? Number(o.topP) : 0.88, 0.3, 1.0);
+      const repPenalty = clamp(o.repetitionPenalty !== undefined ? Number(o.repetitionPenalty) : 1.75, 1.0, 4.0);
+      const rngFn = typeof o.rng === 'function' ? o.rng : () => this.net.rng.next();
+
+      if (this.idToToken.length < 4) {
+        return { text: '', tokens: [], chain: [], seed: [] };
+      }
+
+      const rawSeed = Array.isArray(seedTokens)
+        ? seedTokens
+        : SequenceLearner.tokenize(String(seedTokens || ''));
+      let seedCtx = rawSeed.filter(t => this.tokenToId.has(t));
+
+      // Si pas d'amorce connue, choisit un neurone-mot réellement connecté (synapses plastiques sortantes)
+      if (seedCtx.length === 0) {
+        const outCount = new Map();
+        for (let i = 0; i < this.net.synapses.length; i++) {
+          const s = this.net.synapses[i];
+          if (s.alive && s.plastic && s.w >= 0.06) {
+            outCount.set(s.pre, (outCount.get(s.pre) || 0) + 1);
+          }
+        }
+        const candidates = this.idToToken.filter(e => !/^[,.;:!?()\[\]]+$/.test(e.token) && (outCount.get(e.nid) || 0) > 0);
+        const pool = candidates.length > 0 ? candidates : this.idToToken.filter(e => !/^[,.;:!?()\[\]]+$/.test(e.token));
+        if (pool.length > 0) {
+          const pick = pool[Math.floor(rngFn() * pool.length) % pool.length];
+          seedCtx = [pick.token];
+        }
+      }
+      if (seedCtx.length === 0) {
+        return { text: '', tokens: [], chain: [], seed: [] };
+      }
+
+      const initialSeed = seedCtx.slice(-2);
+      let ctx = initialSeed.slice();
+      // Si le dernier token de l'amorce n'a aucun successeur mot, essaie le premier de l'amorce
+      const probe = this.predictNext(ctx, 4, temperature);
+      if ((!probe || !probe.some(p => !/^[,.;:!?()\[\]]+$/.test(p.token))) && seedCtx.length > 1) {
+        ctx = [seedCtx[0]];
+      }
+
+      const emitted = [];
+      const chain = [];
+      const counts = new Map();
+      const usedBigrams = new Set();
+
+      // Si o.includeSeed est vrai et le premier mot est un mot propre, on l'inclut comme début de pensée
+      if (o.includeSeed && ctx.length > 0 && !/^[,.;:!?()\[\]]+$/.test(ctx[ctx.length - 1])) {
+        const startTok = ctx[ctx.length - 1];
+        emitted.push(startTok);
+        counts.set(startTok, 1);
+      }
+
+      for (let step = 0; step < maxWords; step++) {
+        const preds = this.predictNext(ctx, topK, temperature);
+        if (!preds || preds.length === 0) break;
+
+        const prevTok = ctx[ctx.length - 1];
+        const scored = [];
+        for (let i = 0; i < preds.length; i++) {
+          const p = preds[i];
+          if (!p || !p.token) continue;
+          const isPunct = /^[,.;:!?()\[\]]+$/.test(p.token);
+          if (emitted.length === 0 && isPunct) continue;
+          if (p.token === prevTok) continue;
+          const bgKey = prevTok + '→' + p.token;
+          if (usedBigrams.has(bgKey)) continue; // rupture stricte des boucles de bigrammes
+
+          const seenN = counts.get(p.token) || 0;
+          let weight = Math.max(1e-5, p.probability);
+          if (seenN > 0) weight /= Math.pow(repPenalty, seenN);
+          // Évite de terminer trop tôt par un point si minWords non atteint
+          if (/^[.!?]$/.test(p.token) && emitted.length < minWords) {
+            weight *= 0.15;
+          }
+          scored.push({ token: p.token, weight });
+        }
+
+        if (scored.length === 0) break;
+        scored.sort((a, b) => b.weight - a.weight);
+
+        // Normalisation + filtrage noyau (top-p)
+        let totalW = 0;
+        for (let i = 0; i < scored.length; i++) totalW += scored[i].weight;
+        const nucleus = [];
+        let cumP = 0;
+        for (let i = 0; i < scored.length; i++) {
+          const pNorm = scored[i].weight / totalW;
+          nucleus.push({ token: scored[i].token, p: pNorm });
+          cumP += pNorm;
+          if (cumP >= topP && nucleus.length >= 1) break;
+        }
+        let nucSum = 0;
+        for (let i = 0; i < nucleus.length; i++) nucSum += nucleus[i].p;
+        let r = rngFn() * nucSum;
+        let chosen = nucleus[nucleus.length - 1].token;
+        for (let i = 0; i < nucleus.length; i++) {
+          r -= nucleus[i].p;
+          if (r <= 0) {
+            chosen = nucleus[i].token;
+            break;
+          }
+        }
+
+        usedBigrams.add(prevTok + '→' + chosen);
+        chain.push({ from: prevTok, to: chosen });
+        emitted.push(chosen);
+        counts.set(chosen, (counts.get(chosen) || 0) + 1);
+        ctx = ctx.concat([chosen]).slice(-2);
+
+        if (/^[.!?]$/.test(chosen) && emitted.length >= minWords) {
+          break;
+        }
+      }
+
+      const text = SequenceLearner.cleanFreeTokens(emitted);
+      if (emitted.length < 3 && this.idToToken.length >= 12 && !o._isRetry) {
+        const retry = this.generateFreeSequence([], Object.assign({}, o, { _isRetry: true, includeSeed: true }));
+        if (retry && retry.tokens && retry.tokens.length > emitted.length) return retry;
+      }
+      return { text, tokens: emitted, chain, seed: initialSeed };
+    }
+
+    /**
+     * Renforce (+1 / 👍) avec capture STC réelle ou affaiblit (-1 / 👎) les arêtes synaptiques
+     * ayant produit une phrase libre.
+     */
+    reinforceTransitionChain(chain, delta) {
+      if (!Array.isArray(chain) || chain.length === 0) {
+        return { updatedEdges: 0, delta: 0, captured: 0 };
+      }
+      const d = delta > 0 ? 1 : (delta < 0 ? -1 : 0);
+      if (d === 0) return { updatedEdges: 0, delta: 0, captured: 0 };
+
+      let updatedEdges = 0;
+      for (let i = 0; i < chain.length; i++) {
+        const edge = chain[i];
+        if (!edge || !edge.from || !edge.to) continue;
+        const preId = this.tokenToId.get(edge.from);
+        const postId = this.tokenToId.get(edge.to);
+        if (preId === undefined || postId === undefined || preId === postId) continue;
+
+        let matched = false;
+        for (let j = 0; j < this.net.synapses.length; j++) {
+          const s = this.net.synapses[j];
+          if (!s.alive || !s.plastic) continue;
+          if (s.pre === preId && s.post === postId) {
+            matched = true;
+            if (d > 0) {
+              s.w = clamp(s.w + 0.085, 0.01, s.wMax);
+              s.tag = clamp((s.tag || 0) + 0.55, 0, 1);
+              s.activity = clamp((s.activity || 0) + 0.25, 0, 1);
+            } else {
+              s.w = clamp(s.w - 0.065, 0.01, s.wMax);
+              s.tag = Math.max(0, (s.tag || 0) * 0.35);
+              if (s.wBase !== undefined && s.w < s.wBase) {
+                s.wBase = clamp(s.wBase - 0.025, 0.01, s.wMax);
+              }
+            }
+            updatedEdges++;
+          }
+        }
+        if (!matched && d > 0) {
+          this._ensureTransitionSynapses(preId, postId, this.stepTicks);
+          for (let j = this.net.synapses.length - 1; j >= 0; j--) {
+            const s = this.net.synapses[j];
+            if (s.alive && s.plastic && s.pre === preId && s.post === postId) {
+              s.w = clamp(s.w + 0.08, 0.01, s.wMax);
+              s.tag = clamp((s.tag || 0) + 0.55, 0, 1);
+              updatedEdges++;
+              break;
+            }
+          }
+        }
+      }
+
+      let captured = 0;
+      if (d > 0 && updatedEdges > 0 && typeof this.net.captureTaggedSynapses === 'function') {
+        const cap = this.net.captureTaggedSynapses(0.85);
+        captured = cap && typeof cap.captured === 'number' ? cap.captured : 0;
+      }
+      return { updatedEdges, delta: d, captured };
     }
 
     getTopTransitions(limit) {
@@ -4937,6 +5247,52 @@ brain.importBrain(sauvegarde);</pre>
             learnedTokens: h.learnedTokens || 0
           }))
         : [];
+
+      // Parole libre autonome SNN (v1.13 — 100 % locale, timer autonome OFF au démarrage)
+      const VALID_MODES = { guided: true, free: true, creative: true };
+      const fsCfg = Array.isArray(o.fsCfg) ? o.fsCfg : null;
+      const rawMode = fsCfg ? fsCfg[0] : o.speechMode;
+      this.speechMode = (typeof rawMode === 'string' && VALID_MODES[rawMode]) ? rawMode : 'free';
+      this.freeSpeechEnabled = false; // Toujours OFF au démarrage à froid (zéro audio imprévu)
+      const iv = Number(fsCfg ? fsCfg[1] : o.freeSpeechIntervalSec);
+      this.freeSpeechIntervalSec = (iv === 20 || iv === 45 || iv === 90) ? iv : 45;
+      const rawCr = fsCfg ? fsCfg[2] : o.freeSpeechCreativity;
+      this.freeSpeechCreativity = rawCr !== undefined
+        ? clamp(Number(rawCr) || 0.75, 0.2, 1.3)
+        : 0.75;
+      const VALID_SRC = { snn: true, memory: true, vision: true, web: true, mood: true, question: true };
+      const rawLog = Array.isArray(o.fsLog) ? o.fsLog : (Array.isArray(o.freeSpeechLog) ? o.freeSpeechLog : []);
+      this.freeSpeechLog = rawLog.slice(0, 18).map((it, idx) => {
+        if (Array.isArray(it)) {
+          return {
+            id: typeof it[0] === 'string' ? it[0].slice(0, 40) : ('ft_rest_' + idx),
+            text: String(it[1] || '').slice(0, 240),
+            source: VALID_SRC[it[2]] ? it[2] : 'snn',
+            mood: String(it[3] || 'curieux').slice(0, 24),
+            ts: String(it[4] || ''),
+            rating: it[5] === 1 ? 1 : (it[5] === -1 ? -1 : 0),
+            chain: Array.isArray(it[6]) ? it[6].slice(0, 18).map(e => Array.isArray(e) ? { from: String(e[0] || ''), to: String(e[1] || '') } : { from: String(e.from || ''), to: String(e.to || '') }) : [],
+            seed: Array.isArray(it[7]) ? it[7].slice(0, 4).map(String) : []
+          };
+        }
+        return {
+          id: typeof it.id === 'string' ? it.id.slice(0, 40) : ('ft_rest_' + idx),
+          text: String(it.text || '').slice(0, 240),
+          source: VALID_SRC[it.source] ? it.source : 'snn',
+          mood: String(it.mood || 'curieux').slice(0, 24),
+          ts: String(it.ts || ''),
+          rating: it.rating === 1 ? 1 : (it.rating === -1 ? -1 : 0),
+          chain: Array.isArray(it.chain) ? it.chain.slice(0, 18).map(e => ({ from: String(e.from || ''), to: String(e.to || '') })) : [],
+          seed: Array.isArray(it.seed) ? it.seed.slice(0, 4).map(String) : []
+        };
+      }).filter(it => it.text.length > 0);
+      this._recentFreeKeys = this.freeSpeechLog.slice(0, 16).map(it => this._canonicalFreeKey(it.text));
+      this._lastSpontaneousAt = 0;
+      this._freeSpeechCounter = this.freeSpeechLog.length;
+      this._appPaused = false;
+      this._wasSleeping = !!this.sleeping;
+      this.lastFreeThoughtId = this.freeSpeechLog.length > 0 ? this.freeSpeechLog[0].id : null;
+      this._lastFreeSourceIdx = -1;
     }
 
     setVoicePrefs(patch) {
@@ -5558,6 +5914,11 @@ brain.importBrain(sauvegarde);</pre>
       let pair = null;
       if (this.lastDialogueMatchId) {
         pair = this.dialogueMemory.find(it => it.id === this.lastDialogueMatchId) || null;
+      } else if (this.lastFreeThoughtId) {
+        const ft = this.freeSpeechLog.find(it => it.id === this.lastFreeThoughtId);
+        if (ft && ft.text === this.speech) {
+          return this.rateFreeThought(this.lastFreeThoughtId, ok ? 1 : -1);
+        }
       }
       if (ok) {
         if (pair) {
@@ -5797,7 +6158,9 @@ brain.importBrain(sauvegarde);</pre>
       let matchedPairId = null;
       let matchScore = 0;
 
-      if (assoc && assoc.pair) {
+      const effMode = o.mode || this.speechMode || 'free';
+      const useAssoc = assoc && assoc.pair && (effMode !== 'creative' || assoc.score >= 0.72);
+      if (useAssoc) {
         reply = assoc.pair.a;
         matchedPairId = assoc.pair.id;
         matchScore = assoc.score;
@@ -5818,7 +6181,22 @@ brain.importBrain(sauvegarde);</pre>
         const wmPrompt = (topWmBefore && topWmBefore.weight >= 0.35 && !raw.toLowerCase().includes(topWmBefore.label.toLowerCase()))
           ? (raw + ' ' + topWmBefore.label)
           : raw;
-        reply = this.composeSpeech(wmPrompt, { includeContext: true, maxWords: o.maxWords || 7 });
+        if ((effMode === 'free' || effMode === 'creative') && this.engine.sequence.tokenToId.size >= 6) {
+          const gen = this.engine.sequence.generateFreeSequence(wmPrompt, {
+            temperature: this._effectiveFreeTemperature(),
+            maxWords: o.maxWords || 9,
+            minWords: 4,
+            topK: 7
+          });
+          const usePretty = this.dialogueMemory.length > 0 || this.engine.sequence.tokenToId.size >= 24;
+          if (gen && gen.tokens && gen.tokens.length > 0) {
+            reply = usePretty ? gen.text : gen.tokens.join(' ').replace(/^[\s,.;:!?()\[\]]+/, '').trim();
+          } else {
+            reply = this.composeSpeech(wmPrompt, { includeContext: true, maxWords: o.maxWords || 7 });
+          }
+        } else {
+          reply = this.composeSpeech(wmPrompt, { includeContext: true, maxWords: o.maxWords || 7 });
+        }
         this.lastDialogueMatchId = null;
       }
 
@@ -5854,21 +6232,421 @@ brain.importBrain(sauvegarde);</pre>
       return this.converse(text, opts);
     }
 
-    /** Parole spontanée 100 % issue du cerveau SNN (sans saisie utilisateur). */
-    speakSpontaneous() {
-      if (this.sleeping) this.sleeping = false;
-      const seed = this.webState.lastTitle || this.visionState.lastLabel || '';
-      const reply = this.composeSpeech(seed, { includeContext: true, mentionVision: !!this.visionState.lastLabel, maxWords: 7 });
-      this.speech = reply;
-      this.mood = this._computeMood();
-      this._pushSpeechTurn('gremlin', reply, 0);
-      this._emit('talk', '♪');
-      this._log('langage', '🗣', 'Parole spontanée → « ' + reply.slice(0, 52) + ' »');
+    _canonicalFreeKey(text) {
+      return String(text || '')
+        .toLowerCase()
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/[^a-z0-9]+/g, ' ')
+        .trim();
+    }
+
+    _effectiveFreeTemperature() {
+      const ag = this.engine && this.engine.agent ? this.engine.agent : null;
+      const da = ag ? (ag.lastDopamine || 0) : 0;
+      const na = ag ? (ag.noradrenaline || 0.3) : 0.3;
+      let t = clamp(this.freeSpeechCreativity, 0.2, 1.3);
+      t += (na - 0.3) * 0.22;
+      if (da > 0.1) t += 0.08;
+      if (this.mood === 'curieux' || this.mood === 'joueur') t += 0.07;
+      else if (this.mood === 'calme' || this.mood === 'endormi') t -= 0.08;
+      return clamp(t, 0.25, 1.4);
+    }
+
+    setFreeSpeechPrefs(patch) {
+      if (!patch || typeof patch !== 'object') {
+        return {
+          speechMode: this.speechMode,
+          freeSpeechEnabled: this.freeSpeechEnabled,
+          freeSpeechIntervalSec: this.freeSpeechIntervalSec,
+          freeSpeechCreativity: this.freeSpeechCreativity
+        };
+      }
+      if (patch.speechMode === 'guided' || patch.speechMode === 'free' || patch.speechMode === 'creative') {
+        this.speechMode = patch.speechMode;
+      }
+      if (patch.freeSpeechEnabled !== undefined) {
+        this.freeSpeechEnabled = !!patch.freeSpeechEnabled;
+        if (this.freeSpeechEnabled && this._lastSpontaneousAt === 0) {
+          this._lastSpontaneousAt = Date.now();
+        }
+      }
+      if (patch.freeSpeechIntervalSec !== undefined) {
+        const iv = Number(patch.freeSpeechIntervalSec);
+        if (iv === 20 || iv === 45 || iv === 90) this.freeSpeechIntervalSec = iv;
+      }
+      if (patch.freeSpeechCreativity !== undefined) {
+        const cr = Number(patch.freeSpeechCreativity);
+        if (Number.isFinite(cr)) this.freeSpeechCreativity = clamp(cr, 0.2, 1.3);
+      }
       return {
-        reply,
-        vocabSize: this.engine.sequence.tokenToId.size,
-        mood: this.mood
+        speechMode: this.speechMode,
+        freeSpeechEnabled: this.freeSpeechEnabled,
+        freeSpeechIntervalSec: this.freeSpeechIntervalSec,
+        freeSpeechCreativity: this.freeSpeechCreativity
       };
+    }
+
+    getFreeSpeechState() {
+      return {
+        speechMode: this.speechMode,
+        freeSpeechEnabled: this.freeSpeechEnabled,
+        freeSpeechIntervalSec: this.freeSpeechIntervalSec,
+        freeSpeechCreativity: this.freeSpeechCreativity,
+        log: this.freeSpeechLog.slice(),
+        lastThoughtId: this.lastFreeThoughtId
+      };
+    }
+
+    pauseFreeSpeechForBackground() {
+      this._appPaused = true;
+    }
+
+    resumeFreeSpeechFromBackground() {
+      this._appPaused = false;
+    }
+
+    /**
+     * Parole libre SNN (v1.13) : génère une pensée fraîche, non scriptée, issue des vraies synapses
+     * et de l'état vivant du cerveau (workingMemory, visionLabels, Wikipédia, humeur, questions ouvertes).
+     */
+    speakFreely(opts) {
+      const o = opts || {};
+      const seq = this.engine.sequence;
+      const vocabSize = seq.tokenToId.size;
+      const mode = (o.mode === 'guided' || o.mode === 'free' || o.mode === 'creative') ? o.mode : (this.speechMode || 'free');
+      const effTemp = this._effectiveFreeTemperature();
+      const rng = () => seq.net.rng.next();
+      const pickArr = (arr) => arr.length ? arr[Math.floor(rng() * arr.length) % arr.length] : null;
+
+      if (this.sleeping && !o.spontaneous) {
+        this.sleeping = false;
+      }
+
+      // Contexte vivant réel du cerveau
+      const wmItems = this.workingMemory.slice(0, 6);
+      const camLabels = (this.engine.camera && Array.isArray(this.engine.camera.visionLabels))
+        ? this.engine.camera.visionLabels.filter(it => it && it.label)
+        : [];
+      const visionNames = camLabels.map(it => it.label);
+      if (this.visionState.lastLabel && !visionNames.includes(this.visionState.lastLabel)) {
+        visionNames.push(this.visionState.lastLabel);
+      }
+      const webHist = (this.engine.curiosity && Array.isArray(this.engine.curiosity.history) && this.engine.curiosity.history.length > 0)
+        ? this.engine.curiosity.history
+        : (this.engine.web && Array.isArray(this.engine.web.history) ? this.engine.web.history : []);
+      const webTitles = webHist.map(h => (h && (h.title || h.topic)) || '').filter(Boolean);
+      const hasRichContext = wmItems.length > 0 || visionNames.length > 0 || webTitles.length > 0 || this.dialogueMemory.length > 0;
+
+      // Collecte de mots-amorces réels pour SequenceLearner
+      const collectSeedTokens = () => {
+        if (o.seed) return SequenceLearner.tokenize(String(o.seed));
+        const pool = [];
+        for (let i = 0; i < wmItems.length; i++) pool.push(wmItems[i].label);
+        for (let i = 0; i < webTitles.length && i < 4; i++) pool.push(webTitles[webTitles.length - 1 - i]);
+        for (let i = 0; i < visionNames.length && i < 3; i++) pool.push(visionNames[i]);
+        if (this.dialogueMemory.length > 0) {
+          const dm = pickArr(this.dialogueMemory);
+          if (dm && dm.q) pool.push(dm.q);
+        }
+        if (pool.length > 0) {
+          const chosen = pickArr(pool);
+          const toks = SequenceLearner.tokenize(chosen).filter(t => seq.tokenToId.has(t));
+          if (toks.length > 0) return toks.slice(-2);
+        }
+        return [];
+      };
+
+      const isRecent = (txt) => {
+        const k = this._canonicalFreeKey(txt);
+        return !k || this._recentFreeKeys.includes(k);
+      };
+
+      // Cas honnête : cerveau vierge ou vocabulaire minuscule (< 6 mots)
+      const buildTinyVocabCandidate = (attempt) => {
+        const variants = [
+          'Apprends-moi encore quelques mots (' + vocabSize + '/6) ou une page web pour que je puisse te parler librement !',
+          'Mes synapses démarrent tout juste (' + vocabSize + '/6 mots). Clique sur « Bases du français » ou écris-moi une phrase !',
+          'Je n’ai encore que ' + vocabSize + '/6 mots en mémoire : montre-moi un objet, une page Wikipédia ou apprends-moi un dialogue !',
+          'Mon vocabulaire est tout neuf (' + vocabSize + '/6 mots) — nourris mes synapses SNN pour entendre mes premières pensées libres !'
+        ];
+        // La première fois (ou si jamais dit), privilégie la formulation canonique (compatible TEST 11)
+        if (attempt === 0 && !isRecent(variants[0])) return { text: variants[0], source: 'snn', chain: [], seed: [] };
+        for (let i = 0; i < variants.length; i++) {
+          const idx = (attempt + i) % variants.length;
+          if (!isRecent(variants[idx])) return { text: variants[idx], source: 'snn', chain: [], seed: [] };
+        }
+        return { text: variants[attempt % variants.length], source: 'snn', chain: [], seed: [] };
+      };
+
+      const buildBySource = (src, attempt) => {
+        // 1. SNN pur : génération libre directe depuis SequenceLearner
+        if (src === 'snn') {
+          if (vocabSize < 6) return buildTinyVocabCandidate(attempt);
+          const seed = attempt === 0 ? collectSeedTokens() : [];
+          const gen = seq.generateFreeSequence(seed, {
+            temperature: mode === 'guided' ? Math.min(0.45, effTemp) : effTemp,
+            maxWords: mode === 'creative' ? 12 : 10,
+            minWords: 4,
+            topK: mode === 'creative' ? 9 : 7,
+            includeSeed: attempt % 2 === 1
+          });
+          if (gen && gen.text) {
+            return { text: gen.text, source: 'snn', chain: gen.chain, seed: gen.seed };
+          }
+          return buildTinyVocabCandidate(attempt);
+        }
+
+        // 2. Mémoire active / dialogues appris + association SNN
+        if (src === 'memory') {
+          if (wmItems.length > 0) {
+            const item = wmItems[(attempt + Math.floor(rng() * wmItems.length)) % wmItems.length];
+            const gen = vocabSize >= 6
+              ? seq.generateFreeSequence(item.label, { temperature: effTemp, maxWords: 7, minWords: 3, topK: 6 })
+              : { text: '', chain: [], seed: [] };
+            const frames = [
+              'Je repense à « ' + item.label + ' »… ' + (gen.text || 'ça fait vibrer ma mémoire active !'),
+              'Dans ma mémoire active, « ' + item.label + ' » reste bien vivant' + (gen.text ? ' : ' + gen.text : '.'),
+              'Mes synapses relient encore « ' + item.label + ' »' + (gen.text ? ' à : ' + gen.text : ' à mes souvenirs récents !')
+            ];
+            return { text: cleanSpeechOutput(frames[attempt % frames.length]), source: 'memory', chain: gen.chain || [], seed: gen.seed || [item.label] };
+          }
+          if (this.dialogueMemory.length > 0) {
+            const pair = this.dialogueMemory[(attempt + Math.floor(rng() * this.dialogueMemory.length)) % this.dialogueMemory.length];
+            const gen = vocabSize >= 6
+              ? seq.generateFreeSequence(pair.q, { temperature: effTemp, maxWords: 6, minWords: 3 })
+              : { text: '', chain: [], seed: [] };
+            const txt = mode === 'guided'
+              ? pair.a
+              : ('Je me souviens de notre échange sur « ' + pair.q.slice(0, 46) + ' »' + (gen.text ? ' — ' + gen.text : ' !'));
+            return { text: cleanSpeechOutput(txt), source: 'memory', chain: gen.chain || [], seed: gen.seed || [] };
+          }
+        }
+
+        // 3. Vision caméra / cortex 12x12
+        if (src === 'vision' && visionNames.length > 0) {
+          const obj = visionNames[(attempt + Math.floor(rng() * visionNames.length)) % visionNames.length];
+          const gen = vocabSize >= 6
+            ? seq.generateFreeSequence(obj, { temperature: effTemp, maxWords: 6, minWords: 3 })
+            : { text: '', chain: [], seed: [] };
+          const frames = [
+            'J’ai encore en tête « ' + obj + ' » dans mon cortex visuel 12×12' + (gen.text ? ' — ' + gen.text : ' !'),
+            'Quand je repense à « ' + obj + ' » que tu m’as montré' + (gen.text ? ', mes synapses murmurent : ' + gen.text : ', je suis curieux d’en voir d’autres !'),
+            'Ma vision garde la trace de « ' + obj + ' »' + (gen.text ? ' · ' + gen.text : ' dans mes neurones visuels.')
+          ];
+          return { text: cleanSpeechOutput(frames[attempt % frames.length]), source: 'vision', chain: gen.chain || [], seed: gen.seed || [obj] };
+        }
+
+        // 4. Découvertes Wikipédia FR / Web
+        if (src === 'web' && webTitles.length > 0) {
+          const title = webTitles[webTitles.length - 1 - ((attempt + Math.floor(rng() * Math.min(5, webTitles.length))) % Math.min(5, webTitles.length))];
+          const gen = vocabSize >= 6
+            ? seq.generateFreeSequence(title, { temperature: effTemp, maxWords: 7, minWords: 3 })
+            : { text: '', chain: [], seed: [] };
+          const frames = [
+            'Ma lecture sur « ' + title + ' » m’intrigue encore' + (gen.text ? ' : ' + gen.text : ' !'),
+            'En repensant à « ' + title + ' »' + (gen.text ? ', mes synapses associent : ' + gen.text : ', j’ai envie d’explorer un autre sujet !'),
+            'Ce que j’ai appris sur « ' + title + ' » brille dans mon orbe de savoir' + (gen.text ? ' — ' + gen.text : '.')
+          ];
+          return { text: cleanSpeechOutput(frames[attempt % frames.length]), source: 'web', chain: gen.chain || [], seed: gen.seed || [title] };
+        }
+
+        // 5. État interne / humeur / ambiance habitat
+        if (src === 'mood') {
+          const theme = this.resolveHabitatTheme();
+          const themeLabel = theme === 'night' ? 'la nuit étoilée' : (theme === 'sunset' ? 'le crépuscule' : (theme === 'neon' ? 'l’ambiance néon' : 'la lumière du jour'));
+          const energyPct = Math.round(this.energy * 100);
+          const gen = vocabSize >= 10
+            ? seq.generateFreeSequence([], { temperature: effTemp, maxWords: 6, minWords: 3 })
+            : { text: '', chain: [], seed: [] };
+          const frames = o.wake
+            ? [
+                'Je viens de me réveiller tout doux, mes synapses consolidées bourdonnent (' + energyPct + ' % d’énergie) !',
+                'Bonjour ! Après ce sommeil réparateur, je me sens ' + this.mood + ' sous ' + themeLabel + '.'
+              ]
+            : [
+                'Je me sens ' + this.mood + ' sous ' + themeLabel + ' (' + energyPct + ' % d’énergie)' + (gen.text ? ' — ' + gen.text : '.'),
+                'Sous ' + themeLabel + ', mes neurones tournent paisiblement' + (gen.text ? ' : ' + gen.text : ' (' + vocabSize + ' mots en mémoire).'),
+                'Humeur du moment : ' + this.mood + ' ! J’ai ' + vocabSize + ' mots reliés dans mes synapses' + (gen.text ? ' · ' + gen.text : '.')
+              ];
+          return { text: cleanSpeechOutput(frames[attempt % frames.length]), source: 'mood', chain: gen.chain || [], seed: gen.seed || [] };
+        }
+
+        // 6. Question ouverte et curieuse adressée à Philippe
+        if (src === 'question') {
+          const topicA = (wmItems[0] && wmItems[0].label) || (webTitles.length > 0 ? webTitles[webTitles.length - 1] : null) || (visionNames[0] || null);
+          const topicB = (visionNames[0] && visionNames[0] !== topicA ? visionNames[0] : null) ||
+            (webTitles.length > 1 && webTitles[webTitles.length - 2] !== topicA ? webTitles[webTitles.length - 2] : null) ||
+            (wmItems[1] ? wmItems[1].label : null);
+          const qFrames = [];
+          if (topicA && topicB) {
+            qFrames.push('Dis Philippe, quel lien vois-tu entre « ' + topicA + ' » et « ' + topicB + ' » ?');
+          }
+          if (topicA) {
+            qFrames.push('Tu peux m’en dire plus sur « ' + topicA + ' » ? Mes synapses sont curieuses !');
+            qFrames.push('Qu’est-ce qui te plaît autour de « ' + topicA + ' » ?');
+          }
+          qFrames.push('De quoi as-tu envie de discuter aujourd’hui ? Je peux apprendre de nouveaux mots tout de suite !');
+          qFrames.push('Veux-tu me montrer un objet à la caméra ou explorer un sujet surprise ensemble ?');
+          return { text: cleanSpeechOutput(qFrames[attempt % qFrames.length]), source: 'question', chain: [], seed: topicA ? [topicA] : [] };
+        }
+
+        return buildTinyVocabCandidate(attempt);
+      };
+
+      // Choix de la séquence de sources candidates selon le mode
+      let candidateSources = [];
+      if (o.source && ['snn', 'memory', 'vision', 'web', 'mood', 'question'].includes(o.source)) {
+        candidateSources = [o.source, 'snn', 'mood', 'question'];
+      } else if (o.wake) {
+        candidateSources = ['mood', 'snn', 'memory'];
+      } else if (mode === 'creative') {
+        candidateSources = ['snn', 'snn', 'snn', 'memory', 'mood'];
+      } else if (mode === 'guided') {
+        if (this.dialogueMemory.length > 0) candidateSources.push('memory');
+        if (webTitles.length > 0) candidateSources.push('web');
+        if (visionNames.length > 0) candidateSources.push('vision');
+        if (vocabSize >= 6) candidateSources.push('snn');
+        candidateSources.push('mood', 'question');
+      } else {
+        // Mode 'free' : rotation naturelle entre toutes les sources réellement nourries
+        if (vocabSize < 6 && !hasRichContext) {
+          candidateSources = ['snn'];
+        } else {
+          const avail = [];
+          if (vocabSize >= 6) avail.push('snn');
+          if (wmItems.length > 0 || this.dialogueMemory.length > 0) avail.push('memory');
+          if (visionNames.length > 0) avail.push('vision');
+          if (webTitles.length > 0) avail.push('web');
+          avail.push('mood', 'question');
+          // Décale pour varier à chaque appel consécutif
+          this._lastFreeSourceIdx = (this._lastFreeSourceIdx + 1) % avail.length;
+          for (let i = 0; i < avail.length; i++) {
+            candidateSources.push(avail[(this._lastFreeSourceIdx + i) % avail.length]);
+          }
+        }
+      }
+
+      let chosen = null;
+      for (let attempt = 0; attempt < Math.max(5, candidateSources.length); attempt++) {
+        const src = candidateSources[attempt % candidateSources.length];
+        const cand = buildBySource(src, attempt);
+        if (cand && cand.text) {
+          chosen = cand;
+          if (!isRecent(cand.text)) break;
+        }
+      }
+      if (!chosen || !chosen.text) {
+        chosen = buildTinyVocabCandidate(0);
+      }
+
+      const nowDate = new Date(typeof o.nowMs === 'number' ? o.nowMs : Date.now());
+      const ts = String(nowDate.getHours()).padStart(2, '0') + ':' + String(nowDate.getMinutes()).padStart(2, '0');
+      this._freeSpeechCounter++;
+      const id = 'ft_' + nowDate.getTime().toString(36) + '_' + this._freeSpeechCounter;
+      const entry = {
+        id,
+        text: chosen.text,
+        source: chosen.source || 'snn',
+        mood: this.mood,
+        ts,
+        rating: 0,
+        chain: Array.isArray(chosen.chain) ? chosen.chain.slice(0, 18) : [],
+        seed: Array.isArray(chosen.seed) ? chosen.seed.slice(0, 4) : []
+      };
+
+      this.freeSpeechLog.unshift(entry);
+      if (this.freeSpeechLog.length > 18) this.freeSpeechLog.length = 18;
+      const key = this._canonicalFreeKey(entry.text);
+      if (key) {
+        this._recentFreeKeys.unshift(key);
+        if (this._recentFreeKeys.length > 16) this._recentFreeKeys.length = 16;
+      }
+
+      this.lastFreeThoughtId = id;
+      this.lastDialogueMatchId = null;
+      this.speech = entry.text;
+      this.mood = this._computeMood();
+      this._pushSpeechTurn('gremlin', entry.text, 0);
+      this._emit('talk', '💭');
+      this._log('langage', '💭', 'Parole libre [' + entry.source + '/' + mode + '] → « ' + entry.text.slice(0, 52) + ' »');
+
+      return {
+        id,
+        reply: entry.text,
+        text: entry.text,
+        source: entry.source,
+        mode,
+        mood: this.mood,
+        temperature: Number(effTemp.toFixed(2)),
+        chain: entry.chain,
+        seed: entry.seed,
+        vocabSize
+      };
+    }
+
+    /**
+     * Déclencheur autonome de parole libre : respecte freeSpeechEnabled, sommeil,
+     * arrière-plan (_appPaused) et cadence freeSpeechIntervalSec.
+     */
+    maybeSpeakSpontaneously(nowMs) {
+      const now = typeof nowMs === 'number' ? nowMs : Date.now();
+      if (!this.freeSpeechEnabled || this._appPaused) return null;
+      if (this.sleeping) {
+        this._wasSleeping = true;
+        return null;
+      }
+      if (this._wasSleeping) {
+        this._wasSleeping = false;
+        if (now - this._lastSpontaneousAt >= 8000) {
+          this._lastSpontaneousAt = now;
+          return this.speakFreely({ spontaneous: true, wake: true, nowMs: now });
+        }
+        return null;
+      }
+      const intervalMs = this.freeSpeechIntervalSec * 1000;
+      if (this._lastSpontaneousAt > 0 && (now - this._lastSpontaneousAt) < intervalMs) {
+        return null;
+      }
+      this._lastSpontaneousAt = now;
+      return this.speakFreely({ spontaneous: true, nowMs: now });
+    }
+
+    /**
+     * Note 👍 (+1) ou 👎 (-1) une pensée libre : ajuste directement les vraies arêtes
+     * synaptiques SequenceLearner (STC capture ou dépression douce) + neuromodulateurs.
+     */
+    rateFreeThought(id, delta) {
+      const targetId = id || this.lastFreeThoughtId;
+      const entry = targetId ? this.freeSpeechLog.find(it => it.id === targetId) : null;
+      if (!entry) return { ok: false, reason: 'not_found' };
+      const d = delta > 0 ? 1 : (delta < 0 ? -1 : 0);
+      if (d === 0) return { ok: false, reason: 'neutral' };
+
+      const res = this.engine.sequence.reinforceTransitionChain(entry.chain || [], d);
+      entry.rating = d;
+      if (d > 0) {
+        this.affection = clamp(this.affection + 0.02, 0, 1);
+        this.engine.agent.step({ learn: true, manualDopamine: 0.22 });
+        this._emit('feedback_pos', '👍');
+        this._log('langage', '👍', 'Pensée libre renforcée (STC : ' + res.updatedEdges + ' arête(s), ' + res.captured + ' consolidée(s)).');
+      } else {
+        this.engine.agent.noradrenaline = clamp(this.engine.agent.noradrenaline - 0.03, 0.08, 1.0);
+        this._emit('feedback_neg', '👎');
+        this._log('langage', '👎', 'Pensée libre atténuée (' + res.updatedEdges + ' arête(s) ajustée(s)).');
+      }
+      return {
+        ok: true,
+        id: entry.id,
+        rating: d,
+        updatedEdges: res.updatedEdges,
+        captured: res.captured
+      };
+    }
+
+    /** Parole spontanée 100 % issue du cerveau SNN (sans saisie utilisateur). */
+    speakSpontaneous(opts) {
+      return this.speakFreely(Object.assign({ spontaneous: false }, opts || {}));
     }
 
     /**
@@ -6084,6 +6862,12 @@ brain.importBrain(sauvegarde);</pre>
         speech: this.speech,
         voicePrefs: { ...this.voicePrefs },
         speechHistory: this.speechHistory.slice(-16),
+        speechMode: this.speechMode,
+        freeSpeechEnabled: this.freeSpeechEnabled,
+        freeSpeechIntervalSec: this.freeSpeechIntervalSec,
+        freeSpeechCreativity: this.freeSpeechCreativity,
+        freeSpeechLog: this.freeSpeechLog.slice(0, 18),
+        lastFreeThoughtId: this.lastFreeThoughtId,
         workingMemory: this.getWorkingMemory(),
         lastSleepReport: this.lastSleepReport ? { ...this.lastSleepReport } : null,
         homeostasis: this.engine.agent.net.getHomeostasisMetrics(),
@@ -6139,6 +6923,12 @@ brain.importBrain(sauvegarde);</pre>
         journal: this.journal.slice(-12),
         voicePrefs: { ...this.voicePrefs },
         speechHistory: this.speechHistory.slice(-16),
+        ...(this.speechMode !== 'free' || this.freeSpeechIntervalSec !== 45 || Math.abs(this.freeSpeechCreativity - 0.75) > 1e-4
+          ? { fsCfg: [this.speechMode, this.freeSpeechIntervalSec, round4(this.freeSpeechCreativity)] }
+          : {}),
+        ...(this.freeSpeechLog.length > 0
+          ? { fsLog: this.freeSpeechLog.slice(0, 18).map(it => [it.id, it.text, it.source, it.mood, it.ts, it.rating || 0, (it.chain || []).map(e => [e.from, e.to]), it.seed || []]) }
+          : {}),
         workingMemory: this.getWorkingMemory(),
         lastSleepReport: this.lastSleepReport ? { ...this.lastSleepReport } : null,
         fastLearn: this.fastLearn,
@@ -10380,7 +11170,7 @@ brain.importBrain(sauvegarde);</pre>
             const res = await saveManager.restoreSnapshot(s.key);
             if (res.ok) {
               refreshAll();
-              if (typeof syncVoiceControlsFromPrefs === 'function') syncVoiceControlsFromPrefs(); if (typeof bindCuriosityCallbacks === 'function') { bindCuriosityCallbacks(); syncCuriosityControlsFromEngine(); } if (typeof syncFullscreenPrefUI === 'function') syncFullscreenPrefUI(); if (typeof bindCameraCallbacks === 'function') { bindCameraCallbacks(); syncCameraUI(); }
+              if (typeof syncVoiceControlsFromPrefs === 'function') syncVoiceControlsFromPrefs(); if (typeof syncFreeSpeechUI === 'function') syncFreeSpeechUI(); if (typeof bindCuriosityCallbacks === 'function') { bindCuriosityCallbacks(); syncCuriosityControlsFromEngine(); } if (typeof syncFullscreenPrefUI === 'function') syncFullscreenPrefUI(); if (typeof bindCameraCallbacks === 'function') { bindCameraCallbacks(); syncCameraUI(); }
               toast('Snapshot « ' + s.key + ' » restauré (' + (res.summary ? res.summary.words : 0) + ' mots).');
             } else {
               toast('Impossible de restaurer : ' + (res.reason || 'erreur'));
@@ -10399,6 +11189,7 @@ brain.importBrain(sauvegarde);</pre>
       appHidden = true;
       if (window.__ncPerf) window.__ncPerf.pausedCount++;
       if (typeof stopGremlinLoop === 'function') stopGremlinLoop();
+      if (engine.gremlin) engine.gremlin.pauseFreeSpeechForBackground();
       if (engine.curiosity) engine.curiosity.pauseForBackground();
       if (engine.camera) { engine.camera.pauseForBackground(); if (typeof syncCameraUI === 'function') syncCameraUI(); }
       if (saveManager.dirty) {
@@ -10409,10 +11200,12 @@ brain.importBrain(sauvegarde);</pre>
       appHidden = false;
       if (window.__ncPerf) window.__ncPerf.resumedCount++;
       if (typeof startGremlinLoop === 'function') startGremlinLoop();
+      if (engine.gremlin) engine.gremlin.resumeFreeSpeechFromBackground();
       if (engine.curiosity) engine.curiosity.resumeFromBackground();
     }
   });
   window.addEventListener('pagehide', () => {
+    if (engine.gremlin) engine.gremlin.pauseFreeSpeechForBackground();
     if (engine.camera) engine.camera.pauseForBackground();
     if (saveManager.dirty) {
       saveManager.flushSyncFallback();
@@ -10425,6 +11218,7 @@ brain.importBrain(sauvegarde);</pre>
   try {
     if (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.GremlinNative && typeof window.Capacitor.Plugins.GremlinNative.addListener === 'function') {
       window.Capacitor.Plugins.GremlinNative.addListener('appPause', () => {
+        if (engine.gremlin) engine.gremlin.pauseFreeSpeechForBackground();
         if (engine.curiosity) engine.curiosity.pauseForBackground();
         if (engine.camera) { engine.camera.pauseForBackground(); if (typeof syncCameraUI === 'function') syncCameraUI(); }
         if (saveManager.dirty) saveManager.flushNow({ reason: 'android_pause' });
@@ -10436,7 +11230,7 @@ brain.importBrain(sauvegarde);</pre>
   saveManager.loadBest().then((res) => {
     if (res && res.restored) {
       refreshAll();
-      if (typeof syncVoiceControlsFromPrefs === 'function') syncVoiceControlsFromPrefs(); if (typeof bindCuriosityCallbacks === 'function') { bindCuriosityCallbacks(); syncCuriosityControlsFromEngine(); } if (typeof syncFullscreenPrefUI === 'function') syncFullscreenPrefUI(); if (typeof bindCameraCallbacks === 'function') { bindCameraCallbacks(); syncCameraUI(); }
+      if (typeof syncVoiceControlsFromPrefs === 'function') syncVoiceControlsFromPrefs(); if (typeof syncFreeSpeechUI === 'function') syncFreeSpeechUI(); if (typeof bindCuriosityCallbacks === 'function') { bindCuriosityCallbacks(); syncCuriosityControlsFromEngine(); } if (typeof syncFullscreenPrefUI === 'function') syncFullscreenPrefUI(); if (typeof bindCameraCallbacks === 'function') { bindCameraCallbacks(); syncCameraUI(); }
       if (res.recoveredFromBackup) {
         toast('⚠ Cerveau récupéré automatiquement depuis ' + res.key + ' (' + res.sourceLabel + ') !');
       }
@@ -10591,7 +11385,7 @@ brain.importBrain(sauvegarde);</pre>
         engine.importBrain(String(reader.result));
         await saveManager.flushNow({ reason: 'import', force: true });
         refreshAll();
-        if (typeof syncVoiceControlsFromPrefs === 'function') syncVoiceControlsFromPrefs(); if (typeof bindCuriosityCallbacks === 'function') { bindCuriosityCallbacks(); syncCuriosityControlsFromEngine(); } if (typeof syncFullscreenPrefUI === 'function') syncFullscreenPrefUI(); if (typeof bindCameraCallbacks === 'function') { bindCameraCallbacks(); syncCameraUI(); }
+        if (typeof syncVoiceControlsFromPrefs === 'function') syncVoiceControlsFromPrefs(); if (typeof syncFreeSpeechUI === 'function') syncFreeSpeechUI(); if (typeof bindCuriosityCallbacks === 'function') { bindCuriosityCallbacks(); syncCuriosityControlsFromEngine(); } if (typeof syncFullscreenPrefUI === 'function') syncFullscreenPrefUI(); if (typeof bindCameraCallbacks === 'function') { bindCameraCallbacks(); syncCameraUI(); }
         toast('Cerveau importé (sauvegarde précédente conservée en backup_1).');
       } catch (err) {
         toast('Erreur import JSON : ' + err.message);
@@ -10608,7 +11402,7 @@ brain.importBrain(sauvegarde);</pre>
     engine.importBrain(fresh.exportBrain());
     await saveManager.flushNow({ reason: 'manual_reset', force: true });
     refreshAll();
-    if (typeof syncVoiceControlsFromPrefs === 'function') syncVoiceControlsFromPrefs(); if (typeof bindCuriosityCallbacks === 'function') { bindCuriosityCallbacks(); syncCuriosityControlsFromEngine(); } if (typeof syncFullscreenPrefUI === 'function') syncFullscreenPrefUI(); if (typeof bindCameraCallbacks === 'function') { bindCameraCallbacks(); syncCameraUI(); }
+    if (typeof syncVoiceControlsFromPrefs === 'function') syncVoiceControlsFromPrefs(); if (typeof syncFreeSpeechUI === 'function') syncFreeSpeechUI(); if (typeof bindCuriosityCallbacks === 'function') { bindCuriosityCallbacks(); syncCuriosityControlsFromEngine(); } if (typeof syncFullscreenPrefUI === 'function') syncFullscreenPrefUI(); if (typeof bindCameraCallbacks === 'function') { bindCameraCallbacks(); syncCameraUI(); }
     toast('Réseaux réinitialisés (ancien cerveau conservé dans backup_1).');
   });
 
@@ -12132,11 +12926,13 @@ brain.importBrain(sauvegarde);</pre>
       scheduleAutoSave();
     }
   }
-  function gremlinSpeakSpontaneousUI() {
-    const res = engine.gremlin.speakSpontaneous();
-    spawnGremlinFloater('🗣', gremlinSmoothPos.x, gremlinSmoothPos.y - 0.16, '#a78bfa');
+  function gremlinSpeakSpontaneousUI(opts) {
+    const res = engine.gremlin.speakFreely(opts || {});
+    spawnGremlinFloater('💭', gremlinSmoothPos.x, gremlinSmoothPos.y - 0.16, '#38bdf8');
     renderGremlinStats();
     if (typeof renderSpeechHistory === 'function') renderSpeechHistory();
+    if (typeof renderFreeSpeechLog === 'function') renderFreeSpeechLog();
+    if (typeof updateFullscreenHud === 'function' && gremlinFsOpen) updateFullscreenHud();
     speakGremlinText(res.reply, false);
     scheduleAutoSave();
     return res;
@@ -12466,14 +13262,182 @@ brain.importBrain(sauvegarde);</pre>
 
   if ($('btnGremlinSpeakNow')) {
     $('btnGremlinSpeakNow').addEventListener('click', () => {
-      const res = engine.gremlin.speakSpontaneous();
-      spawnGremlinFloater('🗣', gremlinSmoothPos.x, gremlinSmoothPos.y - 0.16, '#a78bfa');
-      renderGremlinStats();
-      renderSpeechHistory();
-      scheduleAutoSave();
-      speakGremlinText(res.reply, false);
+      gremlinSpeakSpontaneousUI();
     });
   }
+
+  /* ===================== Parole libre autonome SNN (v1.13) ===================== */
+  const FREE_SRC_LABELS = {
+    snn: 'SNN',
+    memory: 'Mémoire',
+    vision: 'Vision',
+    web: 'Web',
+    mood: 'Humeur',
+    question: 'Question'
+  };
+
+  function renderFreeSpeechLog() {
+    const box = $('freeSpeechLogList');
+    if (!box || !engine.gremlin) return;
+    const list = Array.isArray(engine.gremlin.freeSpeechLog) ? engine.gremlin.freeSpeechLog : [];
+    box.replaceChildren();
+    if (!list.length) {
+      const d = document.createElement('div');
+      d.className = 'hint';
+      d.textContent = 'Aucune pensée libre encore émise. Clique sur « 💭 Parler librement » !';
+      box.appendChild(d);
+      return;
+    }
+    list.slice(0, 12).forEach((item) => {
+      const card = document.createElement('div');
+      card.className = 'free-thought-item';
+
+      const top = document.createElement('div');
+      top.className = 'free-thought-top';
+
+      const meta = document.createElement('div');
+      meta.className = 'free-thought-meta';
+      const chip = document.createElement('span');
+      chip.className = 'free-src-chip src-' + (item.source || 'snn');
+      chip.textContent = FREE_SRC_LABELS[item.source] || 'SNN';
+      const ts = document.createElement('span');
+      ts.textContent = (item.ts || '') + (item.mood ? ' · ' + item.mood : '');
+      meta.appendChild(chip);
+      meta.appendChild(ts);
+
+      const acts = document.createElement('div');
+      acts.className = 'free-thought-acts';
+
+      const btnPlay = document.createElement('button');
+      btnPlay.className = 'btn btn-sm';
+      btnPlay.type = 'button';
+      btnPlay.title = 'Réécouter cette pensée';
+      btnPlay.textContent = '▶';
+      btnPlay.addEventListener('click', () => speakGremlinText(item.text, true));
+
+      const btnUp = document.createElement('button');
+      btnUp.className = 'btn btn-sm' + (item.rating === 1 ? ' rated-up' : '');
+      btnUp.type = 'button';
+      btnUp.title = 'Renforcer ces synapses (STC 👍)';
+      btnUp.textContent = '👍';
+      btnUp.addEventListener('click', () => {
+        const r = engine.gremlin.rateFreeThought(item.id, 1);
+        spawnGremlinFloater('👍', gremlinSmoothPos.x, gremlinSmoothPos.y - 0.14, '#22c55e');
+        renderFreeSpeechLog();
+        renderGremlinStats();
+        refreshTelemetryAndDiag();
+        scheduleAutoSave();
+        toast('👍 Synapses renforcées (' + (r.updatedEdges || 0) + ' arête(s) STC)');
+      });
+
+      const btnDown = document.createElement('button');
+      btnDown.className = 'btn btn-sm' + (item.rating === -1 ? ' rated-down' : '');
+      btnDown.type = 'button';
+      btnDown.title = 'Atténuer ces synapses (👎)';
+      btnDown.textContent = '👎';
+      btnDown.addEventListener('click', () => {
+        const r = engine.gremlin.rateFreeThought(item.id, -1);
+        spawnGremlinFloater('👎', gremlinSmoothPos.x, gremlinSmoothPos.y - 0.14, '#f87171');
+        renderFreeSpeechLog();
+        renderGremlinStats();
+        refreshTelemetryAndDiag();
+        scheduleAutoSave();
+        toast('👎 Synapses atténuées (' + (r.updatedEdges || 0) + ' arête(s))');
+      });
+
+      acts.appendChild(btnPlay);
+      acts.appendChild(btnUp);
+      acts.appendChild(btnDown);
+
+      top.appendChild(meta);
+      top.appendChild(acts);
+
+      const txt = document.createElement('div');
+      txt.className = 'free-thought-text';
+      txt.textContent = item.text;
+
+      card.appendChild(top);
+      card.appendChild(txt);
+      box.appendChild(card);
+    });
+  }
+
+  function syncFreeSpeechUI() {
+    if (!engine.gremlin) return;
+    const st = engine.gremlin.getFreeSpeechState();
+    const on = !!st.freeSpeechEnabled;
+    if ($('btnFreeSpeechToggle')) {
+      $('btnFreeSpeechToggle').textContent = on ? '🗣 Parole libre : ON' : '🗣 Parole libre : OFF';
+      $('btnFreeSpeechToggle').setAttribute('aria-pressed', on ? 'true' : 'false');
+      $('btnFreeSpeechToggle').classList.toggle('btn-primary', on);
+    }
+    if ($('btnFsFreeAuto')) {
+      $('btnFsFreeAuto').textContent = on ? '🗣 Auto ON' : '🗣 Auto OFF';
+      $('btnFsFreeAuto').setAttribute('aria-pressed', on ? 'true' : 'false');
+      $('btnFsFreeAuto').classList.toggle('active', on);
+    }
+    if ($('selFreeSpeechMode')) $('selFreeSpeechMode').value = st.speechMode || 'free';
+    if ($('selFsSpeechMode')) $('selFsSpeechMode').value = st.speechMode || 'free';
+    if ($('selFreeSpeechInterval')) $('selFreeSpeechInterval').value = String(st.freeSpeechIntervalSec || 45);
+    if ($('rngFreeSpeechCreativity')) $('rngFreeSpeechCreativity').value = String(st.freeSpeechCreativity ?? 0.75);
+    if ($('valFreeSpeechCreativity')) $('valFreeSpeechCreativity').textContent = Number(st.freeSpeechCreativity ?? 0.75).toFixed(2);
+    renderFreeSpeechLog();
+  }
+
+  function toggleFreeSpeechAuto() {
+    const next = !engine.gremlin.freeSpeechEnabled;
+    engine.gremlin.setFreeSpeechPrefs({ freeSpeechEnabled: next });
+    syncFreeSpeechUI();
+    toast(next
+      ? '🗣 Parole libre autonome activée (toutes les ' + engine.gremlin.freeSpeechIntervalSec + ' s)'
+      : '🗣 Parole libre autonome désactivée');
+  }
+
+  if ($('btnFreeSpeechToggle')) $('btnFreeSpeechToggle').addEventListener('click', toggleFreeSpeechAuto);
+  if ($('btnFsFreeAuto')) $('btnFsFreeAuto').addEventListener('click', () => { toggleFreeSpeechAuto(); updateFullscreenHud(); });
+  if ($('btnFreeSpeechNow')) $('btnFreeSpeechNow').addEventListener('click', () => gremlinSpeakSpontaneousUI());
+  if ($('btnFsFreeNow')) $('btnFsFreeNow').addEventListener('click', () => { gremlinSpeakSpontaneousUI(); updateFullscreenHud(); });
+
+  function onSpeechModeChange(val) {
+    engine.gremlin.setFreeSpeechPrefs({ speechMode: val });
+    syncFreeSpeechUI();
+    scheduleAutoSave();
+  }
+  if ($('selFreeSpeechMode')) $('selFreeSpeechMode').addEventListener('change', (e) => onSpeechModeChange(e.target.value));
+  if ($('selFsSpeechMode')) $('selFsSpeechMode').addEventListener('change', (e) => onSpeechModeChange(e.target.value));
+
+  if ($('selFreeSpeechInterval')) {
+    $('selFreeSpeechInterval').addEventListener('change', (e) => {
+      engine.gremlin.setFreeSpeechPrefs({ freeSpeechIntervalSec: Number(e.target.value) });
+      syncFreeSpeechUI();
+      scheduleAutoSave();
+    });
+  }
+  if ($('rngFreeSpeechCreativity')) {
+    $('rngFreeSpeechCreativity').addEventListener('input', (e) => {
+      const v = Number(e.target.value);
+      if ($('valFreeSpeechCreativity')) $('valFreeSpeechCreativity').textContent = v.toFixed(2);
+      engine.gremlin.setFreeSpeechPrefs({ freeSpeechCreativity: v });
+      scheduleAutoSave();
+    });
+  }
+
+  syncFreeSpeechUI();
+
+  // Timer léger de parole libre autonome (inactif par défaut, pause propre en arrière-plan et sommeil)
+  setInterval(() => {
+    if (appHidden || document.hidden || !engine.gremlin || !engine.gremlin.freeSpeechEnabled) return;
+    const sp = engine.gremlin.maybeSpeakSpontaneously(Date.now());
+    if (sp && sp.text) {
+      spawnGremlinFloater('💭', gremlinSmoothPos.x, gremlinSmoothPos.y - 0.16, '#38bdf8');
+      renderGremlinStats();
+      renderSpeechHistory();
+      renderFreeSpeechLog();
+      if (gremlinFsOpen) updateFullscreenHud();
+      speakGremlinText(sp.text, false);
+      scheduleAutoSave();
+    }
+  }, 1500);
   function stopGremlinVoice() { gremlinVoice.stop(); }
   if ($('btnGremlinVoiceStop')) $('btnGremlinVoiceStop').addEventListener('click', stopGremlinVoice);
   if ($('btnVoiceStopDrawer')) $('btnVoiceStopDrawer').addEventListener('click', stopGremlinVoice);
@@ -13287,6 +14251,7 @@ brain.importBrain(sauvegarde);</pre>
   $('btnFsChat').addEventListener('click', () => {
     const c = $('fsChat');
     c.classList.toggle('open');
+    $('gremlinFullscreen').classList.toggle('chat-open', c.classList.contains('open'));
     if (c.classList.contains('open')) $('fsChatInput').focus();
   });
   function fsSendChat() {

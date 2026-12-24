@@ -1783,6 +1783,151 @@ function test19() {
   console.log('');
 }
 
+
+/* ---------------------------------------------------------------------------
+ * TEST 20 : Parole libre autonome SNN (v1.13)
+ * --------------------------------------------------------------------------- */
+function test20() {
+  console.log('TEST 20 — Parole libre autonome SNN (generateFreeSequence, modes, STC 👍/👎, v1.13)');
+  const eng = new NeuroCoreEngine({ seed: 2013 });
+  const g = eng.gremlin;
+
+  // 1. Timer autonome OFF par défaut au démarrage + 0 déclenchement si OFF
+  const defaultOff = g.freeSpeechEnabled === false &&
+    g.speechMode === 'free' &&
+    g.freeSpeechIntervalSec === 45 &&
+    g.maybeSpeakSpontaneously(Date.now() + 120000) === null;
+
+  // 2. Honnêteté sur cerveau vierge / minuscule
+  const tiny1 = g.speakFreely({ mode: 'creative' });
+  const tiny2 = g.speakFreely({ mode: 'free' });
+  const tinyHonestOk = /0\/6/.test(tiny1.text) && /0\/6/.test(tiny2.text) && tiny1.text !== tiny2.text;
+
+  // 3. Alimente les vraies synapses (Pack FR + phrases variées + mémoire de travail + vision + web)
+  g.loadStarterPackFR();
+  eng.sequence.learnSequence('les etoiles brillent doucement dans la nuit calme et curieuse.', { epochs: 3 });
+  eng.sequence.learnSequence('les synapses relient les souvenirs lumineux et les idees nouvelles.', { epochs: 3 });
+  eng.sequence.learnSequence('le petit gremlin observe la tasse bleue pres du jardin tranquille.', { epochs: 3 });
+
+  // 4. SequenceLearner.generateFreeSequence : variété, anti-boucle de bigrammes, nettoyage français, arêtes réelles
+  const seqOutputs = new Set();
+  let allClean = true;
+  let hasRealChains = true;
+  let noBigramLoops = true;
+  for (let i = 0; i < 8; i++) {
+    const out = eng.sequence.generateFreeSequence(i % 2 === 0 ? 'les' : 'synapses', {
+      temperature: 1.05,
+      maxWords: 10,
+      minWords: 4,
+      topK: 8
+    });
+    if (!out.text || /^[,.;:!?]/.test(out.text) || !/[.!?…]$/.test(out.text)) allClean = false;
+    if (!Array.isArray(out.chain) || out.chain.length === 0) hasRealChains = false;
+    // Vérifie qu'aucun bigramme n'apparaît deux fois dans la chaîne
+    const seenBg = new Set();
+    for (const e of out.chain) {
+      const k = e.from + '→' + e.to;
+      if (seenBg.has(k)) noBigramLoops = false;
+      seenBg.add(k);
+    }
+    seqOutputs.add(out.text);
+  }
+  const genFreeOk = seqOutputs.size >= 3 && allClean && hasRealChains && noBigramLoops;
+
+  // 5. Contexte vivant (workingMemory + visionLabels + curiosity history) tissé dans speakFreely()
+  g.pushWorkingMemory('Télescope', 'chat', 0.92);
+  const gridObj = new Array(144).fill(0);
+  for (let i = 0; i < 144; i++) if ((i % 12) >= 3 && (i % 12) <= 8) gridObj[i] = 0.85;
+  eng.camera.processGrid12(gridObj, { train: true });
+  eng.camera.teachGridLabel(gridObj, 'Tasse');
+  eng.curiosity.history.push({ title: 'Aurore boréale', key: 'aurore boreale', ts: Date.now(), words: 45 });
+
+  const outGuided = g.speakFreely({ mode: 'guided' });
+  const outCreative = g.speakFreely({ mode: 'creative' });
+  const outVision = g.speakFreely({ mode: 'free', source: 'vision' });
+  const outWeb = g.speakFreely({ mode: 'free', source: 'web' });
+  const outMem = g.speakFreely({ mode: 'free', source: 'memory' });
+  const outQuest = g.speakFreely({ mode: 'free', source: 'question' });
+
+  const freeBatch = [];
+  for (let i = 0; i < 6; i++) freeBatch.push(g.speakFreely({ mode: 'free' }).text);
+  const uniqueFreeBatch = new Set(freeBatch).size;
+  const modesContextOk = Boolean(outGuided.text) &&
+    outCreative.source === 'snn' && outCreative.chain.length > 0 &&
+    outVision.source === 'vision' && /Tasse/i.test(outVision.text) &&
+    outWeb.source === 'web' && /Aurore boréale/i.test(outWeb.text) &&
+    outMem.source === 'memory' &&
+    outQuest.source === 'question' && /\?$/.test(outQuest.text) &&
+    uniqueFreeBatch >= 5;
+
+  // 6. Notation 👍 (+1) / 👎 (-1) modifie réellement les poids synaptiques SequenceLearner de la chaîne
+  const edge0 = outCreative.chain[0];
+  const preId = eng.sequence.tokenToId.get(edge0.from);
+  const postId = eng.sequence.tokenToId.get(edge0.to);
+  const getEdgeWeight = () => {
+    const s = eng.sequence.net.synapses.find(x => x.alive && x.plastic && x.pre === preId && x.post === postId);
+    return s ? s.w : 0;
+  };
+  const w0 = getEdgeWeight();
+  const rUp = g.rateFreeThought(outCreative.id, 1);
+  const wUp = getEdgeWeight();
+  const rDown = g.rateFreeThought(outCreative.id, -1);
+  const wDown = getEdgeWeight();
+  const ratingOk = rUp.ok && rUp.updatedEdges >= 1 && wUp > w0 &&
+    rDown.ok && rDown.updatedEdges >= 1 && wDown < wUp &&
+    g.freeSpeechLog.find(it => it.id === outCreative.id).rating === -1;
+
+  // 7. maybeSpeakSpontaneously respecte pause, sommeil, réveil et cadence
+  g.setFreeSpeechPrefs({ freeSpeechEnabled: true, freeSpeechIntervalSec: 20 });
+  const t0 = 1700000000000;
+  g._lastSpontaneousAt = t0;
+  const blockedCooldown = g.maybeSpeakSpontaneously(t0 + 10000) === null;
+  g.pauseFreeSpeechForBackground();
+  const blockedBg = g.maybeSpeakSpontaneously(t0 + 30000) === null;
+  g.resumeFreeSpeechFromBackground();
+  g.sleeping = true;
+  const blockedSleep = g.maybeSpeakSpontaneously(t0 + 30000) === null;
+  g.sleeping = false;
+  const wakeSpoke = g.maybeSpeakSpontaneously(t0 + 30000);
+  const afterInterval = g.maybeSpeakSpontaneously(t0 + 55000);
+  const timerOk = blockedCooldown && blockedBg && blockedSleep &&
+    Boolean(wakeSpoke && wakeSpoke.text) && Boolean(afterInterval && afterInterval.text);
+
+  // 8. Persistance JSON v1.13 (freeSpeechEnabled reste OFF au redémarrage à froid) + rétro-compatibilité v1.12
+  g.setFreeSpeechPrefs({ speechMode: 'creative', freeSpeechIntervalSec: 90, freeSpeechCreativity: 1.05, freeSpeechEnabled: true });
+  const snap113 = eng.exportBrain();
+  const eng2 = new NeuroCoreEngine({ seed: 2 });
+  eng2.importBrain(snap113);
+  const persistV113Ok = eng2.gremlin.speechMode === 'creative' &&
+    eng2.gremlin.freeSpeechIntervalSec === 90 &&
+    Math.abs(eng2.gremlin.freeSpeechCreativity - 1.05) < 0.01 &&
+    eng2.gremlin.freeSpeechEnabled === false &&
+    eng2.gremlin.freeSpeechLog.length === g.freeSpeechLog.length;
+
+  const v112Legacy = JSON.parse(snap113);
+  v112Legacy.version = '1.12.0';
+  delete v112Legacy.gremlin.fsCfg;
+  delete v112Legacy.gremlin.fsLog;
+  const engLegacy = new NeuroCoreEngine({ seed: 3 });
+  engLegacy.importBrain(v112Legacy);
+  const compatV112Ok = engLegacy.gremlin.speechMode === 'free' &&
+    engLegacy.gremlin.freeSpeechEnabled === false &&
+    engLegacy.gremlin.freeSpeechIntervalSec === 45 &&
+    Array.isArray(engLegacy.gremlin.freeSpeechLog);
+
+  console.log('  Échantillons libres : SNN=« ' + outCreative.text + ' » | Vision=« ' + outVision.text.slice(0, 62) + ' »');
+  console.log('  Variété : ' + seqOutputs.size + '/8 SNN distincts | ' + uniqueFreeBatch + '/6 pensées libres distinctes | poids ' + w0.toFixed(3) + ' → ' + wUp.toFixed(3) + ' → ' + wDown.toFixed(3));
+
+  check('Parole libre autonome OFF par défaut au démarrage (0 déclenchement spontané)', defaultOff);
+  check('Réponse honnête et variée lorsque le vocabulaire est encore minuscule', tinyHonestOk);
+  check('generateFreeSequence : sorties variées, sans boucle de bigrammes, français propre & arêtes réelles', genFreeOk);
+  check('speakFreely() couvre Guidé/Libre/Créatif et tisse workingMemory, visionLabels & Wikipédia', modesContextOk);
+  check('rateFreeThought(👍/👎) renforce (STC) / affaiblit réellement les synapses de la chaîne', ratingOk);
+  check('maybeSpeakSpontaneously() respecte cadence, sommeil, réveil et pause arrière-plan', timerOk);
+  check('Persistance JSON v1.13 (timer OFF à froid) & rétro-compatibilité v1.12', persistV113Ok && compatV112Ok);
+  console.log('');
+}
+
 test7().then(async () => {
   test8();
   await test9();
@@ -1796,8 +1941,9 @@ test7().then(async () => {
   await test17();
   await test18();
   test19();
+  test20();
   console.log('====================================================================');
-  console.log('  RÉSULTAT GLOBAL : ' + (allPassed ? 'TOUS LES BENCHMARKS RÉUSSIS (19/19)' : 'CERTAINS TESTS ONT ÉCHOUÉ'));
+  console.log('  RÉSULTAT GLOBAL : ' + (allPassed ? 'TOUS LES BENCHMARKS RÉUSSIS (20/20)' : 'CERTAINS TESTS ONT ÉCHOUÉ'));
   console.log('====================================================================');
   process.exit(allPassed ? 0 : 1);
 }).catch((e) => {

@@ -1,5 +1,12 @@
 # NeuroCore v1.1 — Moteur neuronal impulsionnel (SNN) auto-apprenant
 
+### Nouveautés v1.13.0
+- **Parole libre autonome SNN (100 % locale, zéro LLM externe)** : nouveau générateur probabiliste `SequenceLearner.generateFreeSequence` avec échantillonnage à température (modulé par l’humeur, la dopamine et la noradrénaline), filtrage top-k / noyau (top-p), pénalité anti-répétition, rupture de boucles de bigrammes et nettoyage grammatical français.
+- **3 modes de parole & pensées vivantes** : **Guidé (Q→R)**, **Libre (SNN + vécu)** et **Créatif — SNN pur**, tissant librement les associations synaptiques SNN, la mémoire de travail active, les objets étiquetés à la caméra (`visionLabels`), les découvertes Wikipédia FR, l’humeur/ambiance et des questions ouvertes — avec tampon anti-répétition sur les 16 dernières phrases.
+- **Prise de parole spontanée réglable & éteinte au démarrage** : bascule `🗣 Parole libre : OFF / ON` (toujours **OFF** au démarrage à froid pour éviter tout son imprévu), cadence réglable (`20 s`, `45 s`, `90 s`), curseur de créativité (`0.2` → `1.3`), pause propre pendant le sommeil et en arrière-plan.
+- **Journal des pensées libres interactif** : étiquettes de source honnêtes (`SNN`, `Mémoire`, `Vision`, `Web`, `Humeur`, `Question`), réécoute (`▶`), et notation `👍` / `👎` qui renforce (capture **STC**) ou atténue directement les vraies arêtes synaptiques ayant produit la phrase.
+- **Plein écran enrichi & 20/20 benchmarks** : bouton `💭 Libre`, sélecteur de mode et bascule `🗣 Auto` dans le tiroir plein écran, mini-PiP caméra dégagé des pastilles supérieures, et `TEST 20` complet dans `bench.js`.
+
 ### Nouveautés v1.12.0
 - **Vision caméra du téléphone 100 % locale (`CameraVisionEngine`)** : permet au Gremlin SNN d'observer notre monde en temps réel via la caméra avant/arrière du téléphone (ou par import/prise de photo), **éteinte par défaut au démarrage** (0 requête réseau, 0 accès matériel non sollicité, coupure automatique en arrière-plan sur `visibilitychange` et Android `appPause`).
 - **Apprentissage & reconnaissance d'objets réels** : encodage local en grille **12×12** (contraste + Sobel), entraînement WTA/STDP + **STC**, étiquetage d'objets (`🏷 Apprendre cet objet`, ex. *Tasse*, *Clavier*) avec mémoire de travail et fiche dialogue Q→R sûre (sans jamais écraser les réponses enseignées par l'utilisateur).
