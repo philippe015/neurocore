@@ -905,6 +905,17 @@
   .snap-meta { min-width:0; flex:1 1 170px; }
   .snap-title { font-size:12px; font-weight:700; color:var(--text); font-family:var(--mono); }
   .snap-sub { font-size:11px; color:var(--muted); margin-top:2px; }
+  .cur-next-card { padding:8px 10px; border-radius:10px; border:1px solid rgba(56,189,248,0.35); background:rgba(15,23,42,0.65); display:flex; flex-direction:column; gap:3px; }
+  .cur-next-topic { font-size:13px; font-weight:700; color:var(--text); }
+  .cur-next-reason { font-size:11px; color:#93c5fd; }
+  .cur-hist-list { display:flex; flex-direction:column; gap:7px; max-height:240px; overflow-y:auto; }
+  .cur-hist-card { padding:8px 10px; border-radius:10px; border:1px solid var(--border); background:rgba(15,23,42,0.55); display:flex; align-items:flex-start; gap:8px; }
+  .cur-hist-card.skipped { border-color:rgba(245,158,11,0.35); opacity:0.86; }
+  .cur-hist-body { min-width:0; flex:1 1 auto; display:flex; flex-direction:column; gap:3px; }
+  .cur-hist-title { font-size:12px; font-weight:700; color:var(--accent); text-decoration:none; word-break:break-word; }
+  .cur-hist-title:hover { text-decoration:underline; }
+  .cur-hist-meta { font-size:11px; color:var(--muted); display:flex; flex-wrap:wrap; gap:6px; align-items:center; }
+  .cur-mini-cv { width:38px; height:38px; border-radius:6px; border:1px solid rgba(167,139,250,0.45); background:#0b1020; image-rendering:pixelated; flex:0 0 38px; }
 </style>
 </head>
 <body>
@@ -915,8 +926,8 @@
       <div class="brand">
         <div class="brand-mark">NC</div>
         <div>
-          <h1>NeuroCore <span class="badge accent">SNN v1.5</span></h1>
-          <div class="brand-sub">SNN v1.5 · Voix du Gremlin, Vision Web &amp; Auto-sauvegarde</div>
+          <h1>NeuroCore <span class="badge accent">SNN v1.6</span></h1>
+          <div class="brand-sub">SNN v1.6 · Curiosité Wikipédia FR, Voix &amp; Auto-sauvegarde</div>
         </div>
       </div>
       <div class="actions">
@@ -989,6 +1000,7 @@
 
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
           <span class="save-pill" id="gremlinSavePill">Auto-sauvegarde · initialisation…</span>
+          <button type="button" class="save-pill" id="gremlinCuriosityPill" style="cursor:pointer;min-height:40px;" title="Ouvrir la curiosité autonome Wikipédia FR">🧭 Curiosité : OFF</button>
           <span class="badge" id="gremlinVoicePill">Voix : détection…</span>
         </div>
 
@@ -1153,6 +1165,38 @@
             </div>
             <div class="web-status" id="gWebStatus">Hors ligne par défaut. Lancez une lecture à la demande.</div>
             <div class="web-img-gallery" id="gWebGallery" hidden></div>
+          </div>
+        </details>
+
+        <details class="cortex-drawer" id="drawerCuriosity">
+          <summary>🧭 Curiosité autonome (Wikipédia FR)</summary>
+          <div class="cortex-drawer-body">
+            <div class="row" style="gap:6px;">
+              <button class="btn btn-sm" id="btnCuriosityToggle" type="button">Curiosité : OFF</button>
+              <button class="btn btn-sm btn-primary" id="btnCuriosityNow" type="button">Chercher maintenant</button>
+              <button class="btn btn-sm btn-bad" id="btnCuriosityStop" type="button" disabled>Stop</button>
+            </div>
+            <div class="web-options">
+              <label class="hint">Pages / session (1–20)<input id="curMaxPages" type="number" min="1" max="20" value="5"></label>
+              <label class="hint">Pause entre pages (s)<input id="curCooldown" type="number" min="10" max="120" value="25"></label>
+            </div>
+            <label class="check-tap"><input id="chkCurVoice" type="checkbox" checked><span>Raconter chaque découverte à voix haute</span></label>
+            <label class="hint">Centres d’intérêt (graines séparées par des virgules)
+              <input id="curSeedsInput" type="text" placeholder="Neurone, Synapse, Cerveau, Mémoire, Vision, Biologie…">
+            </label>
+            <div class="cur-next-card" id="curNextCard">
+              <div class="row" style="justify-content:space-between;align-items:center;">
+                <span class="hint" style="margin:0;">Prochaine piste choisie :</span>
+                <span class="badge" id="curQueueBadge">0 en file</span>
+              </div>
+              <div class="cur-next-topic" id="curNextTopic">Neurone</div>
+              <div class="cur-next-reason" id="curNextReason">Centre d’intérêt configuré</div>
+            </div>
+            <div class="web-status" id="curStatusText">Hors ligne par défaut (OFF). Activez ON ou cliquez « Chercher maintenant ».</div>
+            <div>
+              <div class="hint" style="margin-bottom:4px;">Journal des découvertes (Wikipédia FR) :</div>
+              <div class="cur-hist-list" id="curHistoryList"><div class="hint">Aucune découverte pour le moment.</div></div>
+            </div>
           </div>
         </details>
 
@@ -1627,7 +1671,7 @@ brain.importBrain(sauvegarde);</pre>
             const res = await saveManager.restoreSnapshot(s.key);
             if (res.ok) {
               refreshAll();
-              if (typeof syncVoiceControlsFromPrefs === 'function') syncVoiceControlsFromPrefs();
+              if (typeof syncVoiceControlsFromPrefs === 'function') syncVoiceControlsFromPrefs(); if (typeof bindCuriosityCallbacks === 'function') { bindCuriosityCallbacks(); syncCuriosityControlsFromEngine(); }
               toast('Snapshot « ' + s.key + ' » restauré (' + (res.summary ? res.summary.words : 0) + ' mots).');
             } else {
               toast('Impossible de restaurer : ' + (res.reason || 'erreur'));
@@ -1642,9 +1686,14 @@ brain.importBrain(sauvegarde);</pre>
 
   // Déclencheurs de flush automatique (changement d'onglet, mise en veille, fermeture, pause Android)
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'hidden' && saveManager.dirty) {
-      saveManager.flushSyncFallback();
-      saveManager.flushNow({ reason: 'visibility_hidden' });
+    if (document.visibilityState === 'hidden') {
+      if (engine.curiosity) engine.curiosity.pauseForBackground();
+      if (saveManager.dirty) {
+        saveManager.flushSyncFallback();
+        saveManager.flushNow({ reason: 'visibility_hidden' });
+      }
+    } else if (document.visibilityState === 'visible') {
+      if (engine.curiosity) engine.curiosity.resumeFromBackground();
     }
   });
   window.addEventListener('pagehide', () => {
@@ -1659,6 +1708,7 @@ brain.importBrain(sauvegarde);</pre>
   try {
     if (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.GremlinNative && typeof window.Capacitor.Plugins.GremlinNative.addListener === 'function') {
       window.Capacitor.Plugins.GremlinNative.addListener('appPause', () => {
+        if (engine.curiosity) engine.curiosity.pauseForBackground();
         if (saveManager.dirty) saveManager.flushNow({ reason: 'android_pause' });
       });
     }
@@ -1668,7 +1718,7 @@ brain.importBrain(sauvegarde);</pre>
   saveManager.loadBest().then((res) => {
     if (res && res.restored) {
       refreshAll();
-      if (typeof syncVoiceControlsFromPrefs === 'function') syncVoiceControlsFromPrefs();
+      if (typeof syncVoiceControlsFromPrefs === 'function') syncVoiceControlsFromPrefs(); if (typeof bindCuriosityCallbacks === 'function') { bindCuriosityCallbacks(); syncCuriosityControlsFromEngine(); }
       if (res.recoveredFromBackup) {
         toast('⚠ Cerveau récupéré automatiquement depuis ' + res.key + ' (' + res.sourceLabel + ') !');
       }
@@ -1823,7 +1873,7 @@ brain.importBrain(sauvegarde);</pre>
         engine.importBrain(String(reader.result));
         await saveManager.flushNow({ reason: 'import', force: true });
         refreshAll();
-        if (typeof syncVoiceControlsFromPrefs === 'function') syncVoiceControlsFromPrefs();
+        if (typeof syncVoiceControlsFromPrefs === 'function') syncVoiceControlsFromPrefs(); if (typeof bindCuriosityCallbacks === 'function') { bindCuriosityCallbacks(); syncCuriosityControlsFromEngine(); }
         toast('Cerveau importé (sauvegarde précédente conservée en backup_1).');
       } catch (err) {
         toast('Erreur import JSON : ' + err.message);
@@ -1840,7 +1890,7 @@ brain.importBrain(sauvegarde);</pre>
     engine.importBrain(fresh.exportBrain());
     await saveManager.flushNow({ reason: 'manual_reset', force: true });
     refreshAll();
-    if (typeof syncVoiceControlsFromPrefs === 'function') syncVoiceControlsFromPrefs();
+    if (typeof syncVoiceControlsFromPrefs === 'function') syncVoiceControlsFromPrefs(); if (typeof bindCuriosityCallbacks === 'function') { bindCuriosityCallbacks(); syncCuriosityControlsFromEngine(); }
     toast('Réseaux réinitialisés (ancien cerveau conservé dans backup_1).');
   });
 
@@ -3196,6 +3246,7 @@ brain.importBrain(sauvegarde);</pre>
     spawnGremlinFloater('♪', gremlinSmoothPos.x, gremlinSmoothPos.y - 0.16, '#38bdf8');
     renderGremlinStats();
     renderSpeechHistory();
+    if (typeof renderCuriosityUI === 'function') renderCuriosityUI();
     renderSequence();
     refreshTelemetryAndDiag();
     scheduleAutoSave();
@@ -3263,6 +3314,154 @@ brain.importBrain(sauvegarde);</pre>
   });
 
   syncVoiceControlsFromPrefs();
+
+  /* ===================== Curiosité autonome Wikipédia FR (v1.6) ===================== */
+  function syncCuriosityControlsFromEngine() {
+    const c = engine.curiosity;
+    if (!c) return;
+    if ($('curMaxPages')) $('curMaxPages').value = String(c.maxPagesPerSession);
+    if ($('curCooldown')) $('curCooldown').value = String(c.cooldownSec);
+    if ($('chkCurVoice')) $('chkCurVoice').checked = !!c.announceVoice;
+    if ($('curSeedsInput')) $('curSeedsInput').value = (c.seeds || []).join(', ');
+    renderCuriosityUI();
+  }
+
+  function bindCuriosityCallbacks() {
+    const c = engine.curiosity;
+    if (!c) return;
+    c.onUpdate = () => renderCuriosityUI();
+    c.onDiscovery = (rec) => {
+      spawnGremlinFloater('🧭', gremlinSmoothPos.x, gremlinSmoothPos.y - 0.18, '#38bdf8');
+      if (rec.imageLearned) spawnGremlinFloater('👁', gremlinSmoothPos.x + 0.08, gremlinSmoothPos.y - 0.14, '#a78bfa');
+      renderSequence();
+      renderWebHistory();
+      renderPatterns();
+      renderGremlinStats();
+      refreshTelemetryAndDiag();
+      renderCuriosityUI();
+      scheduleAutoSave();
+      if (c.announceVoice && rec.announcement) {
+        speakGremlinText(rec.announcement, false);
+      }
+      toast('🧭 Découverte : ' + rec.title + ' (+' + rec.wordsAdded + ' mots' + (rec.imageLearned ? ', +1 img' : '') + ')');
+    };
+  }
+
+  function renderCuriosityUI() {
+    const c = engine.curiosity;
+    if (!c) return;
+    const st = c.getStatus();
+    const pill = $('gremlinCuriosityPill');
+    if (pill) {
+      if (st.running) {
+        pill.textContent = '🧭 Recherche…';
+        pill.className = 'save-pill dirty';
+      } else if (st.enabled) {
+        pill.textContent = '🧭 Curiosité : ' + st.sessionPages + '/' + st.maxPagesPerSession + (st.remainingSec > 0 ? ' · ' + st.remainingSec + 's' : '');
+        pill.className = 'save-pill ok';
+      } else {
+        pill.textContent = '🧭 Curiosité : OFF';
+        pill.className = 'save-pill';
+      }
+    }
+    if ($('btnCuriosityToggle')) {
+      $('btnCuriosityToggle').textContent = st.enabled ? 'Curiosité : ON' : 'Curiosité : OFF';
+      $('btnCuriosityToggle').classList.toggle('btn-good', st.enabled);
+    }
+    if ($('btnCuriosityNow')) $('btnCuriosityNow').disabled = st.running;
+    if ($('btnCuriosityStop')) $('btnCuriosityStop').disabled = !st.running && !st.enabled;
+    if ($('curQueueBadge')) $('curQueueBadge').textContent = st.queueSize + ' en file · ' + st.visitedCount + ' lus';
+    if ($('curNextTopic')) $('curNextTopic').textContent = st.nextCandidate ? st.nextCandidate.topic : 'Aucune piste restante';
+    if ($('curNextReason')) $('curNextReason').textContent = st.nextCandidate ? st.nextCandidate.reason : 'Ajoutez un mot en dialogue ou un centre d’intérêt.';
+    if ($('curStatusText')) {
+      if (st.running) $('curStatusText').textContent = 'Exploration Wikipédia FR en cours…';
+      else if (st.pausedByBackground) $('curStatusText').textContent = 'En pause (arrière-plan).';
+      else if (st.enabled) $('curStatusText').textContent = 'Actif (' + st.sessionPages + '/' + st.maxPagesPerSession + ' pages) · prochain saut dans ' + st.remainingSec + ' s.';
+      else if (st.sessionPages >= st.maxPagesPerSession && st.historyCount > 0) $('curStatusText').textContent = 'Budget de session atteint (' + st.sessionPages + '/' + st.maxPagesPerSession + '). Cliquez ON ou « Chercher maintenant » pour continuer.';
+      else $('curStatusText').textContent = 'Hors ligne par défaut (OFF). Activez ON ou cliquez « Chercher maintenant ».';
+    }
+
+    const list = $('curHistoryList');
+    if (list) {
+      const items = (c.history || []).slice().reverse();
+      list.replaceChildren();
+      if (!items.length) {
+        const d = document.createElement('div'); d.className = 'hint'; d.textContent = 'Aucune découverte pour le moment.';
+        list.appendChild(d);
+      } else {
+        items.forEach((h) => {
+          const card = document.createElement('div');
+          card.className = 'cur-hist-card' + (h.status === 'skipped' ? ' skipped' : '');
+          if (h.imageLearned && Array.isArray(h.imageGrid144) && h.imageGrid144.length >= 144) {
+            const cv = document.createElement('canvas');
+            cv.className = 'cur-mini-cv'; cv.width = 38; cv.height = 38;
+            drawGrid12Canvas(cv, h.imageGrid144);
+            card.appendChild(cv);
+          }
+          const body = document.createElement('div'); body.className = 'cur-hist-body';
+          if (h.url && /^https?:\/\//i.test(h.url)) {
+            const a = document.createElement('a'); a.className = 'cur-hist-title';
+            a.href = h.url; a.target = '_blank'; a.rel = 'noopener noreferrer';
+            a.textContent = h.title || h.topic;
+            body.appendChild(a);
+          } else {
+            const s = document.createElement('div'); s.className = 'cur-hist-title'; s.textContent = h.title || h.topic;
+            body.appendChild(s);
+          }
+          const meta = document.createElement('div'); meta.className = 'cur-hist-meta';
+          const timeLabel = h.ts ? new Date(h.ts).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) : '';
+          if (h.status === 'learned') {
+            meta.textContent = h.reason + ' · +' + h.wordsAdded + ' mots' + (h.imageLearned ? ' · Image 12×12 apprise' : '') + (h.linksQueued ? ' · +' + h.linksQueued + ' pistes' : '') + (timeLabel ? ' · ' + timeLabel : '');
+          } else {
+            meta.textContent = 'Ignoré (' + (h.skipReason || 'erreur') + ') · ' + h.reason + (timeLabel ? ' · ' + timeLabel : '');
+          }
+          body.appendChild(meta);
+          card.appendChild(body);
+          list.appendChild(card);
+        });
+      }
+    }
+  }
+
+  if ($('gremlinCuriosityPill')) {
+    $('gremlinCuriosityPill').addEventListener('click', () => {
+      const drw = $('drawerCuriosity');
+      if (drw) { drw.open = true; drw.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }
+    });
+  }
+  if ($('btnCuriosityToggle')) {
+    $('btnCuriosityToggle').addEventListener('click', () => {
+      if (engine.curiosity.enabled) engine.curiosity.stop();
+      else engine.curiosity.start({ immediate: true });
+      renderCuriosityUI();
+    });
+  }
+  if ($('btnCuriosityNow')) {
+    $('btnCuriosityNow').addEventListener('click', async () => {
+      const res = await engine.curiosity.exploreNext({ manual: true });
+      if (!res.ok && !res.aborted) {
+        toast('Curiosité : ' + (res.reason || 'aucune piste'));
+      }
+      renderCuriosityUI();
+    });
+  }
+  if ($('btnCuriosityStop')) {
+    $('btnCuriosityStop').addEventListener('click', () => {
+      engine.curiosity.stop();
+      renderCuriosityUI();
+      toast('Curiosité autonome arrêtée.');
+    });
+  }
+  if ($('curMaxPages')) $('curMaxPages').addEventListener('change', (e) => { engine.curiosity.setConfig({ maxPagesPerSession: Number(e.target.value) }); scheduleAutoSave(); });
+  if ($('curCooldown')) $('curCooldown').addEventListener('change', (e) => { engine.curiosity.setConfig({ cooldownSec: Number(e.target.value) }); scheduleAutoSave(); });
+  if ($('chkCurVoice')) $('chkCurVoice').addEventListener('change', (e) => { engine.curiosity.setConfig({ announceVoice: e.target.checked }); scheduleAutoSave(); });
+  if ($('curSeedsInput')) $('curSeedsInput').addEventListener('change', (e) => { engine.curiosity.setConfig({ seeds: e.target.value }); scheduleAutoSave(); });
+
+  bindCuriosityCallbacks();
+  syncCuriosityControlsFromEngine();
+  setInterval(() => {
+    if (engine.curiosity && (engine.curiosity.enabled || engine.curiosity.running)) renderCuriosityUI();
+  }, 1000);
   $('gremlinTalkInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); runGremlinTalk(); } });
 
   // Navigation rapide depuis les 5 lobes du Cortex

@@ -983,14 +983,109 @@ async function test12() {
   console.log('');
 }
 
+
+/* ---------------------------------------------------------------------------
+ * TEST 13 : Curiosité autonome sur Wikipédia FR (CuriosityEngine)
+ * --------------------------------------------------------------------------- */
+async function test13() {
+  console.log('TEST 13 — Curiosité autonome sur Wikipédia FR (CuriosityEngine)');
+  const http = require('http');
+  const axonBmp = makeTestBmp24(48, 48, (x, y, w, h) => {
+    const on = (Math.abs(y - h / 2) < 5 && x >= 4 && x < w - 4) || (x > 34 && Math.abs(x - y) < 5);
+    return on ? [230, 245, 255] : [12, 18, 28];
+  });
+  const srv = http.createServer((req, res) => {
+    res.writeHead(200, { 'Content-Type': 'image/bmp' });
+    res.end(axonBmp);
+  });
+  await new Promise((r) => srv.listen(0, '127.0.0.1', r));
+
+  try {
+    const bmpUrl = 'http://127.0.0.1:' + srv.address().port + '/axone.bmp';
+    const eng = new NeuroCoreEngine({ seed: 1601 });
+    const cur = eng.curiosity;
+
+    // 1. OFF par défaut (0 requête)
+    const offByDefault = cur.enabled === false;
+
+    // 2. Alimentation depuis converse() avec filtrage stop-words FR + déduplication
+    eng.gremlin.converse("Bonjour Gremlin, parlons de l'axone et des mitochondries !");
+    eng.gremlin.converse("Parlons encore de l'axone !"); // doublon ignoré
+    const qKeys = cur.queue.map(q => q.key);
+    const extractedOk = qKeys.includes('axone') && qKeys.includes('mitochondries') &&
+      !qKeys.includes('bonjour') && !qKeys.includes('parlons') && !qKeys.includes('gremlin') &&
+      qKeys.filter(k => k === 'axone').length === 1;
+    const nextCand = cur.peekNext();
+    const chatReasonOk = nextCand && nextCand.reasonType === 'chat_surprise';
+
+    // 3. Exploration 1 (mock Wikipédia FR avec texte + image BMP + liens internes)
+    cur.setConfig({ maxPagesPerSession: 2, cooldownSec: 15, learnImages: true, announceVoice: true });
+    const mockFetch = async (topic) => {
+      if (/introuvable/i.test(topic)) throw new Error('Article Wikipédia introuvable : ' + topic);
+      return {
+        title: topic === 'Axone' ? 'Axone' : topic,
+        url: 'https://fr.wikipedia.org/wiki/' + encodeURIComponent(topic),
+        text: "L'axone est le prolongement nerveux qui conduit le potentiel d'action depuis le corps cellulaire du neurone jusqu'aux synapses. La gaine de myéline accélère la conduction saltatoire le long de la fibre nerveuse.",
+        links: ['Myéline', "Potentiel d'action", 'Spécial:Page', 'Synapse'],
+        images: [{ url: bmpUrl, label: 'Schéma axone' }]
+      };
+    };
+
+    const r1 = await cur.exploreNext({ manual: false, fetchArticle: mockFetch });
+    const linkQueued = cur.queue.some(q => q.key === 'myéline' && q.reasonType === 'wiki_link');
+    const badNsBlocked = !cur.queue.some(q => q.key.startsWith('spécial:'));
+    const announceOk = r1.ok && /Je suis allé lire Axone/i.test(r1.record.announcement) && /image/i.test(r1.record.announcement);
+
+    // 4. Erreur propre sur article introuvable (ne plante pas, marque visité)
+    const rFail = await cur.exploreNext({ manual: true, topic: 'SujetIntrouvableXYZ', fetchArticle: mockFetch });
+    const failHandled = !rFail.ok && rFail.skipped === true && cur.isVisited('SujetIntrouvableXYZ');
+
+    // 5. Budget de session respecté (2e page OK, 3e page non-manuelle refusée)
+    const r2 = await cur.exploreNext({ manual: false, fetchArticle: mockFetch });
+    const r3 = await cur.exploreNext({ manual: false, fetchArticle: mockFetch });
+    const budgetOk = r2.ok && !r3.ok && r3.budgetReached === true;
+
+    // 6. Persistance JSON v1.6 + rétro-compatibilité v1.5 (sans champ curiosity)
+    const exported = eng.exportBrain();
+    const eng2 = new NeuroCoreEngine({ seed: 999 });
+    eng2.importBrain(exported);
+    const persistOk = eng2.curiosity.history.length === cur.history.length &&
+      eng2.curiosity.visited.includes('axone') &&
+      eng2.curiosity.maxPagesPerSession === 2 &&
+      eng2.curiosity.enabled === false; // toujours OFF après rechargement !
+
+    const v15Obj = JSON.parse(exported);
+    v15Obj.version = '1.5.0';
+    delete v15Obj.curiosity;
+    const engFromV15 = new NeuroCoreEngine({ seed: 555 });
+    engFromV15.importBrain(v15Obj);
+    const compatV15Ok = engFromV15.curiosity && engFromV15.curiosity.enabled === false && engFromV15.curiosity.seeds.length >= 6;
+
+    console.log('  Découvertes : ' + cur.history.filter(h => h.status === 'learned').length +
+      ' apprises, ' + cur.history.filter(h => h.status === 'skipped').length + ' ignorée | file=' + cur.queue.length + ' | visités=' + cur.visited.length);
+    console.log('  Annonce : « ' + (r1.record ? r1.record.announcement : '') + ' »');
+
+    check('Curiosité OFF par défaut au démarrage', offByDefault);
+    check('Extraction depuis converse() filtre stop-words FR, priorise chat_surprise et déduplique', extractedOk && chatReasonOk);
+    check('Exploration apprend texte + image BMP 12x12 + liens wiki_link (namespace Spécial: filtré) + annonce vocale', r1.ok && r1.record.wordsAdded >= 20 && r1.record.imageLearned && linkQueued && badNsBlocked && announceOk);
+    check('Article introuvable géré proprement (skipped + marqué visité)', failHandled);
+    check('Budget maxPagesPerSession respecté (2/2 puis budgetReached)', budgetOk);
+    check('Persistance JSON v1.6 + rétro-compatibilité v1.5', persistOk && compatV15Ok);
+  } finally {
+    await new Promise((r) => srv.close(r));
+  }
+  console.log('');
+}
+
 test7().then(async () => {
   test8();
   await test9();
   await test10();
   await test11();
   await test12();
+  await test13();
   console.log('====================================================================');
-  console.log('  RÉSULTAT GLOBAL : ' + (allPassed ? 'TOUS LES BENCHMARKS RÉUSSIS (12/12)' : 'CERTAINS TESTS ONT ÉCHOUÉ'));
+  console.log('  RÉSULTAT GLOBAL : ' + (allPassed ? 'TOUS LES BENCHMARKS RÉUSSIS (13/13)' : 'CERTAINS TESTS ONT ÉCHOUÉ'));
   console.log('====================================================================');
   process.exit(allPassed ? 0 : 1);
 }).catch((e) => {

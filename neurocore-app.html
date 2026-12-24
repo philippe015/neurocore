@@ -905,6 +905,17 @@
   .snap-meta { min-width:0; flex:1 1 170px; }
   .snap-title { font-size:12px; font-weight:700; color:var(--text); font-family:var(--mono); }
   .snap-sub { font-size:11px; color:var(--muted); margin-top:2px; }
+  .cur-next-card { padding:8px 10px; border-radius:10px; border:1px solid rgba(56,189,248,0.35); background:rgba(15,23,42,0.65); display:flex; flex-direction:column; gap:3px; }
+  .cur-next-topic { font-size:13px; font-weight:700; color:var(--text); }
+  .cur-next-reason { font-size:11px; color:#93c5fd; }
+  .cur-hist-list { display:flex; flex-direction:column; gap:7px; max-height:240px; overflow-y:auto; }
+  .cur-hist-card { padding:8px 10px; border-radius:10px; border:1px solid var(--border); background:rgba(15,23,42,0.55); display:flex; align-items:flex-start; gap:8px; }
+  .cur-hist-card.skipped { border-color:rgba(245,158,11,0.35); opacity:0.86; }
+  .cur-hist-body { min-width:0; flex:1 1 auto; display:flex; flex-direction:column; gap:3px; }
+  .cur-hist-title { font-size:12px; font-weight:700; color:var(--accent); text-decoration:none; word-break:break-word; }
+  .cur-hist-title:hover { text-decoration:underline; }
+  .cur-hist-meta { font-size:11px; color:var(--muted); display:flex; flex-wrap:wrap; gap:6px; align-items:center; }
+  .cur-mini-cv { width:38px; height:38px; border-radius:6px; border:1px solid rgba(167,139,250,0.45); background:#0b1020; image-rendering:pixelated; flex:0 0 38px; }
 </style>
 </head>
 <body>
@@ -915,8 +926,8 @@
       <div class="brand">
         <div class="brand-mark">NC</div>
         <div>
-          <h1>NeuroCore <span class="badge accent">SNN v1.5</span></h1>
-          <div class="brand-sub">SNN v1.5 · Voix du Gremlin, Vision Web &amp; Auto-sauvegarde</div>
+          <h1>NeuroCore <span class="badge accent">SNN v1.6</span></h1>
+          <div class="brand-sub">SNN v1.6 · Curiosité Wikipédia FR, Voix &amp; Auto-sauvegarde</div>
         </div>
       </div>
       <div class="actions">
@@ -989,6 +1000,7 @@
 
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
           <span class="save-pill" id="gremlinSavePill">Auto-sauvegarde · initialisation…</span>
+          <button type="button" class="save-pill" id="gremlinCuriosityPill" style="cursor:pointer;min-height:40px;" title="Ouvrir la curiosité autonome Wikipédia FR">🧭 Curiosité : OFF</button>
           <span class="badge" id="gremlinVoicePill">Voix : détection…</span>
         </div>
 
@@ -1153,6 +1165,38 @@
             </div>
             <div class="web-status" id="gWebStatus">Hors ligne par défaut. Lancez une lecture à la demande.</div>
             <div class="web-img-gallery" id="gWebGallery" hidden></div>
+          </div>
+        </details>
+
+        <details class="cortex-drawer" id="drawerCuriosity">
+          <summary>🧭 Curiosité autonome (Wikipédia FR)</summary>
+          <div class="cortex-drawer-body">
+            <div class="row" style="gap:6px;">
+              <button class="btn btn-sm" id="btnCuriosityToggle" type="button">Curiosité : OFF</button>
+              <button class="btn btn-sm btn-primary" id="btnCuriosityNow" type="button">Chercher maintenant</button>
+              <button class="btn btn-sm btn-bad" id="btnCuriosityStop" type="button" disabled>Stop</button>
+            </div>
+            <div class="web-options">
+              <label class="hint">Pages / session (1–20)<input id="curMaxPages" type="number" min="1" max="20" value="5"></label>
+              <label class="hint">Pause entre pages (s)<input id="curCooldown" type="number" min="10" max="120" value="25"></label>
+            </div>
+            <label class="check-tap"><input id="chkCurVoice" type="checkbox" checked><span>Raconter chaque découverte à voix haute</span></label>
+            <label class="hint">Centres d’intérêt (graines séparées par des virgules)
+              <input id="curSeedsInput" type="text" placeholder="Neurone, Synapse, Cerveau, Mémoire, Vision, Biologie…">
+            </label>
+            <div class="cur-next-card" id="curNextCard">
+              <div class="row" style="justify-content:space-between;align-items:center;">
+                <span class="hint" style="margin:0;">Prochaine piste choisie :</span>
+                <span class="badge" id="curQueueBadge">0 en file</span>
+              </div>
+              <div class="cur-next-topic" id="curNextTopic">Neurone</div>
+              <div class="cur-next-reason" id="curNextReason">Centre d’intérêt configuré</div>
+            </div>
+            <div class="web-status" id="curStatusText">Hors ligne par défaut (OFF). Activez ON ou cliquez « Chercher maintenant ».</div>
+            <div>
+              <div class="hint" style="margin-bottom:4px;">Journal des découvertes (Wikipédia FR) :</div>
+              <div class="cur-hist-list" id="curHistoryList"><div class="hint">Aucune découverte pour le moment.</div></div>
+            </div>
           </div>
         </details>
 
@@ -1527,7 +1571,7 @@ brain.importBrain(sauvegarde);</pre>
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
 
-  const VERSION = '1.5.0';
+  const VERSION = '1.6.0';
 
   function clamp(v, lo, hi) {
     return v < lo ? lo : (v > hi ? hi : v);
@@ -4304,11 +4348,19 @@ brain.importBrain(sauvegarde);</pre>
       this.scoldCooldown = 0;
 
       const shouldLearn = o.learn !== undefined ? !!o.learn : (this.voicePrefs.learnFromUser !== false);
+      // Capture les mots encore inconnus avant apprentissage pour nourrir CuriosityEngine
+      const preKnown = new Set();
+      if (this.engine && this.engine.curiosity) {
+        const rawToks = SequenceLearner.tokenize(raw);
+        for (let i = 0; i < rawToks.length; i++) {
+          if (this.engine.sequence.tokenToId.has(rawToks[i])) preKnown.add(rawToks[i]);
+        }
+      }
       let res = { tokensProcessed: 0, meanSurprise: this.engine.sequence.lastSurprise };
       if (shouldLearn) {
         res = this.engine.sequence.learnSequence(raw, { epochs: clamp(o.epochs || 2, 1, 6) });
       } else if (typeof this.engine.sequence.evaluateSequence === 'function') {
-        const ev = this.engine.sequence.evaluateSequence(raw);
+        const ev = this.engine.sequence.evaluate(raw);
         if (ev && typeof ev.meanSurprise === 'number') res.meanSurprise = ev.meanSurprise;
       }
 
@@ -4332,6 +4384,9 @@ brain.importBrain(sauvegarde);</pre>
       this.mood = this._computeMood();
       this._pushSpeechTurn('user', raw, res.tokensProcessed);
       this._pushSpeechTurn('gremlin', reply, 0);
+      if (this.engine && this.engine.curiosity && typeof this.engine.curiosity.ingestDialogue === 'function') {
+        this.engine.curiosity.ingestDialogue(raw, { preKnown, surprise: res.meanSurprise });
+      }
       this._emit('talk', res.meanSurprise >= 0.65 ? '✦' : '♪');
       this._log('langage', '♪', (shouldLearn ? 'Langage : +' + res.tokensProcessed + ' tok. ' : 'Dialogue : ') +
         '(surprise ' + Number(res.meanSurprise || 0).toFixed(2) + ') → « ' + reply.slice(0, 48) + ' »');
@@ -5661,6 +5716,7 @@ brain.importBrain(sauvegarde);</pre>
       this.agent = new AutonomousAgent({ seed: this.seed + 4 });
       this.web = new WebLearner(this, o.web || {});
       this.gremlin = new GremlinCreature(this, o.gremlin || {});
+      this.curiosity = new CuriosityEngine(this, o.curiosity || {});
     }
 
     getTelemetry() {
@@ -5707,7 +5763,8 @@ brain.importBrain(sauvegarde);</pre>
         anomaly: this.anomaly.toJSON(),
         agent: this.agent.toJSON(),
         web: this.web.toJSON(),
-        gremlin: this.gremlin.toJSON()
+        gremlin: this.gremlin.toJSON(),
+        curiosity: this.curiosity.toJSON()
       });
     }
 
@@ -5724,6 +5781,7 @@ brain.importBrain(sauvegarde);</pre>
       // Cerveaux v1.0 / v1.1 : champs web ou gremlin absents -> compatibilité totale
       this.web = WebLearner.fromJSON(this, data.web || null);
       this.gremlin = GremlinCreature.fromJSON(this, data.gremlin || null);
+      this.curiosity = CuriosityEngine.fromJSON(this, data.curiosity || null);
       return true;
     }
 
@@ -6576,6 +6634,581 @@ brain.importBrain(sauvegarde);</pre>
     }
   }
 
+
+  /* =========================================================================
+   * 11. CuriosityEngine (v1.6) — Curiosité autonome sur Wikipédia FR
+   *     - OFF par défaut (zéro requête réseau au démarrage)
+   *     - File bornée alimentée par les mots nouveaux du dialogue, les liens
+   *       Wikipédia extraits et les graines configurables
+   *     - Budget de pages par session, pause auto en arrière-plan, journal borné
+   * ========================================================================= */
+  const CURIOSITY_DEFAULT_SEEDS = [
+    'Neurone', 'Synapse', 'Cerveau', 'Mémoire', 'Vision', 'Apprentissage', 'Biologie', 'Robotique'
+  ];
+  const CURIOSITY_FR_STOPWORDS = new Set([
+    'alors', 'ainsi', 'apres', 'après', 'assez', 'aussi', 'autre', 'autres', 'avant', 'avec', 'avoir',
+    'beaucoup', 'bien', 'bonjour', 'bonsoir', 'bonne', 'ceci', 'cela', 'celle', 'celles', 'celui',
+    'cette', 'ceux', 'chaque', 'chez', 'chose', 'comme', 'comment', 'contre', 'cours', 'dans', 'depuis',
+    'deux', 'devoir', 'dire', 'donc', 'dont', 'elle', 'elles', 'encore', 'enfin', 'entre', 'etre', 'être',
+    'faire', 'fait', 'faites', 'faut', 'fois', 'grand', 'grande', 'gremlin', 'gizmo', 'heure', 'ici',
+    'jaime', 'aime', 'aimer', 'jamais', 'juste', 'laquelle', 'lequel', 'leur', 'leurs', 'lors', 'mais',
+    'maintenant', 'meme', 'même', 'merci', 'moins', 'monde', 'neurocore', 'notre', 'nous', 'nouveau',
+    'nouvelle', 'parce', 'parle', 'parler', 'parlons', 'parmi', 'part', 'partie', 'passer', 'pendant',
+    'pense', 'penser', 'petit', 'petite', 'peut', 'peux', 'plus', 'plusieurs', 'point', 'pour', 'pourquoi',
+    'pouvoir', 'premier', 'premiere', 'première', 'prend', 'prendre', 'pres', 'près', 'puis', 'quand',
+    'quel', 'quelle', 'quelles', 'quels', 'quelque', 'quelques', 'quoi', 'rien', 'salut', 'sans',
+    'savoir', 'selon', 'sera', 'serait', 'seulement', 'sont', 'sous', 'souvent', 'suis', 'sujet',
+    'super', 'temps', 'toujours', 'tous', 'tout', 'toute', 'toutes', 'tres', 'très', 'trop', 'trouver',
+    'vers', 'veux', 'voici', 'voila', 'voilà', 'voir', 'votre', 'vous', 'vrai', 'vraiment'
+  ]);
+  const CURIOSITY_BAD_NS_RE = /^(?:spécial|special|fichier|file|catégorie|category|aide|help|portail|portal|modèle|template|discussion|talk|wikipédia|wikipedia|utilisateur|user|module|projet|média|media):/i;
+
+  function normalizeCuriosityKey(topic) {
+    return String(topic || '')
+      .replace(/^[«"“'‘(\[\s]+|[»"”'’)\]\s.,;:!?]+$/g, '')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .toLowerCase();
+  }
+
+  function formatTopicLabel(topic) {
+    const clean = String(topic || '')
+      .replace(/^[«"“'‘(\[\s]+|[»"”'’)\]\s.,;:!?]+$/g, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+    if (!clean) return '';
+    return clean.charAt(0).toUpperCase() + clean.slice(1);
+  }
+
+  class CuriosityEngine {
+    constructor(engine, opts) {
+      const o = opts || {};
+      this.engine = engine;
+      this.enabled = false; // Toujours OFF au démarrage (zéro requête non sollicitée)
+      this._persistedEnabled = !!o.enabled;
+      this.maxPagesPerSession = clamp(Number(o.maxPagesPerSession) || 5, 1, 20);
+      this.cooldownSec = clamp(Number(o.cooldownSec) || 25, 10, 120);
+      this.announceVoice = o.announceVoice !== undefined ? !!o.announceVoice : true;
+      this.learnImages = o.learnImages !== undefined ? !!o.learnImages : true;
+      this.queueMax = 40;
+      this.visitedMax = 120;
+      this.historyMax = 30;
+
+      this.seeds = Array.isArray(o.seeds) && o.seeds.length
+        ? o.seeds.map(formatTopicLabel).filter(Boolean).slice(0, 24)
+        : CURIOSITY_DEFAULT_SEEDS.slice();
+      this.queue = Array.isArray(o.queue)
+        ? o.queue.slice(0, this.queueMax).map(it => ({
+            topic: formatTopicLabel(it.topic),
+            key: normalizeCuriosityKey(it.topic),
+            reason: String(it.reason || 'Piste en attente').slice(0, 140),
+            reasonType: it.reasonType || 'seed',
+            priority: Number(it.priority) || 0.5,
+            addedAt: Number(it.addedAt) || Date.now()
+          })).filter(it => it.key)
+        : [];
+      this.visited = Array.isArray(o.visited)
+        ? o.visited.map(normalizeCuriosityKey).filter(Boolean).slice(-this.visitedMax)
+        : [];
+      this.history = Array.isArray(o.history)
+        ? o.history.slice(-this.historyMax)
+        : [];
+
+      // État temps réel
+      this.running = false;
+      this.pausedByBackground = false;
+      this.sessionPages = 0;
+      this.nextRunAt = 0;
+      this.lastError = null;
+      this._timer = null;
+      this._abort = null;
+      this.onUpdate = typeof o.onUpdate === 'function' ? o.onUpdate : null;
+      this.onDiscovery = typeof o.onDiscovery === 'function' ? o.onDiscovery : null;
+    }
+
+    _emitUpdate(ev) {
+      if (this.onUpdate) {
+        try { this.onUpdate(ev || { type: 'status', status: this.getStatus() }); } catch (e) {}
+      }
+    }
+
+    setConfig(patch) {
+      if (!patch || typeof patch !== 'object') return this.getStatus();
+      if (patch.maxPagesPerSession !== undefined) this.maxPagesPerSession = clamp(Number(patch.maxPagesPerSession) || 5, 1, 20);
+      if (patch.cooldownSec !== undefined) this.cooldownSec = clamp(Number(patch.cooldownSec) || 25, 10, 120);
+      if (patch.announceVoice !== undefined) this.announceVoice = !!patch.announceVoice;
+      if (patch.learnImages !== undefined) this.learnImages = !!patch.learnImages;
+      if (patch.seeds !== undefined) {
+        const list = Array.isArray(patch.seeds)
+          ? patch.seeds
+          : String(patch.seeds || '').split(/[,;\n]+/);
+        const cleaned = list.map(formatTopicLabel).filter(Boolean).slice(0, 24);
+        this.seeds = cleaned.length ? cleaned : CURIOSITY_DEFAULT_SEEDS.slice();
+      }
+      this._emitUpdate({ type: 'config', status: this.getStatus() });
+      return this.getStatus();
+    }
+
+    isVisited(topic) {
+      const k = normalizeCuriosityKey(topic);
+      return !k || this.visited.includes(k);
+    }
+
+    _markVisited(topic) {
+      const k = normalizeCuriosityKey(topic);
+      if (!k) return;
+      if (!this.visited.includes(k)) {
+        this.visited.push(k);
+        if (this.visited.length > this.visitedMax) this.visited.shift();
+      }
+      this.queue = this.queue.filter(it => it.key !== k);
+    }
+
+    enqueue(topic, opts) {
+      const o = opts || {};
+      const label = formatTopicLabel(topic);
+      const key = normalizeCuriosityKey(label);
+      if (!key || key.length < 3 || key.length > 64) return false;
+      if (/^\d+$/.test(key) || /^https?:/i.test(key)) return false;
+      if (CURIOSITY_BAD_NS_RE.test(label) || /\(homonymie\)/i.test(label)) return false;
+      if (this.isVisited(key)) return false;
+
+      const reasonType = o.reasonType || 'seed';
+      const reason = String(o.reason || 'Piste d’intérêt').slice(0, 140);
+      const priority = Number(o.priority) || (reasonType === 'chat_surprise' ? 1.4 : reasonType === 'wiki_link' ? 0.9 : 0.5);
+
+      const existing = this.queue.find(it => it.key === key);
+      if (existing) {
+        if (priority > existing.priority) {
+          existing.priority = priority;
+          existing.reason = reason;
+          existing.reasonType = reasonType;
+          existing.addedAt = Date.now();
+        }
+        return false;
+      }
+
+      this.queue.push({
+        topic: label,
+        key,
+        reason,
+        reasonType,
+        priority,
+        addedAt: Date.now()
+      });
+      if (this.queue.length > this.queueMax) {
+        this.queue.sort((a, b) => this.scoreItem(b) - this.scoreItem(a));
+        this.queue.length = this.queueMax;
+      }
+      return true;
+    }
+
+    /** Extrait les concepts pertinents d'un dialogue utilisateur et les met en file. */
+    ingestDialogue(userText, opts) {
+      const o = opts || {};
+      const preKnown = o.preKnown instanceof Set ? o.preKnown : null;
+      const raw = String(userText || '').replace(/https?:\/\/\S+/gi, ' ');
+      const words = raw.match(/[A-Za-zÀ-ÖØ-öø-ÿ][A-Za-zÀ-ÖØ-öø-ÿ'’-]*/g) || [];
+      const added = [];
+      for (let i = 0; i < words.length; i++) {
+        let w = words[i];
+        // Supprime les élisions françaises courantes : l'axone -> axone, d'énergie -> énergie
+        w = w.replace(/^(?:l|d|j|m|t|s|c|n|qu)['’]/i, '');
+        const key = normalizeCuriosityKey(w);
+        if (key.length < 4) continue;
+        if (CURIOSITY_FR_STOPWORDS.has(key)) continue;
+        const wasUnknown = preKnown ? !preKnown.has(key) : !this.engine.sequence.tokenToId.has(key);
+        const prio = wasUnknown ? 1.55 : 1.05;
+        const reason = wasUnknown
+          ? 'Mot nouveau entendu dans votre dialogue'
+          : 'Concept évoqué dans votre dialogue';
+        if (this.enqueue(w, { reason, reasonType: 'chat_surprise', priority: prio })) {
+          added.push(formatTopicLabel(w));
+        }
+      }
+      if (added.length) this._emitUpdate({ type: 'queue', added, status: this.getStatus() });
+      return added;
+    }
+
+    scoreItem(item) {
+      if (!item) return -1;
+      const seq = this.engine.sequence;
+      let score = Number(item.priority) || 0.5;
+      const tokKey = normalizeCuriosityKey(item.topic.split(' ')[0] || item.topic);
+      const id = seq.tokenToId.get(tokKey);
+      if (id === undefined) {
+        score += 1.0; // Totalement inconnu → forte curiosité intrinsèque
+      } else {
+        const entry = seq.idToToken[id];
+        const count = (entry && entry.count) || 1;
+        score += count <= 2 ? 0.55 : 0.10;
+      }
+      const webImgs = this.engine.web && Array.isArray(this.engine.web.images) ? this.engine.web.images.length : 0;
+      if (webImgs < 4 && (item.reasonType === 'wiki_link' || item.reasonType === 'chat_surprise')) {
+        score += 0.2;
+      }
+      return score;
+    }
+
+    peekNext() {
+      if (this.queue.length > 0) {
+        let best = this.queue[0];
+        let bestScore = this.scoreItem(best);
+        for (let i = 1; i < this.queue.length; i++) {
+          const s = this.scoreItem(this.queue[i]);
+          if (s > bestScore) { bestScore = s; best = this.queue[i]; }
+        }
+        return { ...best, score: Number(bestScore.toFixed(2)) };
+      }
+      // Repli sur les graines configurables non visitées
+      for (let i = 0; i < this.seeds.length; i++) {
+        const seed = this.seeds[i];
+        if (!this.isVisited(seed)) {
+          return {
+            topic: seed,
+            key: normalizeCuriosityKey(seed),
+            reason: 'Centre d’intérêt configuré',
+            reasonType: 'seed',
+            priority: 0.45,
+            score: 0.95
+          };
+        }
+      }
+      return null;
+    }
+
+    _buildAnnouncement(title, reasonType, wordsAdded, imageLearned) {
+      const why = reasonType === 'chat_surprise'
+        ? 'parce que ce mot était nouveau dans notre dialogue'
+        : reasonType === 'wiki_link'
+          ? 'parce qu’il était lié à mes lectures précédentes'
+          : 'pour explorer mes centres d’intérêt';
+      const imgPart = imageLearned ? ' et une image' : '';
+      return 'Je suis allé lire ' + title + ' ' + why + '. J’ai appris ' + wordsAdded + ' mots' + imgPart + '.';
+    }
+
+    async exploreNext(opts) {
+      const o = opts || {};
+      if (this.running) return { ok: false, reason: 'busy' };
+      if (!o.manual && this.sessionPages >= this.maxPagesPerSession) {
+        this.stop();
+        return { ok: false, budgetReached: true, reason: 'budget_reached' };
+      }
+
+      const candidate = o.topic
+        ? { topic: formatTopicLabel(o.topic), key: normalizeCuriosityKey(o.topic), reason: o.reason || 'Recherche demandée', reasonType: o.reasonType || 'manual' }
+        : this.peekNext();
+
+      if (!candidate || !candidate.topic) {
+        return { ok: false, reason: 'no_candidates' };
+      }
+
+      this.running = true;
+      this.lastError = null;
+      this._abort = new AbortController();
+      const signal = o.signal || this._abort.signal;
+      this._emitUpdate({ type: 'exploring', topic: candidate.topic, reason: candidate.reason, status: this.getStatus() });
+
+      const ts = new Date().toISOString();
+      try {
+        // 1. Récupère l'article Wikipédia FR (avec fallback recherche si titre exact pluriel/inexact)
+        let art = null;
+        if (typeof o.fetchArticle === 'function') {
+          art = await o.fetchArticle(candidate.topic, { signal });
+        } else {
+          try {
+            art = await this.engine.web.fetchWikipediaArticle(candidate.topic, { lang: 'fr', signal, maxLinks: 24 });
+          } catch (firstErr) {
+            if (firstErr && firstErr.name === 'AbortError') throw firstErr;
+            const hits = await this.engine.web.searchWikipedia(candidate.topic, { lang: 'fr', limit: 3, signal });
+            const pick = (hits || []).find(t => !/\(homonymie\)/i.test(t) && !this.isVisited(t));
+            if (!pick) throw firstErr;
+            art = await this.engine.web.fetchWikipediaArticle(pick, { lang: 'fr', signal, maxLinks: 24 });
+          }
+        }
+
+        if (!art || !art.text || art.text.trim().length < 40) {
+          throw new Error('Article trop court ou page d’homonymie');
+        }
+        if (/\(homonymie\)/i.test(art.title || '')) {
+          throw new Error('Page d’homonymie ignorée');
+        }
+
+        this._markVisited(candidate.topic);
+        this._markVisited(art.title);
+
+        // 2. Apprentissage texte STDP + synchronisation WebLearner & Gremlin
+        const vocabBefore = this.engine.sequence.tokenToId.size;
+        const evBefore = this.engine.sequence.evaluate(art.text);
+        const learnRes = this.engine.sequence.learnSequence(art.text, { epochs: clamp(o.epochs || 2, 1, 4) });
+        const evAfter = this.engine.sequence.evaluate(art.text);
+        const vocabAfter = this.engine.sequence.tokenToId.size;
+        const wordsCount = learnRes.tokensProcessed || Math.max(0, vocabAfter - vocabBefore);
+        const pageRes = {
+          words: wordsCount,
+          surpriseBefore: evBefore ? evBefore.meanSurprise : 0.7,
+          surpriseAfter: evAfter ? evAfter.meanSurprise : 0.3
+        };
+        const webEntry = {
+          url: art.url,
+          displayUrl: art.url,
+          title: art.title,
+          words: wordsCount,
+          surpriseBefore: Number(pageRes.surpriseBefore.toFixed(3)),
+          surpriseAfter: Number(pageRes.surpriseAfter.toFixed(3)),
+          vocabSize: vocabAfter,
+          learnedAt: ts
+        };
+        this.engine.web.history.push(webEntry);
+        if (this.engine.web.history.length > this.engine.web.historyMax) this.engine.web.history.shift();
+        this.engine.web.totalPages++;
+        this.engine.web.totalWords += wordsCount;
+        if (this.engine.gremlin && typeof this.engine.gremlin.notifyWebPageLearned === 'function') {
+          this.engine.gremlin.notifyWebPageLearned(webEntry);
+        }
+        const wordsAdded = wordsCount;
+
+        // 3. Apprentissage image miniature 12x12 si activé
+        let imageLearned = false;
+        let imageLabel = '';
+        let imageGrid144 = null;
+        const wantImages = o.learnImages !== undefined ? !!o.learnImages : this.learnImages;
+        if (wantImages && Array.isArray(art.images) && art.images.length > 0 && !signal.aborted) {
+          const im = art.images[0];
+          if (im && im.url && isHttpUrl(im.url)) {
+            let dec = null;
+            try {
+              dec = await decodeImageUrlToGrid12(im.url, { signal, timeoutMs: o.imageTimeoutMs || 9000, imageDecoder: o.imageDecoder });
+            } catch (e) {
+              if (e && e.name === 'AbortError') throw e;
+              dec = { ok: false, reason: 'decode' };
+            }
+            if (dec && dec.ok && !dec.flat && dec.activeCells >= 6) {
+              imageLabel = (im.label || art.title || 'Image Wikipédia').slice(0, 40);
+              const patRes = this.engine.gremlin.observePattern(dec.grid, {
+                train: true, label: imageLabel, source: 'web-image', url: im.url
+              });
+              imageGrid144 = dec.grid144;
+              imageLearned = true;
+              this.engine.web.images.push({
+                url: im.url,
+                pageUrl: art.url,
+                label: (patRes && patRes.label) || imageLabel,
+                clusterId: patRes ? patRes.clusterId : -1,
+                confidence: patRes ? Number((patRes.confidence || 0).toFixed(3)) : 0,
+                activeCells: dec.activeCells,
+                grid144: dec.grid144,
+                learnedAt: ts
+              });
+              if (this.engine.web.images.length > this.engine.web.imagesMax) {
+                this.engine.web.images.splice(0, this.engine.web.images.length - this.engine.web.imagesMax);
+              }
+              this.engine.web.totalImages++;
+            }
+          }
+        }
+
+        // 4. Alimentation de la file avec les nouveaux liens Wikipédia
+        let linksQueued = 0;
+        if (Array.isArray(art.links)) {
+          for (let i = 0; i < art.links.length && linksQueued < 5; i++) {
+            const lnk = art.links[i];
+            if (this.enqueue(lnk, { reason: 'Concept lié à « ' + art.title + ' »', reasonType: 'wiki_link', priority: 0.92 })) {
+              linksQueued++;
+            }
+          }
+        }
+
+        // 5. Neuromodulation intrinsèque (dopamine proportionnelle à la surprise réduite)
+        const sBefore = Number((pageRes.surpriseBefore || 0.7).toFixed(3));
+        const sAfter = Number((pageRes.surpriseAfter || 0.3).toFixed(3));
+        const noveltyReward = clamp(0.25 + Math.max(0, sBefore - sAfter) * 0.75 + (imageLearned ? 0.15 : 0), 0.15, 0.95);
+        this.engine.agent.step({ learn: true, manualDopamine: noveltyReward });
+        const dopamineAfter = Number(this.engine.agent.lastDopamine.toFixed(3));
+
+        // 6. Annonce vocale honnête & journal du Gremlin
+        const announcement = this._buildAnnouncement(art.title, candidate.reasonType, wordsAdded, imageLearned);
+        this.engine.gremlin.speech = announcement;
+        this.engine.gremlin._pushSpeechTurn('gremlin', announcement, 0);
+        this.engine.gremlin._emit('web', '🧭');
+        this.engine.gremlin._log('web', '🧭', 'Curiosité : « ' + art.title + ' » (+' + wordsAdded + ' mots' + (imageLearned ? ', +1 img 12×12' : '') + ')');
+
+        const record = {
+          topic: candidate.topic,
+          title: art.title,
+          url: art.url,
+          reason: candidate.reason,
+          reasonType: candidate.reasonType,
+          status: 'learned',
+          wordsAdded,
+          imageLearned,
+          imageLabel,
+          imageGrid144,
+          linksQueued,
+          surpriseBefore: sBefore,
+          surpriseAfter: sAfter,
+          dopamineAfter,
+          announcement,
+          ts
+        };
+        this.history.push(record);
+        if (this.history.length > this.historyMax) this.history.shift();
+        this.sessionPages++;
+
+        if (this.onDiscovery) {
+          try { this.onDiscovery(record); } catch (e) {}
+        }
+        this._emitUpdate({ type: 'discovered', record, status: this.getStatus() });
+        return { ok: true, record };
+      } catch (e) {
+        if (e && e.name === 'AbortError') {
+          this._emitUpdate({ type: 'aborted', status: this.getStatus() });
+          return { ok: false, aborted: true, reason: 'aborted' };
+        }
+        const msg = String((e && e.message) || e || 'Erreur réseau');
+        this.lastError = msg;
+        this._markVisited(candidate.topic);
+        const failRec = {
+          topic: candidate.topic,
+          title: candidate.topic,
+          url: '',
+          reason: candidate.reason,
+          reasonType: candidate.reasonType,
+          status: 'skipped',
+          skipReason: msg.slice(0, 120),
+          wordsAdded: 0,
+          imageLearned: false,
+          linksQueued: 0,
+          surpriseBefore: 0,
+          surpriseAfter: 0,
+          dopamineAfter: Number(this.engine.agent.lastDopamine.toFixed(3)),
+          ts
+        };
+        this.history.push(failRec);
+        if (this.history.length > this.historyMax) this.history.shift();
+        this._emitUpdate({ type: 'skipped', record: failRec, status: this.getStatus() });
+        return { ok: false, skipped: true, reason: msg, record: failRec };
+      } finally {
+        this.running = false;
+        this._abort = null;
+        if (this.enabled && !this.pausedByBackground) {
+          if (this.sessionPages >= this.maxPagesPerSession) {
+            this.enabled = false;
+            this.nextRunAt = 0;
+            this._emitUpdate({ type: 'budget_reached', status: this.getStatus() });
+          } else {
+            this._scheduleNext();
+          }
+        }
+      }
+    }
+
+    _scheduleNext() {
+      clearTimeout(this._timer);
+      this._timer = null;
+      if (!this.enabled || this.pausedByBackground) {
+        this.nextRunAt = 0;
+        return;
+      }
+      const delayMs = this.cooldownSec * 1000;
+      this.nextRunAt = Date.now() + delayMs;
+      this._timer = setTimeout(() => {
+        this.nextRunAt = 0;
+        if (this.enabled && !this.pausedByBackground) {
+          this.exploreNext({ manual: false });
+        }
+      }, delayMs);
+      this._emitUpdate({ type: 'scheduled', nextRunAt: this.nextRunAt, status: this.getStatus() });
+    }
+
+    start(opts) {
+      const o = opts || {};
+      if (this.sessionPages >= this.maxPagesPerSession) this.sessionPages = 0;
+      this.enabled = true;
+      this.pausedByBackground = false;
+      this._emitUpdate({ type: 'started', status: this.getStatus() });
+      if (o.immediate) {
+        this.exploreNext({ manual: false });
+      } else {
+        this._scheduleNext();
+      }
+      return this.getStatus();
+    }
+
+    stop() {
+      this.enabled = false;
+      this.pausedByBackground = false;
+      this.nextRunAt = 0;
+      clearTimeout(this._timer);
+      this._timer = null;
+      if (this._abort) {
+        try { this._abort.abort(); } catch (e) {}
+      }
+      this._emitUpdate({ type: 'stopped', status: this.getStatus() });
+      return this.getStatus();
+    }
+
+    pauseForBackground() {
+      if (!this.enabled && !this.running) return;
+      this.pausedByBackground = true;
+      this.nextRunAt = 0;
+      clearTimeout(this._timer);
+      this._timer = null;
+      if (this._abort) {
+        try { this._abort.abort(); } catch (e) {}
+      }
+      this._emitUpdate({ type: 'paused_bg', status: this.getStatus() });
+    }
+
+    resumeFromBackground() {
+      if (!this.pausedByBackground) return;
+      this.pausedByBackground = false;
+      if (this.enabled && this.sessionPages < this.maxPagesPerSession) {
+        this._scheduleNext();
+      }
+      this._emitUpdate({ type: 'resumed_bg', status: this.getStatus() });
+    }
+
+    getStatus() {
+      const remSec = this.nextRunAt > Date.now() ? Math.ceil((this.nextRunAt - Date.now()) / 1000) : 0;
+      return {
+        enabled: this.enabled,
+        running: this.running,
+        pausedByBackground: this.pausedByBackground,
+        sessionPages: this.sessionPages,
+        maxPagesPerSession: this.maxPagesPerSession,
+        cooldownSec: this.cooldownSec,
+        announceVoice: this.announceVoice,
+        learnImages: this.learnImages,
+        nextRunAt: this.nextRunAt,
+        remainingSec: remSec,
+        queueSize: this.queue.length,
+        visitedCount: this.visited.length,
+        historyCount: this.history.length,
+        nextCandidate: this.peekNext(),
+        lastError: this.lastError
+      };
+    }
+
+    toJSON() {
+      return {
+        maxPagesPerSession: this.maxPagesPerSession,
+        cooldownSec: this.cooldownSec,
+        announceVoice: this.announceVoice,
+        learnImages: this.learnImages,
+        seeds: this.seeds.slice(0, 24),
+        queue: this.queue.slice(0, this.queueMax),
+        visited: this.visited.slice(-this.visitedMax),
+        history: this.history.slice(-this.historyMax)
+      };
+    }
+
+    static fromJSON(engine, data) {
+      if (!data || typeof data !== 'object') return new CuriosityEngine(engine);
+      return new CuriosityEngine(engine, data);
+    }
+  }
+
   return {
     VERSION,
     SeededRNG,
@@ -6597,7 +7230,8 @@ brain.importBrain(sauvegarde);</pre>
     generateShapeGrid,
     GremlinVoice,
     NeuroSaveManager,
-    computeChecksum
+    computeChecksum,
+    CuriosityEngine
   };
 }));
 
@@ -6726,7 +7360,7 @@ brain.importBrain(sauvegarde);</pre>
             const res = await saveManager.restoreSnapshot(s.key);
             if (res.ok) {
               refreshAll();
-              if (typeof syncVoiceControlsFromPrefs === 'function') syncVoiceControlsFromPrefs();
+              if (typeof syncVoiceControlsFromPrefs === 'function') syncVoiceControlsFromPrefs(); if (typeof bindCuriosityCallbacks === 'function') { bindCuriosityCallbacks(); syncCuriosityControlsFromEngine(); }
               toast('Snapshot « ' + s.key + ' » restauré (' + (res.summary ? res.summary.words : 0) + ' mots).');
             } else {
               toast('Impossible de restaurer : ' + (res.reason || 'erreur'));
@@ -6741,9 +7375,14 @@ brain.importBrain(sauvegarde);</pre>
 
   // Déclencheurs de flush automatique (changement d'onglet, mise en veille, fermeture, pause Android)
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'hidden' && saveManager.dirty) {
-      saveManager.flushSyncFallback();
-      saveManager.flushNow({ reason: 'visibility_hidden' });
+    if (document.visibilityState === 'hidden') {
+      if (engine.curiosity) engine.curiosity.pauseForBackground();
+      if (saveManager.dirty) {
+        saveManager.flushSyncFallback();
+        saveManager.flushNow({ reason: 'visibility_hidden' });
+      }
+    } else if (document.visibilityState === 'visible') {
+      if (engine.curiosity) engine.curiosity.resumeFromBackground();
     }
   });
   window.addEventListener('pagehide', () => {
@@ -6758,6 +7397,7 @@ brain.importBrain(sauvegarde);</pre>
   try {
     if (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.GremlinNative && typeof window.Capacitor.Plugins.GremlinNative.addListener === 'function') {
       window.Capacitor.Plugins.GremlinNative.addListener('appPause', () => {
+        if (engine.curiosity) engine.curiosity.pauseForBackground();
         if (saveManager.dirty) saveManager.flushNow({ reason: 'android_pause' });
       });
     }
@@ -6767,7 +7407,7 @@ brain.importBrain(sauvegarde);</pre>
   saveManager.loadBest().then((res) => {
     if (res && res.restored) {
       refreshAll();
-      if (typeof syncVoiceControlsFromPrefs === 'function') syncVoiceControlsFromPrefs();
+      if (typeof syncVoiceControlsFromPrefs === 'function') syncVoiceControlsFromPrefs(); if (typeof bindCuriosityCallbacks === 'function') { bindCuriosityCallbacks(); syncCuriosityControlsFromEngine(); }
       if (res.recoveredFromBackup) {
         toast('⚠ Cerveau récupéré automatiquement depuis ' + res.key + ' (' + res.sourceLabel + ') !');
       }
@@ -6922,7 +7562,7 @@ brain.importBrain(sauvegarde);</pre>
         engine.importBrain(String(reader.result));
         await saveManager.flushNow({ reason: 'import', force: true });
         refreshAll();
-        if (typeof syncVoiceControlsFromPrefs === 'function') syncVoiceControlsFromPrefs();
+        if (typeof syncVoiceControlsFromPrefs === 'function') syncVoiceControlsFromPrefs(); if (typeof bindCuriosityCallbacks === 'function') { bindCuriosityCallbacks(); syncCuriosityControlsFromEngine(); }
         toast('Cerveau importé (sauvegarde précédente conservée en backup_1).');
       } catch (err) {
         toast('Erreur import JSON : ' + err.message);
@@ -6939,7 +7579,7 @@ brain.importBrain(sauvegarde);</pre>
     engine.importBrain(fresh.exportBrain());
     await saveManager.flushNow({ reason: 'manual_reset', force: true });
     refreshAll();
-    if (typeof syncVoiceControlsFromPrefs === 'function') syncVoiceControlsFromPrefs();
+    if (typeof syncVoiceControlsFromPrefs === 'function') syncVoiceControlsFromPrefs(); if (typeof bindCuriosityCallbacks === 'function') { bindCuriosityCallbacks(); syncCuriosityControlsFromEngine(); }
     toast('Réseaux réinitialisés (ancien cerveau conservé dans backup_1).');
   });
 
@@ -8295,6 +8935,7 @@ brain.importBrain(sauvegarde);</pre>
     spawnGremlinFloater('♪', gremlinSmoothPos.x, gremlinSmoothPos.y - 0.16, '#38bdf8');
     renderGremlinStats();
     renderSpeechHistory();
+    if (typeof renderCuriosityUI === 'function') renderCuriosityUI();
     renderSequence();
     refreshTelemetryAndDiag();
     scheduleAutoSave();
@@ -8362,6 +9003,154 @@ brain.importBrain(sauvegarde);</pre>
   });
 
   syncVoiceControlsFromPrefs();
+
+  /* ===================== Curiosité autonome Wikipédia FR (v1.6) ===================== */
+  function syncCuriosityControlsFromEngine() {
+    const c = engine.curiosity;
+    if (!c) return;
+    if ($('curMaxPages')) $('curMaxPages').value = String(c.maxPagesPerSession);
+    if ($('curCooldown')) $('curCooldown').value = String(c.cooldownSec);
+    if ($('chkCurVoice')) $('chkCurVoice').checked = !!c.announceVoice;
+    if ($('curSeedsInput')) $('curSeedsInput').value = (c.seeds || []).join(', ');
+    renderCuriosityUI();
+  }
+
+  function bindCuriosityCallbacks() {
+    const c = engine.curiosity;
+    if (!c) return;
+    c.onUpdate = () => renderCuriosityUI();
+    c.onDiscovery = (rec) => {
+      spawnGremlinFloater('🧭', gremlinSmoothPos.x, gremlinSmoothPos.y - 0.18, '#38bdf8');
+      if (rec.imageLearned) spawnGremlinFloater('👁', gremlinSmoothPos.x + 0.08, gremlinSmoothPos.y - 0.14, '#a78bfa');
+      renderSequence();
+      renderWebHistory();
+      renderPatterns();
+      renderGremlinStats();
+      refreshTelemetryAndDiag();
+      renderCuriosityUI();
+      scheduleAutoSave();
+      if (c.announceVoice && rec.announcement) {
+        speakGremlinText(rec.announcement, false);
+      }
+      toast('🧭 Découverte : ' + rec.title + ' (+' + rec.wordsAdded + ' mots' + (rec.imageLearned ? ', +1 img' : '') + ')');
+    };
+  }
+
+  function renderCuriosityUI() {
+    const c = engine.curiosity;
+    if (!c) return;
+    const st = c.getStatus();
+    const pill = $('gremlinCuriosityPill');
+    if (pill) {
+      if (st.running) {
+        pill.textContent = '🧭 Recherche…';
+        pill.className = 'save-pill dirty';
+      } else if (st.enabled) {
+        pill.textContent = '🧭 Curiosité : ' + st.sessionPages + '/' + st.maxPagesPerSession + (st.remainingSec > 0 ? ' · ' + st.remainingSec + 's' : '');
+        pill.className = 'save-pill ok';
+      } else {
+        pill.textContent = '🧭 Curiosité : OFF';
+        pill.className = 'save-pill';
+      }
+    }
+    if ($('btnCuriosityToggle')) {
+      $('btnCuriosityToggle').textContent = st.enabled ? 'Curiosité : ON' : 'Curiosité : OFF';
+      $('btnCuriosityToggle').classList.toggle('btn-good', st.enabled);
+    }
+    if ($('btnCuriosityNow')) $('btnCuriosityNow').disabled = st.running;
+    if ($('btnCuriosityStop')) $('btnCuriosityStop').disabled = !st.running && !st.enabled;
+    if ($('curQueueBadge')) $('curQueueBadge').textContent = st.queueSize + ' en file · ' + st.visitedCount + ' lus';
+    if ($('curNextTopic')) $('curNextTopic').textContent = st.nextCandidate ? st.nextCandidate.topic : 'Aucune piste restante';
+    if ($('curNextReason')) $('curNextReason').textContent = st.nextCandidate ? st.nextCandidate.reason : 'Ajoutez un mot en dialogue ou un centre d’intérêt.';
+    if ($('curStatusText')) {
+      if (st.running) $('curStatusText').textContent = 'Exploration Wikipédia FR en cours…';
+      else if (st.pausedByBackground) $('curStatusText').textContent = 'En pause (arrière-plan).';
+      else if (st.enabled) $('curStatusText').textContent = 'Actif (' + st.sessionPages + '/' + st.maxPagesPerSession + ' pages) · prochain saut dans ' + st.remainingSec + ' s.';
+      else if (st.sessionPages >= st.maxPagesPerSession && st.historyCount > 0) $('curStatusText').textContent = 'Budget de session atteint (' + st.sessionPages + '/' + st.maxPagesPerSession + '). Cliquez ON ou « Chercher maintenant » pour continuer.';
+      else $('curStatusText').textContent = 'Hors ligne par défaut (OFF). Activez ON ou cliquez « Chercher maintenant ».';
+    }
+
+    const list = $('curHistoryList');
+    if (list) {
+      const items = (c.history || []).slice().reverse();
+      list.replaceChildren();
+      if (!items.length) {
+        const d = document.createElement('div'); d.className = 'hint'; d.textContent = 'Aucune découverte pour le moment.';
+        list.appendChild(d);
+      } else {
+        items.forEach((h) => {
+          const card = document.createElement('div');
+          card.className = 'cur-hist-card' + (h.status === 'skipped' ? ' skipped' : '');
+          if (h.imageLearned && Array.isArray(h.imageGrid144) && h.imageGrid144.length >= 144) {
+            const cv = document.createElement('canvas');
+            cv.className = 'cur-mini-cv'; cv.width = 38; cv.height = 38;
+            drawGrid12Canvas(cv, h.imageGrid144);
+            card.appendChild(cv);
+          }
+          const body = document.createElement('div'); body.className = 'cur-hist-body';
+          if (h.url && /^https?:\/\//i.test(h.url)) {
+            const a = document.createElement('a'); a.className = 'cur-hist-title';
+            a.href = h.url; a.target = '_blank'; a.rel = 'noopener noreferrer';
+            a.textContent = h.title || h.topic;
+            body.appendChild(a);
+          } else {
+            const s = document.createElement('div'); s.className = 'cur-hist-title'; s.textContent = h.title || h.topic;
+            body.appendChild(s);
+          }
+          const meta = document.createElement('div'); meta.className = 'cur-hist-meta';
+          const timeLabel = h.ts ? new Date(h.ts).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) : '';
+          if (h.status === 'learned') {
+            meta.textContent = h.reason + ' · +' + h.wordsAdded + ' mots' + (h.imageLearned ? ' · Image 12×12 apprise' : '') + (h.linksQueued ? ' · +' + h.linksQueued + ' pistes' : '') + (timeLabel ? ' · ' + timeLabel : '');
+          } else {
+            meta.textContent = 'Ignoré (' + (h.skipReason || 'erreur') + ') · ' + h.reason + (timeLabel ? ' · ' + timeLabel : '');
+          }
+          body.appendChild(meta);
+          card.appendChild(body);
+          list.appendChild(card);
+        });
+      }
+    }
+  }
+
+  if ($('gremlinCuriosityPill')) {
+    $('gremlinCuriosityPill').addEventListener('click', () => {
+      const drw = $('drawerCuriosity');
+      if (drw) { drw.open = true; drw.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }
+    });
+  }
+  if ($('btnCuriosityToggle')) {
+    $('btnCuriosityToggle').addEventListener('click', () => {
+      if (engine.curiosity.enabled) engine.curiosity.stop();
+      else engine.curiosity.start({ immediate: true });
+      renderCuriosityUI();
+    });
+  }
+  if ($('btnCuriosityNow')) {
+    $('btnCuriosityNow').addEventListener('click', async () => {
+      const res = await engine.curiosity.exploreNext({ manual: true });
+      if (!res.ok && !res.aborted) {
+        toast('Curiosité : ' + (res.reason || 'aucune piste'));
+      }
+      renderCuriosityUI();
+    });
+  }
+  if ($('btnCuriosityStop')) {
+    $('btnCuriosityStop').addEventListener('click', () => {
+      engine.curiosity.stop();
+      renderCuriosityUI();
+      toast('Curiosité autonome arrêtée.');
+    });
+  }
+  if ($('curMaxPages')) $('curMaxPages').addEventListener('change', (e) => { engine.curiosity.setConfig({ maxPagesPerSession: Number(e.target.value) }); scheduleAutoSave(); });
+  if ($('curCooldown')) $('curCooldown').addEventListener('change', (e) => { engine.curiosity.setConfig({ cooldownSec: Number(e.target.value) }); scheduleAutoSave(); });
+  if ($('chkCurVoice')) $('chkCurVoice').addEventListener('change', (e) => { engine.curiosity.setConfig({ announceVoice: e.target.checked }); scheduleAutoSave(); });
+  if ($('curSeedsInput')) $('curSeedsInput').addEventListener('change', (e) => { engine.curiosity.setConfig({ seeds: e.target.value }); scheduleAutoSave(); });
+
+  bindCuriosityCallbacks();
+  syncCuriosityControlsFromEngine();
+  setInterval(() => {
+    if (engine.curiosity && (engine.curiosity.enabled || engine.curiosity.running)) renderCuriosityUI();
+  }, 1000);
   $('gremlinTalkInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); runGremlinTalk(); } });
 
   // Navigation rapide depuis les 5 lobes du Cortex

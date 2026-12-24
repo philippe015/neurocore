@@ -1,5 +1,12 @@
 # NeuroCore v1.1 — Moteur neuronal impulsionnel (SNN) auto-apprenant
 
+### Nouveautés v1.6.0
+- **Curiosité autonome sur Wikipédia FR (`CuriosityEngine`)** :
+  - **OFF par défaut** (zéro requête réseau au démarrage), contrôlable par bouton **ON / OFF**, **Chercher maintenant** et **Stop**, avec budget de session (`1–20` pages), délai entre pages (`10–120 s`), et pause automatique en arrière-plan (`visibilitychange` + Android `appPause`).
+  - **File de curiosité réelle** alimentée par les mots nouveaux/surprenants du dialogue (`converse()`), les liens internes Wikipédia FR des articles lus, et des centres d'intérêt configurables — avec affichage honnête de la **Prochaine piste** et de la **raison exacte** du choix.
+  - Apprend le texte (STDP), la miniature Wikimedia Commons en **12×12** (Vision SNN), raconte sa découverte à voix haute, et alimente le **Journal des découvertes** persisté via `NeuroSaveManager`.
+- **Benchmarks 13/13** et APK Android **v1.6.0 (`versionCode 7`)**.
+
 ### Nouveautés v1.5.0
 - **Parole du Gremlin (voix hybride + dialogue SNN)** :
   - Plugin Capacitor Android natif zéro-dépendance (`android-native/GremlinNativePlugin.java`) utilisant `android.speech.tts.TextToSpeech` + repli `window.speechSynthesis` (navigateur/desktop) + bip expressif Web Audio API piloté par l'humeur (DA/NA/5-HT).
