@@ -7,7 +7,7 @@
  *
  *  1. Vérifie que www/index.html et www/neurocore.js existent et sont valides.
  *  2. android/app/build.gradle : applicationId "fr.neurocore.app",
- *     versionCode 14, versionName "1.13.0".
+ *     versionCode 15, versionName "1.14.0".
  *  3. android/variables.gradle : minSdkVersion 23, compileSdkVersion 35,
  *     targetSdkVersion 35.
  *  4. android/app/src/main/AndroidManifest.xml : conserve INTERNET,
@@ -20,8 +20,8 @@ const path = require('path');
 
 const ROOT = path.resolve(__dirname, '..');
 const APP_ID = 'fr.neurocore.app';
-const VERSION_CODE = 14;
-const VERSION_NAME = '1.13.0';
+const VERSION_CODE = 15;
+const VERSION_NAME = '1.14.0';
 const SDK = { minSdkVersion: 23, compileSdkVersion: 35, targetSdkVersion: 35 };
 
 const changes = [];
@@ -96,6 +96,31 @@ function patchAppGradle() {
   t = replaceRequired(rel, t, /applicationId\s+["'][^"']*["']/, 'applicationId "' + APP_ID + '"', 'applicationId');
   t = replaceRequired(rel, t, /versionCode\s+\d+/, 'versionCode ' + VERSION_CODE, 'versionCode');
   t = replaceRequired(rel, t, /versionName\s+["'][^"']*["']/, 'versionName "' + VERSION_NAME + '"', 'versionName');
+  if (!t.includes('NEUROCORE_STABLE_SIGNING')) {
+    const signingBlock = [
+      '    // NEUROCORE_STABLE_SIGNING : clé fixe via variables CI (repli debug local sinon)',
+      '    signingConfigs {',
+      '        neurocoreStable {',
+      '            def ksPath = System.getenv("KEYSTORE_PATH")',
+      '            if (ksPath != null && !ksPath.isEmpty()) {',
+      '                storeFile file(ksPath)',
+      '                storeType "PKCS12"',
+      '                storePassword System.getenv("KEYSTORE_PASSWORD")',
+      '                keyAlias System.getenv("KEY_ALIAS")',
+      '                keyPassword System.getenv("KEY_PASSWORD")',
+      '            }',
+      '        }',
+      '    }',
+      '    buildTypes {',
+      '        debug {',
+      '            def ksPath = System.getenv("KEYSTORE_PATH")',
+      '            if (ksPath != null && !ksPath.isEmpty()) {',
+      '                signingConfig signingConfigs.neurocoreStable',
+      '            }',
+      '        }'
+    ].join('\n');
+    t = replaceRequired(rel, t, /    buildTypes \{/, signingBlock, 'signingConfigs / buildTypes');
+  }
   writeIfChanged(rel, before, t);
 }
 
@@ -206,6 +231,7 @@ function verify() {
     ['applicationId ' + APP_ID, g.includes('applicationId "' + APP_ID + '"')],
     ['versionCode ' + VERSION_CODE, new RegExp('versionCode\\s+' + VERSION_CODE + '\\b').test(g)],
     ['versionName ' + VERSION_NAME, g.includes('versionName "' + VERSION_NAME + '"')],
+    ['signingConfig fixe (NEUROCORE_STABLE_SIGNING)', g.includes('NEUROCORE_STABLE_SIGNING')],
     ['minSdkVersion ' + SDK.minSdkVersion, /minSdkVersion\s*=\s*23\b/.test(v)],
     ['compileSdkVersion ' + SDK.compileSdkVersion, /compileSdkVersion\s*=\s*35\b/.test(v)],
     ['targetSdkVersion ' + SDK.targetSdkVersion, /targetSdkVersion\s*=\s*35\b/.test(v)],

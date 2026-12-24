@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover">
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 64 64%27%3E%3Crect width=%2764%27 height=%2764%27 rx=%2714%27 fill=%27%230b0f14%27/%3E%3Crect x=%273%27 y=%273%27 width=%2758%27 height=%2758%27 rx=%2712%27 fill=%27none%27 stroke=%27%2338bdf8%27 stroke-width=%274%27/%3E%3Ctext x=%2732%27 y=%2741%27 font-family=%27monospace%27 font-size=%2724%27 font-weight=%27bold%27 fill=%27%2338bdf8%27 text-anchor=%27middle%27%3ENC%3C/text%3E%3C/svg%3E">
-<title>NeuroCore v1.13 — Banc d'auto-apprentissage SNN</title>
+<title>NeuroCore v1.14 — Banc d'auto-apprentissage SNN</title>
 <style>
   :root {
     --bg: #0b0f14;
@@ -1076,6 +1076,35 @@
   .fs-free-row select { min-height: 40px; border-radius: 10px; border: 1px solid rgba(148,163,184,0.3); background: rgba(15,23,42,0.9); color: #f8fafc; padding: 0 8px; font-size: 12px; flex: 1 1 110px; min-width: 0; }
   .fs-free-row .fs-btn { min-height: 40px; }
   .gremlin-fs.chat-open .fs-speech { bottom: calc(env(safe-area-inset-bottom, 0px) + 335px); }
+
+  /* Porte Web — Promenade libre & Sauvegarde externe (v1.14) */
+  .boot-restore-banner { display: none; align-items: center; justify-content: center; gap: 8px; padding: 7px 12px; border-radius: 10px; background: rgba(56, 189, 248, 0.14); border: 1px solid rgba(56, 189, 248, 0.42); color: #bae6fd; font-size: 12px; margin-bottom: 8px; }
+  .boot-restore-banner.show { display: flex; }
+  .empty-recovery-bar { display: none; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; padding: 9px 11px; border-radius: 10px; background: rgba(34, 197, 94, 0.10); border: 1px solid rgba(34, 197, 94, 0.35); color: #dcfce7; font-size: 12px; }
+  .empty-recovery-bar.show { display: flex; }
+  .ext-backup-box { display: flex; flex-direction: column; gap: 7px; padding: 9px 10px; border-radius: 10px; background: rgba(15, 23, 42, 0.58); border: 1px solid rgba(56, 189, 248, 0.25); }
+  .portal-card { display: flex; flex-direction: column; gap: 8px; }
+  .portal-url-row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+  .portal-url-row input { flex: 1 1 190px; min-width: 0; background: #0d131c; color: var(--text); border: 1px solid var(--border-strong); border-radius: 9px; padding: 8px 10px; font-size: 13px; }
+  .portal-controls { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+  .portal-controls select { min-height: 36px; flex: 1 1 160px; min-width: 0; }
+  .portal-current { display: flex; flex-direction: column; gap: 5px; padding: 9px 10px; border-radius: 10px; background: rgba(14, 165, 233, 0.08); border: 1px solid rgba(56, 189, 248, 0.28); }
+  .portal-current-head { display: flex; justify-content: space-between; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .portal-domain-chip { font-size: 10px; font-family: var(--mono); padding: 2px 7px; border-radius: 999px; background: rgba(168, 85, 247, 0.16); border: 1px solid rgba(168, 85, 247, 0.38); color: #e9d5ff; }
+  .portal-bookmarks { display: flex; gap: 6px; flex-wrap: wrap; }
+  .portal-bm-chip { display: inline-flex; align-items: center; gap: 5px; padding: 4px 8px; border-radius: 999px; font-size: 11px; background: rgba(30, 41, 59, 0.85); border: 1px solid rgba(148, 163, 184, 0.28); color: #e2e8f0; cursor: pointer; }
+  .portal-bm-chip:hover { border-color: rgba(56, 189, 248, 0.6); }
+  .portal-bm-del { background: none; border: none; color: #94a3b8; cursor: pointer; padding: 0 2px; font-size: 12px; line-height: 1; }
+  .portal-log-list { display: flex; flex-direction: column; gap: 6px; max-height: 230px; overflow-y: auto; }
+  .portal-log-item { display: flex; flex-direction: column; gap: 4px; padding: 8px 9px; border-radius: 9px; background: rgba(15, 23, 42, 0.66); border: 1px solid rgba(148, 163, 184, 0.18); }
+  .portal-log-top { display: flex; justify-content: space-between; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .fs-portal-drawer { display: none; flex-direction: column; gap: 7px; width: min(94vw, 480px); padding: 10px 11px; border-radius: 14px; margin-bottom: 6px; pointer-events: auto; }
+  .fs-portal-drawer.open { display: flex; }
+  .gremlin-fs.portal-open .fs-speech { opacity: 0; pointer-events: none; }
+  .fs-portal-drawer input { flex: 1 1 160px; min-width: 0; min-height: 38px; border-radius: 10px; border: 1px solid rgba(148, 163, 184, 0.32); background: rgba(15, 23, 42, 0.88); color: #f8fafc; padding: 0 10px; font-size: 13px; }
+  .fs-portal-row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+  .fs-portal-stop { font-size: 12px; color: #e2e8f0; line-height: 1.35; background: rgba(15, 23, 42, 0.62); border: 1px solid rgba(56, 189, 248, 0.24); border-radius: 10px; padding: 7px 9px; }
+  .free-src-chip.src-portal { border-color: rgba(45, 212, 191, 0.45); background: rgba(45, 212, 191, 0.15); color: #99f6e4; }
 </style>
 </head>
 <body>
@@ -1086,8 +1115,8 @@
       <div class="brand">
         <div class="brand-mark">NC</div>
         <div>
-          <h1>NeuroCore <span class="badge accent">SNN v1.13</span></h1>
-          <div class="brand-sub">SNN v1.13 · Parole libre SNN, Caméra locale &amp; Synapses STC</div>
+          <h1>NeuroCore <span class="badge accent">SNN v1.14</span></h1>
+          <div class="brand-sub">SNN v1.14 · Porte Web libre, Sauvegarde externe &amp; Synapses STC</div>
         </div>
       </div>
       <div class="actions">
@@ -1170,9 +1199,18 @@
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
           <span class="save-pill" id="gremlinSavePill">Auto-sauvegarde · initialisation…</span>
           <button type="button" class="save-pill" id="gremlinCuriosityPill" style="cursor:pointer;min-height:40px;" title="Ouvrir la curiosité autonome Wikipédia FR">🧭 Curiosité : OFF</button>
+          <button type="button" class="save-pill" id="gremlinPortalPill" style="cursor:pointer;min-height:40px;" title="Ouvrir la Porte Web — Promenade libre sur Internet">🚪 Porte Web : Maison</button>
           <span class="badge" id="gremlinVoicePill">Voix : détection…</span>
         </div>
 
+        <div class="boot-restore-banner" id="bootRestoreBanner" role="status">⏳ Restauration du cerveau en cours…</div>
+        <div class="empty-recovery-bar" id="emptyBrainRecoveryBar" role="region" aria-label="Récupération après réinstallation">
+          <span><strong>Tu réinstalles NeuroCore ?</strong> Récupère ton cerveau sauvegardé en 1 clic.</span>
+          <div class="row" style="gap:6px;">
+            <button class="btn btn-sm btn-good" id="btnEmptyRecoverFile" type="button">📂 Récupérer ma sauvegarde</button>
+            <button class="btn btn-sm" id="btnEmptyRecoverDismiss" type="button" aria-label="Masquer">✕</button>
+          </div>
+        </div>
         <div class="gremlin-speech" id="gremlinSpeechBox" aria-live="polite">
           <div class="gremlin-speech-row">
             <div style="flex:1 1 180px;min-width:0;">
@@ -1435,6 +1473,51 @@
           </div>
         </details>
 
+        <details class="cortex-drawer" id="drawerPortal">
+          <summary>🚪 Porte Web — Promenade libre sur Internet</summary>
+          <div class="cortex-drawer-body portal-card">
+            <div class="portal-url-row">
+              <input id="portalUrlInput" type="url" placeholder="https://fr.wikivoyage.org/wiki/Paris ou toute page publique…" aria-label="Adresse URL publique à explorer">
+              <button class="btn btn-sm btn-primary" id="btnPortalEnter" type="button">🚀 Entrer</button>
+              <button class="btn btn-sm" id="btnPortalAddBm" type="button" title="Ajouter cette URL à Mes portes">⭐ Porte</button>
+            </div>
+            <div class="portal-controls">
+              <select id="portalModeSelect" aria-label="Mode de promenade libre">
+                <option value="mix" selected>🌐 Promenade libre (mix multi-sources)</option>
+                <option value="open">🔗 Web ouvert (suivre les liens)</option>
+                <option value="wiki">📚 Wikipédia FR</option>
+                <option value="wiktionary">📖 Wiktionnaire FR</option>
+                <option value="wikivoyage">🧭 Wikivoyage FR</option>
+                <option value="wikiquote">💬 Wikiquote FR</option>
+              </select>
+              <button class="btn btn-sm" id="btnPortalAuto" type="button" aria-pressed="false">🚶 Promener : OFF</button>
+              <button class="btn btn-sm btn-primary" id="btnPortalNext" type="button">⏭ Étape suivante</button>
+              <button class="btn btn-sm" id="btnPortalHome" type="button">🏠 Rentrer</button>
+            </div>
+            <div class="web-status" id="portalStatusLine">Porte fermée · Gremlin à la maison (0 requête au démarrage).</div>
+            <div class="portal-current" id="portalCurrentCard" style="display:none;">
+              <div class="portal-current-head">
+                <strong id="portalCurTitle">—</strong>
+                <span class="portal-domain-chip" id="portalCurDomain">—</span>
+              </div>
+              <div class="hint" id="portalCurExcerpt" style="margin:0;color:#cbd5e1;"></div>
+              <div class="hint" id="portalCurReaction" style="margin:0;color:#99f6e4;"></div>
+              <div class="row" style="gap:6px;margin-top:2px;">
+                <button class="btn btn-sm" id="btnPortalOpenExt" type="button">🌐 Ouvrir dans le navigateur</button>
+                <span class="badge" id="portalCurMeta">+0 mots</span>
+              </div>
+            </div>
+            <div>
+              <div class="hint" style="margin-bottom:4px;">Mes portes (points de départ favoris) :</div>
+              <div class="portal-bookmarks" id="portalBookmarksList"></div>
+            </div>
+            <div>
+              <div class="hint" style="margin-bottom:4px;">Carnet de promenade (dernières découvertes) :</div>
+              <div class="portal-log-list" id="portalLogList"><div class="hint">Le Gremlin n'est pas encore sorti par la Porte Web.</div></div>
+            </div>
+          </div>
+        </details>
+
         <details class="cortex-drawer" id="drawerCuriosity">
           <summary>🧭 Curiosité autonome (Wikipédia FR)</summary>
           <div class="cortex-drawer-body">
@@ -1545,6 +1628,14 @@
           <summary>💾 Mémoire &amp; Sauvegardes automatiques</summary>
           <div class="cortex-drawer-body">
             <div class="hint" id="saveLayersStatus">Couches actives : détection…</div>
+            <div class="ext-backup-box" id="extBackupBox">
+              <div class="hint" id="extBackupStatusLine" style="margin:0;color:#bae6fd;">📁 Sauvegarde externe (Documents/NeuroCore/) : vérification…</div>
+              <div class="row" style="gap:6px;flex-wrap:wrap;">
+                <button class="btn btn-sm" id="btnPickSafFolder" type="button">📁 Choisir un dossier auto (SAF)</button>
+                <button class="btn btn-sm btn-good" id="btnPickRestoreFile" type="button">📂 Récupérer un fichier (1 clic)</button>
+              </div>
+              <div class="hint" style="margin:0;font-size:11px;">Sur Android 10–15, un miroir est écrit dans <code>Documents/NeuroCore/neurocore-cerveau.json</code>. Après une réinstallation, touche <strong>Récupérer un fichier</strong> pour tout restaurer en 1 clic.</div>
+            </div>
             <div class="row" style="gap:6px;">
               <button class="btn btn-sm btn-primary" id="btnSaveNowDrawer" type="button">Sauvegarder maintenant</button>
               <button class="btn btn-sm" id="btnExportDrawer" type="button">Exporter JSON</button>
@@ -1890,6 +1981,20 @@ brain.importBrain(sauvegarde);</pre>
     <div class="fs-toast fs-glass" id="fsToast" role="status"></div>
     <div class="fs-speech fs-glass" id="fsSpeech" aria-live="polite"></div>
     <div class="fs-bottom">
+      <div class="fs-portal-drawer fs-glass" id="fsPortalDrawer" aria-label="Porte Web plein écran">
+        <div class="fs-portal-row">
+          <input id="fsPortalUrl" type="url" placeholder="https://… (URL publique libre)">
+          <button class="fs-btn" id="btnFsPortalEnter" type="button">🚀</button>
+          <button class="fs-btn" id="btnFsPortalClose" type="button" title="Fermer">✕</button>
+        </div>
+        <div class="fs-portal-row">
+          <button class="fs-btn" id="btnFsPortalAuto" type="button">🚶 Auto OFF</button>
+          <button class="fs-btn" id="btnFsPortalNext" type="button">⏭ Suivant</button>
+          <button class="fs-btn" id="btnFsPortalOpen" type="button">🌐 Ouvrir</button>
+          <button class="fs-btn" id="btnFsPortalHome" type="button">🏠 Rentrer</button>
+        </div>
+        <div class="fs-portal-stop" id="fsPortalStopInfo">Porte fermée · Gremlin à la maison.</div>
+      </div>
       <div class="fs-chat fs-glass" id="fsChat" style="flex-wrap:wrap;">
         <input id="fsChatInput" type="text" placeholder="Parler au Gremlin…" autocomplete="off">
         <button class="fs-btn" id="btnFsChatSend" type="button">Envoyer</button>
@@ -1919,6 +2024,7 @@ brain.importBrain(sauvegarde);</pre>
         <button class="fs-btn" id="btnFsCuriosity" type="button">🧭 Curiosité</button>
         <button class="fs-btn" id="btnFsSurprise" type="button" title="Sujet Wikipédia FR surprise">🎲 Surprise</button>
         <button class="fs-btn" id="btnFsCamera" type="button" title="Activer la caméra locale en direct">📷 Caméra</button>
+        <button class="fs-btn" id="btnFsPortal" type="button" title="Ouvrir la Porte Web — Promenade libre">🚪 Porte</button>
       </div>
     </div>
   </div>
@@ -1955,7 +2061,7 @@ brain.importBrain(sauvegarde);</pre>
     toast._t = setTimeout(() => el.classList.remove('show'), 2600);
   }
   function formatLayerCodes(layers) {
-    const map = { native: 'Native', idb: 'IDB', ls: 'LS' };
+    const map = { native: 'Native', idb: 'IDB', ls: 'LS', ext: 'Documents' };
     if (!Array.isArray(layers) || !layers.length) return 'local';
     return layers.map(l => map[l] || l).join(' + ');
   }
@@ -2048,7 +2154,7 @@ brain.importBrain(sauvegarde);</pre>
             const res = await saveManager.restoreSnapshot(s.key);
             if (res.ok) {
               refreshAll();
-              if (typeof syncVoiceControlsFromPrefs === 'function') syncVoiceControlsFromPrefs(); if (typeof syncFreeSpeechUI === 'function') syncFreeSpeechUI(); if (typeof bindCuriosityCallbacks === 'function') { bindCuriosityCallbacks(); syncCuriosityControlsFromEngine(); } if (typeof syncFullscreenPrefUI === 'function') syncFullscreenPrefUI(); if (typeof bindCameraCallbacks === 'function') { bindCameraCallbacks(); syncCameraUI(); }
+              if (typeof syncVoiceControlsFromPrefs === 'function') syncVoiceControlsFromPrefs(); if (typeof syncFreeSpeechUI === 'function') syncFreeSpeechUI(); if (typeof bindCuriosityCallbacks === 'function') { bindCuriosityCallbacks(); syncCuriosityControlsFromEngine(); } if (typeof syncFullscreenPrefUI === 'function') syncFullscreenPrefUI(); if (typeof bindCameraCallbacks === 'function') { bindCameraCallbacks(); syncCameraUI(); } if (typeof bindPortalCallbacks === 'function') { bindPortalCallbacks(); renderPortalUI(); }
               toast('Snapshot « ' + s.key + ' » restauré (' + (res.summary ? res.summary.words : 0) + ' mots).');
             } else {
               toast('Impossible de restaurer : ' + (res.reason || 'erreur'));
@@ -2069,6 +2175,7 @@ brain.importBrain(sauvegarde);</pre>
       if (typeof stopGremlinLoop === 'function') stopGremlinLoop();
       if (engine.gremlin) engine.gremlin.pauseFreeSpeechForBackground();
       if (engine.curiosity) engine.curiosity.pauseForBackground();
+      if (engine.portal) engine.portal.pauseForBackground();
       if (engine.camera) { engine.camera.pauseForBackground(); if (typeof syncCameraUI === 'function') syncCameraUI(); }
       if (saveManager.dirty) {
         saveManager.flushSyncFallback();
@@ -2080,10 +2187,12 @@ brain.importBrain(sauvegarde);</pre>
       if (typeof startGremlinLoop === 'function') startGremlinLoop();
       if (engine.gremlin) engine.gremlin.resumeFreeSpeechFromBackground();
       if (engine.curiosity) engine.curiosity.resumeFromBackground();
+      if (engine.portal) engine.portal.resumeFromBackground();
     }
   });
   window.addEventListener('pagehide', () => {
     if (engine.gremlin) engine.gremlin.pauseFreeSpeechForBackground();
+    if (engine.portal) engine.portal.pauseForBackground();
     if (engine.camera) engine.camera.pauseForBackground();
     if (saveManager.dirty) {
       saveManager.flushSyncFallback();
@@ -2098,23 +2207,42 @@ brain.importBrain(sauvegarde);</pre>
       window.Capacitor.Plugins.GremlinNative.addListener('appPause', () => {
         if (engine.gremlin) engine.gremlin.pauseFreeSpeechForBackground();
         if (engine.curiosity) engine.curiosity.pauseForBackground();
+        if (engine.portal) engine.portal.pauseForBackground();
         if (engine.camera) { engine.camera.pauseForBackground(); if (typeof syncCameraUI === 'function') syncCameraUI(); }
         if (saveManager.dirty) saveManager.flushNow({ reason: 'android_pause' });
       });
     }
   } catch (e) {}
 
-  // Restauration multi-couches au démarrage (Native / IndexedDB / localStorage + récupération auto)
+  // Restauration multi-couches au démarrage (verrouillage anti-écrasement + récupération externe auto)
+  if ($('bootRestoreBanner')) $('bootRestoreBanner').classList.add('show');
   saveManager.loadBest().then((res) => {
     if (res && res.restored) {
+      if ($('emptyBrainRecoveryBar')) $('emptyBrainRecoveryBar').classList.remove('show');
       refreshAll();
-      if (typeof syncVoiceControlsFromPrefs === 'function') syncVoiceControlsFromPrefs(); if (typeof syncFreeSpeechUI === 'function') syncFreeSpeechUI(); if (typeof bindCuriosityCallbacks === 'function') { bindCuriosityCallbacks(); syncCuriosityControlsFromEngine(); } if (typeof syncFullscreenPrefUI === 'function') syncFullscreenPrefUI(); if (typeof bindCameraCallbacks === 'function') { bindCameraCallbacks(); syncCameraUI(); }
-      if (res.recoveredFromBackup) {
+      if (typeof syncVoiceControlsFromPrefs === 'function') syncVoiceControlsFromPrefs();
+      if (typeof syncFreeSpeechUI === 'function') syncFreeSpeechUI();
+      if (typeof bindCuriosityCallbacks === 'function') { bindCuriosityCallbacks(); syncCuriosityControlsFromEngine(); }
+      if (typeof syncFullscreenPrefUI === 'function') syncFullscreenPrefUI();
+      if (typeof bindCameraCallbacks === 'function') { bindCameraCallbacks(); syncCameraUI(); }
+      if (typeof bindPortalCallbacks === 'function') { bindPortalCallbacks(); renderPortalUI(); }
+      if (res.recoveredFromExternal) {
+        toast('📂 Cerveau restauré automatiquement depuis ' + res.sourceLabel + ' !');
+      } else if (res.recoveredFromBackup) {
         toast('⚠ Cerveau récupéré automatiquement depuis ' + res.key + ' (' + res.sourceLabel + ') !');
+      }
+    } else {
+      const vocabLen = engine.sequence && engine.sequence.idToToken ? engine.sequence.idToToken.length : 0;
+      const dlgLen = engine.gremlin && engine.gremlin.dialogueMemory ? engine.gremlin.dialogueMemory.length : 0;
+      if (vocabLen === 0 && dlgLen === 0 && $('emptyBrainRecoveryBar')) {
+        $('emptyBrainRecoveryBar').classList.add('show');
       }
     }
     renderSnapshotsList();
-  }).catch(() => {});
+    if (typeof refreshExternalBackupUI === 'function') refreshExternalBackupUI();
+  }).catch(() => {}).finally(() => {
+    if ($('bootRestoreBanner')) $('bootRestoreBanner').classList.remove('show');
+  });
 
   /* ===================== Navigation par onglets ===================== */
   const tabLabels = {
@@ -3337,7 +3465,74 @@ brain.importBrain(sauvegarde);</pre>
     }
     ctx.restore();
 
-    // 2D. Plante numérique évolutive (bas droit, 4 stades selon l'expérience réelle)
+    // 2E. Porte Web vivante sur le mur du fond (v1.14 — s'ouvre en portail étoilé en promenade !)
+    {
+      const pSt = engine.portal ? engine.portal.getStatus() : null;
+      const doorOpen = !!(pSt && (pSt.outOfHome || pSt.strolling || pSt.autoEnabled));
+      const dX = W * 0.50;
+      const dBaseY = horizon + 6;
+      const dW = Math.min(44, Math.max(30, W * 0.088));
+      const dH = Math.min(60, Math.max(40, H * 0.21));
+      const dTopY = dBaseY - dH;
+      const archR = dW * 0.5;
+      ctx.save();
+      if (doorOpen) {
+        // Halo étoilé du portail Web ouvert
+        const pulse = 0.65 + 0.35 * Math.sin(gremlinAnimTime * 3.1);
+        const pg = ctx.createRadialGradient(dX, dTopY + dH * 0.45, 3, dX, dTopY + dH * 0.45, dW * 1.15);
+        pg.addColorStop(0, 'rgba(45, 212, 191, ' + (0.55 * pulse).toFixed(2) + ')');
+        pg.addColorStop(0.55, 'rgba(99, 102, 241, ' + (0.34 * pulse).toFixed(2) + ')');
+        pg.addColorStop(1, 'rgba(15, 23, 42, 0)');
+        ctx.fillStyle = pg;
+        ctx.beginPath(); ctx.arc(dX, dTopY + dH * 0.48, dW * 1.15, 0, Math.PI * 2); ctx.fill();
+      }
+      // Arche de porte
+      ctx.beginPath();
+      ctx.moveTo(dX - archR, dBaseY);
+      ctx.lineTo(dX - archR, dTopY + archR);
+      ctx.arc(dX, dTopY + archR, archR, Math.PI, 0, false);
+      ctx.lineTo(dX + archR, dBaseY);
+      ctx.closePath();
+      if (doorOpen) {
+        const inner = ctx.createLinearGradient(dX, dTopY, dX, dBaseY);
+        inner.addColorStop(0, '#0f766e');
+        inner.addColorStop(0.5, '#312e81');
+        inner.addColorStop(1, '#0c4a6e');
+        ctx.fillStyle = inner;
+        ctx.fill();
+        ctx.strokeStyle = '#5eead4';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        // Petites étoiles flottantes dans le portail
+        for (let s = 0; s < 5; s++) {
+          const sx = dX + Math.sin(gremlinAnimTime * (1.8 + s * 0.3) + s * 1.9) * (archR * 0.55);
+          const sy = dTopY + dH * (0.22 + ((s * 0.17 + gremlinAnimTime * 0.12) % 0.65));
+          ctx.fillStyle = s % 2 === 0 ? '#99f6e4' : '#e9d5ff';
+          ctx.beginPath(); ctx.arc(sx, sy, 1.5, 0, Math.PI * 2); ctx.fill();
+        }
+        // Battant entrouvert sur la gauche
+        ctx.fillStyle = 'rgba(120, 53, 15, 0.72)';
+        ctx.strokeStyle = 'rgba(251, 191, 36, 0.65)';
+        ctx.lineWidth = 1.2;
+        ctx.fillRect(dX - archR - 5, dTopY + archR * 0.6, 6, dH - archR * 0.6);
+        ctx.strokeRect(dX - archR - 5, dTopY + archR * 0.6, 6, dH - archR * 0.6);
+      } else {
+        // Porte en bois chaleureuse fermée (au repos à la maison)
+        ctx.fillStyle = 'rgba(82, 46, 26, 0.78)';
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(217, 155, 82, 0.65)';
+        ctx.lineWidth = 1.8;
+        ctx.stroke();
+        // Poignée dorée + petit hublot étoilé
+        ctx.fillStyle = '#fbbf24';
+        ctx.beginPath(); ctx.arc(dX + archR * 0.45, dBaseY - dH * 0.42, 2.2, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = 'rgba(56, 189, 248, 0.45)';
+        ctx.beginPath(); ctx.arc(dX, dTopY + archR * 0.95, 3.2, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.restore();
+    }
+
+        // 2D. Plante numérique évolutive (bas droit, 4 stades selon l'expérience réelle)
     const plX = (hProps.zones.plant.x) * W, plY = (hProps.zones.plant.y) * H;
     const pStage = hProps.plantStage || 0;
     const sway = Math.sin(gremlinAnimTime * 1.5) * 2.2;
@@ -5455,6 +5650,292 @@ brain.importBrain(sauvegarde);</pre>
 
   bindCameraCallbacks();
   syncCameraUI();
+
+  /* =========================================================================
+   * Sauvegarde externe persistante (Documents/NeuroCore/ + SAF + 1-clic) v1.14
+   * ========================================================================= */
+  async function refreshExternalBackupUI() {
+    const line = $('extBackupStatusLine');
+    if (!line) return;
+    try {
+      const st = await saveManager.getExternalBackupStatus();
+      if (!st || !st.available) {
+        line.textContent = '🌐 Mode navigateur : utilise Exporter / Importer JSON (sur Android, miroir auto dans Documents/NeuroCore/).';
+        return;
+      }
+      const parts = [];
+      if (st.mediastoreSupported) parts.push('Documents/NeuroCore/ actif');
+      else parts.push('API ' + (st.apiLevel || '?') + ' : utilise un dossier SAF');
+      if (st.safFolderLabel) parts.push('SAF : ' + st.safFolderLabel);
+      if (st.lastExternalSaveAt && st.lastExternalSaveAt > 0) {
+        parts.push('dernière copie ' + new Date(st.lastExternalSaveAt).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }));
+      }
+      line.textContent = '📁 Sauvegarde externe : ' + parts.join(' · ');
+    } catch (e) {
+      line.textContent = '📁 Sauvegarde externe : prête.';
+    }
+  }
+
+  async function handleOneTapRestore() {
+    if (saveManager.isRestoring) { toast('Restauration déjà en cours…'); return; }
+    const np = saveManager._getNativePlugin();
+    if (np && typeof np.pickRestoreFile === 'function') {
+      try {
+        const res = await saveManager.pickRestoreBackupFile();
+        if (res && res.ok) {
+          if ($('emptyBrainRecoveryBar')) $('emptyBrainRecoveryBar').classList.remove('show');
+          refreshAll();
+          if (typeof syncVoiceControlsFromPrefs === 'function') syncVoiceControlsFromPrefs();
+          if (typeof syncFreeSpeechUI === 'function') syncFreeSpeechUI();
+          if (typeof bindCuriosityCallbacks === 'function') { bindCuriosityCallbacks(); syncCuriosityControlsFromEngine(); }
+          if (typeof bindCameraCallbacks === 'function') { bindCameraCallbacks(); syncCameraUI(); }
+          if (typeof bindPortalCallbacks === 'function') { bindPortalCallbacks(); renderPortalUI(); }
+          renderSnapshotsList();
+          refreshExternalBackupUI();
+          toast('📂 Sauvegarde « ' + res.name + ' » restaurée (' + (res.summary ? res.summary.words : 0) + ' mots) !');
+        } else if (res && res.cancelled) {
+          toast('Sélection annulée.');
+        } else {
+          toast('Impossible de lire ce fichier de sauvegarde.');
+        }
+      } catch (e) {
+        toast('Erreur récupération : ' + (e && e.message ? e.message : 'fichier invalide'));
+      }
+    } else if ($('fileImport')) {
+      $('fileImport').click();
+    }
+  }
+
+  if ($('btnPickSafFolder')) $('btnPickSafFolder').addEventListener('click', async () => {
+    const res = await saveManager.pickExternalBackupFolder();
+    if (res && res.ok) {
+      toast('📁 Dossier SAF configuré (' + (res.label || 'OK') + ').');
+      refreshExternalBackupUI();
+    } else if (res && res.cancelled) {
+      toast('Sélection de dossier annulée.');
+    } else {
+      toast('Dossier SAF disponible sur l’application Android (utilise Exporter JSON ici).');
+    }
+  });
+  if ($('btnPickRestoreFile')) $('btnPickRestoreFile').addEventListener('click', handleOneTapRestore);
+  if ($('btnEmptyRecoverFile')) $('btnEmptyRecoverFile').addEventListener('click', handleOneTapRestore);
+  if ($('btnEmptyRecoverDismiss')) $('btnEmptyRecoverDismiss').addEventListener('click', () => {
+    if ($('emptyBrainRecoveryBar')) $('emptyBrainRecoveryBar').classList.remove('show');
+  });
+  refreshExternalBackupUI();
+
+  /* =========================================================================
+   * Porte Web — Promenade libre sur Internet (v1.14, OFF au démarrage)
+   * ========================================================================= */
+  function openPortalExternalUrl(url) {
+    if (!url) return;
+    const v = window.NeuroCore.validatePublicUrl(url);
+    if (!v.ok) { toast('Lien non autorisé.'); return; }
+    const np = saveManager._getNativePlugin();
+    if (np && typeof np.openExternalUrl === 'function') {
+      np.openExternalUrl({ url: v.url }).catch(() => window.open(v.url, '_blank', 'noopener,noreferrer'));
+    } else {
+      window.open(v.url, '_blank', 'noopener,noreferrer');
+    }
+  }
+
+  function renderPortalUI() {
+    if (!engine.portal) return;
+    const st = engine.portal.getStatus();
+    if ($('gremlinPortalPill')) {
+      $('gremlinPortalPill').textContent = st.strolling
+        ? '🌐 Promenade en cours…'
+        : (st.autoEnabled ? ('🌐 Porte Web : ON (' + st.sessionHops + '/' + st.maxHops + ')') : (st.outOfHome ? '🚪 Porte Web : Sorti' : '🚪 Porte Web : Maison'));
+      $('gremlinPortalPill').classList.toggle('saved', st.autoEnabled || st.outOfHome);
+    }
+    if ($('portalModeSelect') && $('portalModeSelect').value !== st.mode) {
+      $('portalModeSelect').value = st.mode;
+    }
+    if ($('btnPortalAuto')) {
+      $('btnPortalAuto').textContent = st.autoEnabled ? '🚶 Promener : ON' : '🚶 Promener : OFF';
+      $('btnPortalAuto').setAttribute('aria-pressed', st.autoEnabled ? 'true' : 'false');
+      $('btnPortalAuto').classList.toggle('btn-primary', st.autoEnabled);
+    }
+    if ($('btnFsPortal')) {
+      $('btnFsPortal').classList.toggle('active', st.autoEnabled || st.outOfHome);
+    }
+    if ($('btnFsPortalAuto')) {
+      $('btnFsPortalAuto').textContent = st.autoEnabled ? '🚶 Auto ON' : '🚶 Auto OFF';
+      $('btnFsPortalAuto').classList.toggle('active', st.autoEnabled);
+    }
+    if ($('portalStatusLine')) {
+      $('portalStatusLine').textContent = st.lastStatusNote || 'Porte fermée · Gremlin à la maison.';
+    }
+    if ($('portalCurrentCard')) {
+      if (st.currentStop) {
+        $('portalCurrentCard').style.display = 'flex';
+        if ($('portalCurTitle')) $('portalCurTitle').textContent = st.currentStop.title;
+        if ($('portalCurDomain')) $('portalCurDomain').textContent = st.currentStop.domain;
+        if ($('portalCurExcerpt')) $('portalCurExcerpt').textContent = st.currentStop.excerpt || '';
+        if ($('portalCurReaction')) $('portalCurReaction').textContent = '💭 ' + (st.currentStop.reaction || '');
+        if ($('portalCurMeta')) $('portalCurMeta').textContent = '+' + (st.currentStop.newWords || 0) + ' mots · ' + (st.currentStop.linksCount || 0) + ' liens';
+      } else {
+        $('portalCurrentCard').style.display = 'none';
+      }
+    }
+    if ($('fsPortalStopInfo')) {
+      if (st.currentStop) {
+        $('fsPortalStopInfo').innerHTML = '<strong>' + esc(st.currentStop.title) + '</strong> <span class="portal-domain-chip">' + esc(st.currentStop.domain) + '</span><br>' + esc(st.currentStop.reaction || st.currentStop.excerpt || '');
+      } else {
+        $('fsPortalStopInfo').textContent = st.lastStatusNote || 'Porte fermée · Gremlin à la maison.';
+      }
+    }
+    // Mes portes (favoris)
+    if ($('portalBookmarksList')) {
+      const box = $('portalBookmarksList');
+      box.innerHTML = '';
+      (st.bookmarks || []).forEach((bm) => {
+        const chip = document.createElement('span');
+        chip.className = 'portal-bm-chip';
+        const lbl = document.createElement('span');
+        lbl.textContent = '🚪 ' + bm.label;
+        lbl.addEventListener('click', () => {
+          if ($('portalUrlInput')) $('portalUrlInput').value = bm.url;
+          runPortalEnter(bm.url);
+        });
+        const del = document.createElement('button');
+        del.type = 'button';
+        del.className = 'portal-bm-del';
+        del.textContent = '×';
+        del.title = 'Retirer cette porte';
+        del.addEventListener('click', (e) => {
+          e.stopPropagation();
+          engine.portal.removeBookmark(bm.url);
+          scheduleAutoSave();
+        });
+        chip.appendChild(lbl);
+        chip.appendChild(del);
+        box.appendChild(chip);
+      });
+    }
+    // Carnet de promenade
+    if ($('portalLogList')) {
+      const box = $('portalLogList');
+      const logs = st.portalLog || [];
+      if (!logs.length) {
+        box.innerHTML = '<div class="hint">Le Gremlin n’est pas encore sorti par la Porte Web.</div>';
+      } else {
+        box.innerHTML = '';
+        logs.slice(0, 12).forEach((it) => {
+          const card = document.createElement('div');
+          card.className = 'portal-log-item';
+          card.innerHTML = '<div class="portal-log-top"><strong>' + esc(it.title) + '</strong><span class="portal-domain-chip">' + esc(it.domain) + '</span></div>'
+            + '<div class="hint" style="margin:0;color:#cbd5e1;">' + esc((it.excerpt || '').slice(0, 140)) + '</div>'
+            + '<div class="portal-log-top"><span class="hint" style="margin:0;">+' + (it.newWords || 0) + ' mots · ' + esc(it.sourceLabel || it.source) + '</span><button type="button" class="btn btn-sm" data-open-url="' + esc(it.url) + '">🌐 Ouvrir</button></div>';
+          const btn = card.querySelector('[data-open-url]');
+          if (btn) btn.addEventListener('click', () => openPortalExternalUrl(it.url));
+          box.appendChild(card);
+        });
+      }
+    }
+  }
+
+  function bindPortalCallbacks() {
+    if (!engine.portal) return;
+    engine.portal.onUpdate = () => renderPortalUI();
+    engine.portal.onDiscovery = (entry) => {
+      if ($('emptyBrainRecoveryBar')) $('emptyBrainRecoveryBar').classList.remove('show');
+      scheduleAutoSave();
+      refreshAll();
+      if (typeof syncFreeSpeechUI === 'function') syncFreeSpeechUI();
+      if (entry && entry.reaction && typeof showFsSpeech === 'function') {
+        showFsSpeech('🌐 ' + entry.title + ' — ' + entry.reaction);
+      }
+    };
+  }
+
+  async function runPortalEnter(url) {
+    if (saveManager.isRestoring) { toast('Restauration du cerveau en cours…'); return; }
+    if (!engine.portal) return;
+    const target = String(url || '').trim();
+    if (!target) { toast('Saisis une URL publique (https://…).'); return; }
+    const res = await engine.portal.enterUrl(target);
+    if (res && res.ok) {
+      toast('🌐 Découvert : ' + res.entry.title + ' (+' + res.entry.newWords + ' mots)');
+    } else if (res && res.reason) {
+      toast('Porte Web : ' + res.reason);
+    }
+  }
+
+  async function runPortalNext() {
+    if (saveManager.isRestoring) { toast('Restauration du cerveau en cours…'); return; }
+    if (!engine.portal) return;
+    const res = await engine.portal.strollNext({ manual: true });
+    if (res && res.ok) {
+      toast('🚶 Étape : ' + res.entry.title + ' (+' + res.entry.newWords + ' mots)');
+    } else if (res && res.reason && res.reason !== 'busy') {
+      toast('Porte Web : ' + res.reason);
+    }
+  }
+
+  if ($('gremlinPortalPill')) $('gremlinPortalPill').addEventListener('click', () => {
+    const dr = $('drawerPortal');
+    if (dr) { dr.open = true; dr.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }
+  });
+  if ($('btnPortalEnter')) $('btnPortalEnter').addEventListener('click', () => runPortalEnter($('portalUrlInput') ? $('portalUrlInput').value : ''));
+  if ($('portalUrlInput')) $('portalUrlInput').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); runPortalEnter($('portalUrlInput').value); }
+  });
+  if ($('btnPortalAddBm')) $('btnPortalAddBm').addEventListener('click', () => {
+    const raw = $('portalUrlInput') ? $('portalUrlInput').value.trim() : '';
+    const r = engine.portal.addBookmark(raw);
+    if (r && r.ok) { toast('⭐ Porte ajoutée aux favoris.'); scheduleAutoSave(); }
+    else toast(r && r.reason ? r.reason : 'URL invalide.');
+  });
+  if ($('portalModeSelect')) $('portalModeSelect').addEventListener('change', (e) => {
+    engine.portal.setConfig({ mode: e.target.value });
+    scheduleAutoSave();
+  });
+  if ($('btnPortalAuto')) $('btnPortalAuto').addEventListener('click', () => {
+    if (saveManager.isRestoring) { toast('Restauration du cerveau en cours…'); return; }
+    if (engine.portal.autoEnabled) { engine.portal.stopAuto(); toast('Promenade automatique arrêtée.'); }
+    else { engine.portal.startAuto({ immediate: true }); toast('🚶 Promenade libre démarrée !'); }
+  });
+  if ($('btnPortalNext')) $('btnPortalNext').addEventListener('click', runPortalNext);
+  if ($('btnPortalHome')) $('btnPortalHome').addEventListener('click', () => {
+    engine.portal.goHome();
+    toast('🏠 Le Gremlin est rentré à la maison.');
+  });
+  if ($('btnPortalOpenExt')) $('btnPortalOpenExt').addEventListener('click', () => {
+    const cur = engine.portal && engine.portal.currentStop;
+    if (cur && cur.url) openPortalExternalUrl(cur.url);
+  });
+
+  // Plein écran — Porte Web drawer
+  if ($('btnFsPortal')) $('btnFsPortal').addEventListener('click', () => {
+    const dr = $('fsPortalDrawer');
+    if (dr) {
+      const isOpen = dr.classList.toggle('open');
+      if ($('gremlinFs')) $('gremlinFs').classList.toggle('portal-open', isOpen);
+      renderPortalUI();
+    }
+  });
+  if ($('btnFsPortalClose')) $('btnFsPortalClose').addEventListener('click', () => {
+    if ($('fsPortalDrawer')) $('fsPortalDrawer').classList.remove('open');
+    if ($('gremlinFs')) $('gremlinFs').classList.remove('portal-open');
+  });
+  if ($('btnFsPortalEnter')) $('btnFsPortalEnter').addEventListener('click', () => runPortalEnter($('fsPortalUrl') ? $('fsPortalUrl').value : ''));
+  if ($('btnFsPortalAuto')) $('btnFsPortalAuto').addEventListener('click', () => {
+    if (engine.portal.autoEnabled) { engine.portal.stopAuto(); showFsToast('🚶 Promenade arrêtée'); }
+    else { engine.portal.startAuto({ immediate: true }); showFsToast('🌐 Promenade libre ON'); }
+  });
+  if ($('btnFsPortalNext')) $('btnFsPortalNext').addEventListener('click', runPortalNext);
+  if ($('btnFsPortalOpen')) $('btnFsPortalOpen').addEventListener('click', () => {
+    const cur = engine.portal && engine.portal.currentStop;
+    if (cur && cur.url) openPortalExternalUrl(cur.url);
+  });
+  if ($('btnFsPortalHome')) $('btnFsPortalHome').addEventListener('click', () => {
+    engine.portal.goHome();
+    showFsToast('🏠 Retour à la maison');
+  });
+
+  bindPortalCallbacks();
+  renderPortalUI();
 
 })();
 </script>

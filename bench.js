@@ -1928,6 +1928,157 @@ function test20() {
   console.log('');
 }
 
+
+/* ---------------------------------------------------------------------------
+ * TEST 21 : Persistance STC sans perte, Garde démarrage, Backup externe & Porte Web (v1.14)
+ * --------------------------------------------------------------------------- */
+async function test21() {
+  console.log('TEST 21 — Persistance STC sans perte, Garde démarrage, Backup externe & Porte Web (v1.14)');
+
+  // 1. Sérialisation STC complète sans perte sur les 4 réseaux SNN
+  const eng = new NeuroCoreEngine({ seed: 2026 });
+  if (typeof eng.gremlin.loadFrenchStarterPack === 'function') eng.gremlin.loadFrenchStarterPack();
+  eng.sequence.learnSequence('le soleil illumine les montagnes et les océans bleus de la terre', { epochs: 4 });
+  const rng = new SeededRNG(2101);
+  eng.pattern.trainPattern(generateShapeGrid('O', rng, 0.05));
+  eng.pattern.trainPattern(generateShapeGrid('+', rng, 0.05));
+  for (let i = 0; i < 30; i++) eng.anomaly.observe(45 + 6 * Math.sin(i * 0.3), { learn: true });
+  for (let i = 0; i < 30; i++) eng.agent.step({ learn: true });
+  eng.gremlin.consolidateSleepAll(3);
+
+  const healthBefore = eng.getSynapticHealth();
+  const rawJson = eng.exportBrain();
+  const eng2 = new NeuroCoreEngine({ seed: 999 });
+  eng2.importBrain(rawJson);
+  const healthAfter = eng2.getSynapticHealth();
+
+  let maxWBaseDiff = 0, maxConsolDiff = 0, maxTagDiff = 0, maxESlowDiff = 0, totalSynsChecked = 0;
+  for (const mod of ['sequence', 'pattern', 'anomaly', 'agent']) {
+    const sA = eng[mod].net.synapses.filter(s => s.alive);
+    const sB = eng2[mod].net.synapses.filter(s => s.alive);
+    for (let i = 0; i < Math.min(sA.length, sB.length); i++) {
+      totalSynsChecked++;
+      maxWBaseDiff = Math.max(maxWBaseDiff, Math.abs((sA[i].wBase ?? sA[i].w) - (sB[i].wBase ?? sB[i].w)));
+      maxConsolDiff = Math.max(maxConsolDiff, Math.abs((sA[i].consol || 0) - (sB[i].consol || 0)));
+      maxTagDiff = Math.max(maxTagDiff, Math.abs((sA[i].tag || 0) - (sB[i].tag || 0)));
+      maxESlowDiff = Math.max(maxESlowDiff, Math.abs((sA[i].eSlow || 0) - (sB[i].eSlow || 0)));
+    }
+  }
+  const stcZeroLossOk = maxWBaseDiff <= 0.001 && maxConsolDiff <= 0.001 && maxTagDiff <= 0.001 && maxESlowDiff <= 0.001 &&
+    Math.abs(healthBefore.meanConsolidation - healthAfter.meanConsolidation) <= 0.0005;
+
+  // 2. Garde de démarrage anti-écrasement + récupération automatique depuis backup externe (MediaStore/SAF)
+  let extSavedContent = null;
+  const mockNative = {
+    async saveBackup() { return { ok: true }; },
+    async loadBackup() { return { found: false }; },
+    async saveExternalBackup({ content }) { extSavedContent = content; return { ok: true, mediastoreOk: true, savedAt: Date.now() }; },
+    async loadExternalBackup() {
+      await new Promise(r => setTimeout(r, 25));
+      return extSavedContent ? { found: true, source: 'mediastore', content: extSavedContent } : { found: false };
+    }
+  };
+  const emptyAdapters = [{
+    name: 'mem', label: 'Mémoire', available: () => true,
+    get: async () => null, put: async () => true, remove: async () => {}
+  }];
+  const mgrA = new NeuroCore.NeuroSaveManager(eng, { adapters: emptyAdapters, nativePlugin: mockNative, externalMirrorMinMs: 0 });
+  const manualRes = await mgrA.flushNow({ reason: 'manual', force: true });
+  const extMirrorOk = !!(manualRes && manualRes.ok && extSavedContent && extSavedContent.length > 1000);
+
+  const freshEng = new NeuroCoreEngine({ seed: 111 });
+  const mgrB = new NeuroCore.NeuroSaveManager(freshEng, { adapters: emptyAdapters, nativePlugin: mockNative });
+  const loadP = mgrB.loadBest();
+  const guardBlockedDirty = mgrB.isRestoring === true && mgrB.markDirty() === false;
+  const guardFlushRes = await mgrB.flushNow({ reason: 'auto' });
+  const guardBlockedFlush = guardFlushRes && guardFlushRes.reason === 'restoring';
+  const recRes = await loadP;
+  const extRecoverOk = !!(recRes && recRes.restored && recRes.recoveredFromExternal &&
+    freshEng.sequence.idToToken.length === eng.sequence.idToToken.length &&
+    mgrB.isRestoring === false);
+
+  // 3. Porte Web (WebPortalEngine) : OFF à froid, anti-SSRF strict, HTML sûr, promenade lien-par-lien & persistance
+  const portal = eng.portal;
+  const coldOffOk = portal && portal.autoEnabled === false && portal.outOfHome === false && portal.strolling === false;
+
+  const validUrlOk = NeuroCore.validatePublicUrl('https://fr.wikivoyage.org/wiki/Paris').ok === true;
+  const badUrls = [
+    'file:///etc/passwd',
+    'javascript:alert(1)',
+    'data:text/html,<h1>x</h1>',
+    'http://127.0.0.1/admin',
+    'http://localhost:8080/',
+    'http://10.0.0.1/',
+    'http://192.168.1.42/',
+    'http://172.16.0.5/',
+    'http://169.254.169.254/latest/meta-data/',
+    'http://100.64.0.1/',
+    'http://[::1]/',
+    'http://[fc00::1]/',
+    'http://2130706433/',
+    'https://example.org/image.png'
+  ];
+  const ssrfBlockedAll = badUrls.every(u => NeuroCore.validatePublicUrl(u).ok === false);
+
+  const parsedHtml = NeuroCore.parseSafeHtml(
+    '<html><head><title>Astronomie &amp; Étoiles</title><script>evil()</script><style>body{}</style></head>' +
+    '<body><main>Les nébuleuses forment de nouvelles étoiles lumineuses dans la galaxie.</main>' +
+    '<a href="https://example.org/galaxie">Découvrir les galaxies</a>' +
+    '<a href="javascript:alert(1)">Piège</a>' +
+    '<a href="http://127.0.0.1/secret">Local</a></body></html>',
+    'https://example.org/nebuleuse'
+  );
+  const htmlSafeOk = parsedHtml.title === 'Astronomie & Étoiles' &&
+    !parsedHtml.text.includes('evil') &&
+    parsedHtml.links.length === 1 &&
+    parsedHtml.links[0].url === 'https://example.org/galaxie';
+
+  // Simulation d'une promenade réelle sur 2 étapes liées (offline, déterministe)
+  const pages = {
+    'https://example.org/nebuleuse': '<html><head><title>Nébuleuse</title></head><body><p>Une nébuleuse est un immense nuage interstellaire de poussières cosmiques et de gaz ionisé.</p><a href="https://example.org/galaxie">Galaxie spirale</a></body></html>',
+    'https://example.org/galaxie': '<html><head><title>Galaxie spirale</title></head><body><p>Une galaxie spirale rassemble des milliards d étoiles en rotation autour d un noyau lumineux.</p></body></html>'
+  };
+  const walkEng = new NeuroCoreEngine({ seed: 2102 });
+  walkEng.portal.fetchImpl = async (url) => ({
+    ok: !!pages[url],
+    status: pages[url] ? 200 : 404,
+    url,
+    text: async () => pages[url] || ''
+  });
+  walkEng.portal.setConfig({ mode: 'open' });
+  const r1 = await walkEng.portal.enterUrl('https://example.org/nebuleuse');
+  const r2 = await walkEng.portal.strollNext({ manual: true });
+  const walkOk = !!(r1.ok && r2.ok &&
+    r1.entry.title === 'Nébuleuse' &&
+    r2.entry.title === 'Galaxie spirale' &&
+    walkEng.portal.portalLog.length === 2 &&
+    walkEng.portal.visitedUrls.has('https://example.org/nebuleuse') &&
+    walkEng.portal.visitedUrls.has('https://example.org/galaxie') &&
+    walkEng.sequence.idToToken.length >= 10);
+
+  // Persistance JSON v1.14 (portalLog + bookmarks + autoEnabled forcé OFF au rechargement)
+  walkEng.portal.addBookmark('https://example.org/nebuleuse', 'Nébuleuse');
+  walkEng.portal.autoEnabled = true;
+  const walkJson = walkEng.exportBrain();
+  walkEng.portal.goHome();
+  const walkRestored = new NeuroCoreEngine({ seed: 1 });
+  walkRestored.importBrain(walkJson);
+  const portalPersistOk = walkRestored.portal.autoEnabled === false &&
+    walkRestored.portal.portalLog.length === 2 &&
+    walkRestored.portal.bookmarks.some(bm => bm.url === 'https://example.org/nebuleuse') &&
+    walkRestored.portal.visitedUrls.has('https://example.org/galaxie');
+
+  console.log('  STC sans perte (' + totalSynsChecked + ' synapses) : maxΔ wBase=' + maxWBaseDiff.toFixed(4) + ', consol=' + maxConsolDiff.toFixed(4) + ', tag=' + maxTagDiff.toFixed(4) + ', eSlow=' + maxESlowDiff.toFixed(4) + ' | JSON=' + (rawJson.length / 1024).toFixed(1) + ' Ko');
+  console.log('  Porte Web : SSRF ' + badUrls.length + '/' + badUrls.length + ' bloquées | promenade 2 étapes (' + walkEng.sequence.idToToken.length + ' mots appris)');
+
+  check('Sérialisation STC complète sans perte (wBase/consol/tag/eSlow) sur les 4 réseaux', stcZeroLossOk);
+  check('Garde de démarrage anti-écrasement pendant loadBest() + miroir & récupération externe auto', extMirrorOk && guardBlockedDirty && guardBlockedFlush && extRecoverOk);
+  check('Porte Web OFF au démarrage + anti-SSRF strict (' + badUrls.length + ' URL dangereuses bloquées)', coldOffOk && validUrlOk && ssrfBlockedAll);
+  check('Extraction HTML sûre (sans script/style/liens locaux) & promenade lien-par-lien SNN', htmlSafeOk && walkOk);
+  check('Persistance JSON v1.14 (portalLog, bookmarks, anti-répétition, auto OFF à froid)', portalPersistOk);
+  console.log('');
+}
+
 test7().then(async () => {
   test8();
   await test9();
@@ -1942,8 +2093,9 @@ test7().then(async () => {
   await test18();
   test19();
   test20();
+  await test21();
   console.log('====================================================================');
-  console.log('  RÉSULTAT GLOBAL : ' + (allPassed ? 'TOUS LES BENCHMARKS RÉUSSIS (20/20)' : 'CERTAINS TESTS ONT ÉCHOUÉ'));
+  console.log('  RÉSULTAT GLOBAL : ' + (allPassed ? 'TOUS LES BENCHMARKS RÉUSSIS (21/21)' : 'CERTAINS TESTS ONT ÉCHOUÉ'));
   console.log('====================================================================');
   process.exit(allPassed ? 0 : 1);
 }).catch((e) => {

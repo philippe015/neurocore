@@ -22,7 +22,7 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
 
-  const VERSION = '1.13.0';
+  const VERSION = '1.14.0';
   function round4(v) { return typeof v === 'number' && Number.isFinite(v) ? Math.round(v * 10000) / 10000 : 0; }
 
   function clamp(v, lo, hi) {
@@ -1052,25 +1052,23 @@
       for (let i = 0; i < this.synapses.length; i++) {
         const s = this.synapses[i];
         if (!s.alive) continue;
-        const hasSTC = (s.consol || 0) >= 0.12 || (s.tag || 0) >= 0.30 || Math.abs(s.eSlow || 0) >= 0.12;
         const r3 = v => Math.round(v * 1000) / 1000;
-        if (hasSTC) {
-          aliveSyns.push([
-            s.pre, s.post, s.w, s.wMax, s.delay,
-            s.plastic ? 1 : 0, s.modulatory ? 1 : 0,
-            r3(s.u), r3(s.x), r3(s.e), r3(s.activity), s.age,
-            r3(s.wBase !== undefined ? s.wBase : s.w),
-            Math.round((s.consol || 0) * 100) / 100,
-            Math.round((s.tag || 0) * 100) / 100,
-            Math.round((s.eSlow || 0) * 100) / 100
-          ]);
-        } else {
-          aliveSyns.push([
-            s.pre, s.post, s.w, s.wMax, s.delay,
-            s.plastic ? 1 : 0, s.modulatory ? 1 : 0,
-            r3(s.u), r3(s.x), r3(s.e), r3(s.activity), s.age
-          ]);
-        }
+        const r4 = v => Math.round(v * 10000) / 10000;
+        const wb = r3(s.wBase !== undefined ? s.wBase : s.w);
+        const co = r3(s.consol || 0);
+        const tg = r3(s.tag || 0);
+        const es = r3(s.eSlow || 0);
+        // v1.14 : sérialisation STC complète sans seuil + coupe des zéros finaux (compatible fromJSON)
+        const row = [
+          s.pre, s.post, s.w, s.wMax === this.wMax ? 0 : s.wMax, s.delay,
+          s.plastic ? 1 : 0, s.modulatory ? 1 : 0,
+          Math.abs(s.u - this.stpU0) < 1e-4 ? 0 : r3(s.u), r3(s.x), r3(s.e), r3(s.activity), s.age
+        ];
+        if (es !== 0) row.push(wb, co, tg, es);
+        else if (tg !== 0) row.push(wb, co, tg);
+        else if (co !== 0) row.push(wb, co);
+        else if (Math.abs(wb - s.w) > 1e-4) row.push(wb);
+        aliveSyns.push(row);
       }
       return {
         rng: this.rng.toJSON(),
@@ -1156,7 +1154,7 @@
       for (let i = 0; i < data.synapses.length; i++) {
         const a = data.synapses[i];
         const idx = net.addSynapse(a[0], a[1], {
-          w: a[2], wMax: a[3], delay: a[4],
+          w: a[2], wMax: a[3] || net.wMax, delay: a[4],
           plastic: !!a[5], modulatory: !!a[6],
           wBase: a.length >= 13 ? a[12] : a[2],
           consol: a.length >= 14 ? a[13] : 0,
@@ -1164,7 +1162,7 @@
           eSlow: a.length >= 16 ? a[15] : 0
         });
         const s = net.synapses[idx];
-        s.u = a[7]; s.x = a[8]; s.e = a[9]; s.activity = a[10]; s.age = a[11];
+        s.u = a[7] || net.stpU0; s.x = a[8]; s.e = a[9]; s.activity = a[10]; s.age = a[11];
       }
       return net;
     }
@@ -6102,6 +6100,7 @@
       this.gremlin = new GremlinCreature(this, o.gremlin || {});
       this.curiosity = new CuriosityEngine(this, o.curiosity || {});
       this.camera = new CameraVisionEngine(this, o.camera || {});
+      this.portal = new WebPortalEngine(this, o.portal || {});
     }
 
     getTelemetry() {
@@ -6191,7 +6190,8 @@
         web: this.web.toJSON(),
         gremlin: this.gremlin.toJSON(),
         curiosity: this.curiosity.toJSON(),
-        camera: this.camera.toJSON()
+        camera: this.camera.toJSON(),
+        portal: this.portal ? this.portal.toJSON() : null
       };
     }
 
@@ -6214,6 +6214,7 @@
       this.gremlin = GremlinCreature.fromJSON(this, data.gremlin || null);
       this.curiosity = CuriosityEngine.fromJSON(this, data.curiosity || null);
       this.camera = CameraVisionEngine.fromJSON(this, data.camera || null);
+      this.portal = WebPortalEngine.fromJSON(this, data.portal || null);
       return true;
     }
 
@@ -6564,48 +6565,67 @@
       this.keys = ['current', 'backup_1', 'backup_2', 'backup_3'];
       this.onStatusChange = typeof o.onStatusChange === 'function' ? o.onStatusChange : null;
 
+      this._injectedNative = o.nativePlugin || null;
+      this.externalMirrorMinMs = o.externalMirrorMinMs !== undefined ? o.externalMirrorMinMs : 60000;
+      this.externalFilename = o.externalFilename || 'neurocore-cerveau.json';
       // Adaptateurs injectables (pour tests Node.js déterministes) ou auto-détectés
       this.adapters = o.adapters || this._createDefaultAdapters(o.nativePlugin);
 
       this.dirty = false;
+      this.isRestoring = false;
+      this._bootRestorePromise = null;
       this._debounceTimer = null;
       this._periodicTimer = null;
       this._saving = false;
       this._lastChecksum = null;
       this._lastSavedAt = null;
+      this._lastExternalSaveAt = 0;
+      this._lastExternalStatus = null;
       this._lastLayers = [];
       this._lastRecovery = null;
     }
 
+    _getNativePlugin() {
+      if (this._injectedNative) return this._injectedNative;
+      try {
+        if (typeof window !== 'undefined' && window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.GremlinNative) {
+          return window.Capacitor.Plugins.GremlinNative;
+        }
+      } catch (e) {}
+      return null;
+    }
+
     _createDefaultAdapters(injectedNative) {
       const list = [];
-      // Couche Android native (Capacitor GremlinNativePlugin)
-      let nativePlugin = injectedNative || null;
-      if (!nativePlugin) {
-        try {
-          if (typeof window !== 'undefined' && window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.GremlinNative) {
-            nativePlugin = window.Capacitor.Plugins.GremlinNative;
-          }
-        } catch (e) {}
-      }
-      if (nativePlugin && typeof nativePlugin.saveBackup === 'function' && typeof nativePlugin.loadBackup === 'function') {
-        list.push({
-          name: 'native',
-          label: 'Android natif',
-          available: () => true,
-          put: async (key, json) => {
-            await nativePlugin.saveBackup({ key, json });
-            return true;
-          },
-          get: async (key) => {
-            const res = await nativePlugin.loadBackup({ key });
-            return (res && res.found && typeof res.json === 'string') ? res.json : null;
-          },
-          remove: async (key) => {
-            if (typeof nativePlugin.deleteBackup === 'function') await nativePlugin.deleteBackup({ key });
-          }
-        });
-      }
+      // Couche Android native dynamique (v1.14 : détecte aussi un pont Capacitor chargé tardivement)
+      const getNative = () => injectedNative || this._getNativePlugin();
+      list.push({
+        name: 'native',
+        label: 'Android natif',
+        available: () => {
+          const np = getNative();
+          return !!(np && typeof np.saveBackup === 'function' && typeof np.loadBackup === 'function');
+        },
+        put: async (key, json) => {
+          const np = getNative();
+          if (!np || typeof np.saveBackup !== 'function') return false;
+          await np.saveBackup({ key, content: json, json });
+          return true;
+        },
+        get: async (key) => {
+          const np = getNative();
+          if (!np || typeof np.loadBackup !== 'function') return null;
+          const res = await np.loadBackup({ key });
+          if (!res || !res.found) return null;
+          if (typeof res.content === 'string') return res.content;
+          if (typeof res.json === 'string') return res.json;
+          return null;
+        },
+        remove: async (key) => {
+          const np = getNative();
+          if (np && typeof np.deleteBackup === 'function') await np.deleteBackup({ key });
+        }
+      });
 
       // Couche IndexedDB
       if (typeof indexedDB !== 'undefined') {
@@ -6852,12 +6872,14 @@
     }
 
     markDirty() {
+      if (this.isRestoring) return false;
       this.dirty = true;
       this._emitStatus('dirty');
       clearTimeout(this._debounceTimer);
       this._debounceTimer = setTimeout(() => {
         this.flushNow({ reason: 'auto' });
       }, this.debounceMs);
+      return true;
     }
 
     startPeriodicSafetyNet() {
@@ -6878,7 +6900,7 @@
 
     /** Flush synchrone rapide (localStorage) pour beforeunload/pagehide, + async complet. */
     flushSyncFallback() {
-      if (!this.dirty) return false;
+      if (this.isRestoring || !this.dirty) return false;
       try {
         const { snap, json } = this.buildSnapshot('unload');
         const ls = this.adapters.find(a => a.sync && typeof a.putSync === 'function');
@@ -6898,6 +6920,7 @@
       const o = opts || {};
       clearTimeout(this._debounceTimer);
       this._debounceTimer = null;
+      if (this.isRestoring && !o.forceDuringRestore) return { ok: false, reason: 'restoring' };
       if (this._saving) return { ok: false, reason: 'busy' };
       if (!this.dirty && !o.force && !o.forceRotate && this._lastSavedAt > 0 && (o.skipIfClean || o.reason === 'idle' || o.reason === 'periodic' || o.reason === 'auto')) return { ok: true, skipped: true, reason: 'clean' };
       this._saving = true;
@@ -6926,8 +6949,16 @@
           this._lastChecksum = snap.checksum;
           this._lastSavedAt = snap.savedAt;
           this._lastLayers = okLayers;
-          this._emitStatus('saved', { bytes: json.length, checksum: snap.checksum, summary: snap.summary });
-          return { ok: true, layers: okLayers, savedAt: snap.savedAt, checksum: snap.checksum, bytes: json.length, summary: snap.summary };
+          const immediateExt = o.reason === 'manual' || o.reason === 'import' || o.reason === 'android_pause' || o.reason === 'visibility_hidden' || !!o.mirrorExternal;
+          const nowTs = Date.now();
+          let extResult = null;
+          if ((immediateExt || (nowTs - this._lastExternalSaveAt >= this.externalMirrorMinMs)) && (newRichness > 0 || o.force)) {
+            extResult = await this.saveExternalMirror({ force: !!o.force, content: this.engine.exportBrain() });
+          }
+          const finalLayers = extResult && extResult.ok ? okLayers.concat(['ext']) : okLayers;
+          this._lastLayers = finalLayers;
+          this._emitStatus('saved', { bytes: json.length, checksum: snap.checksum, summary: snap.summary, external: extResult });
+          return { ok: true, layers: finalLayers, savedAt: snap.savedAt, checksum: snap.checksum, bytes: json.length, summary: snap.summary, external: extResult };
         }
         this._emitStatus('error', { message: 'Aucune couche de stockage disponible.' });
         return { ok: false, reason: 'no_storage' };
@@ -6950,7 +6981,79 @@
      * Charge le meilleur snapshot valide parmi toutes les couches (Native, IDB, LS).
      * Si current est corrompu, restaure automatiquement le dernier backup_1..3 sain !
      */
+    async saveExternalMirror(opts) {
+      const o = opts || {};
+      const np = this._getNativePlugin();
+      if (!np || typeof np.saveExternalBackup !== 'function') return { ok: false, reason: 'unavailable' };
+      try {
+        const content = typeof o.content === 'string' ? o.content : this.engine.exportBrain();
+        const res = await np.saveExternalBackup({ filename: this.externalFilename, content });
+        if (res && res.ok) {
+          this._lastExternalSaveAt = res.savedAt || Date.now();
+          this._lastExternalStatus = res;
+        }
+        return res || { ok: false };
+      } catch (e) {
+        return { ok: false, reason: e && e.message ? e.message : 'error' };
+      }
+    }
+
+    async pickExternalBackupFolder() {
+      const np = this._getNativePlugin();
+      if (!np || typeof np.pickBackupFolder !== 'function') return { ok: false, reason: 'unavailable' };
+      const content = this.engine.exportBrain();
+      const res = await np.pickBackupFolder({ filename: this.externalFilename, content });
+      if (res && res.ok && res.wroteInitial) {
+        this._lastExternalSaveAt = Date.now();
+      }
+      return res || { ok: false };
+    }
+
+    async pickRestoreBackupFile() {
+      const np = this._getNativePlugin();
+      if (!np || typeof np.pickRestoreFile !== 'function') return { ok: false, reason: 'unavailable' };
+      const res = await np.pickRestoreFile({});
+      if (!res || !res.ok || typeof res.content !== 'string' || !res.content.trim()) {
+        return res || { ok: false };
+      }
+      const parsed = JSON.parse(res.content);
+      const brainObj = (parsed && parsed.format === 'neurocore-snapshot' && parsed.payload) ? parsed.payload : parsed;
+      this.engine.importBrain(brainObj);
+      this.dirty = true;
+      await this.flushNow({ reason: 'import', force: true, forceRotate: true, mirrorExternal: true });
+      return { ok: true, name: res.name || this.externalFilename, summary: this.buildSnapshot('summary').snap.summary };
+    }
+
+    async getExternalBackupStatus() {
+      const np = this._getNativePlugin();
+      if (!np || typeof np.getBackupStatus !== 'function') {
+        return { available: false, mediastoreSupported: false, safFolderLabel: '', lastExternalSaveAt: this._lastExternalSaveAt };
+      }
+      try {
+        const st = await np.getBackupStatus({});
+        return { available: true, ...(st || {}) };
+      } catch (e) {
+        return { available: false };
+      }
+    }
+
     async loadBest() {
+      if (this._bootRestorePromise) return this._bootRestorePromise;
+      this.isRestoring = true;
+      this._emitStatus('restoring');
+      const run = (async () => {
+        try {
+          return await this._loadBestInternal();
+        } finally {
+          this.isRestoring = false;
+          this._bootRestorePromise = null;
+        }
+      })();
+      this._bootRestorePromise = run;
+      return run;
+    }
+
+    async _loadBestInternal() {
       const cur = await this._readKeyBest('current');
       if (cur.best) {
         const ok = this.engine.importBrain(cur.best.payload);
@@ -6962,7 +7065,7 @@
           this._lastRecovery = null;
           // Si c'était un format hérité ou manquant sur une couche, propage proprement en v1.5
           if (cur.best.legacy) {
-            await this.flushNow({ reason: 'upgrade_v15', force: true });
+            await this.flushNow({ reason: 'upgrade_v15', force: true, forceDuringRestore: true });
           } else {
             // Auto-réparation silencieuse des couches vides/désynchronisées (ex. localStorage effacé)
             await this._writeAllLayers('current', cur.best.raw);
@@ -7000,6 +7103,37 @@
             summary: bestBackup.summary
           };
         }
+      }
+
+      // Couches internes vides → tenter une récupération automatique depuis Documents/NeuroCore/ ou dossier SAF
+      const np = this._getNativePlugin();
+      if (np && typeof np.loadExternalBackup === 'function') {
+        try {
+          const ext = await np.loadExternalBackup({ filename: this.externalFilename });
+          if (ext && ext.found && typeof ext.content === 'string' && ext.content.trim()) {
+            const parsed = JSON.parse(ext.content);
+            const brainObj = (parsed && parsed.format === 'neurocore-snapshot' && parsed.payload) ? parsed.payload : parsed;
+            if (brainObj && brainObj.format === 'neurocore-brain') {
+              const ok = this.engine.importBrain(brainObj);
+              if (ok) {
+                this.dirty = true;
+                await this.flushNow({ reason: 'external_recovery', force: true, forceDuringRestore: true });
+                const srcLabel = ext.source === 'saf' ? 'Dossier SAF' : 'Documents/NeuroCore/';
+                this._emitStatus('recovered', { recovery: { fromKey: 'external', source: ext.source || 'external', sourceLabel: srcLabel } });
+                return {
+                  restored: true,
+                  recoveredFromBackup: true,
+                  recoveredFromExternal: true,
+                  key: 'external',
+                  source: ext.source || 'external',
+                  sourceLabel: srcLabel,
+                  savedAt: Date.now(),
+                  summary: this.buildSnapshot('summary').snap.summary
+                };
+              }
+            }
+          }
+        } catch (e) {}
       }
 
       this._emitStatus('empty');
@@ -8896,6 +9030,682 @@
     }
   }
 
+
+  /* =========================================================================
+   * 13. WebPortalEngine (v1.14) — Porte Web / Promenade libre sur Internet
+   *     - OFF par défaut au démarrage (0 requête réseau au cold start)
+   *     - Validation URL stricte + blocage SSRF (IP privées/locales/CGNAT/loopback)
+   *     - Multi-sources : Promenade libre (mix), Web ouvert (URL + liens sortants),
+   *       Wikipédia FR, Wiktionnaire FR, Wikivoyage FR, Wikiquote FR
+   *     - Apprentissage SNN complet : SequenceLearner, dialogueMemory, workingMemory,
+   *       freeSpeechLog (réaction spontanée) + anti-répétition + Carnet de promenade
+   * ========================================================================= */
+  const PORTAL_BLOCKED_EXT_RE = /\.(png|jpe?g|gif|webp|svg|ico|bmp|mp4|webm|mp3|wav|ogg|pdf|zip|gz|tar|rar|7z|exe|apk|dmg|iso|woff2?|ttf|eot|css|js|map)(\?|$)/i;
+  const PORTAL_JUNK_PATH_RE = /\/(login|signin|signup|register|auth|oauth|logout|cart|checkout|privacy|cookies?|terms|legal|ads?|share|sharer|intent\/tweet|wp-admin|wp-login)/i;
+
+  function _isBlockedIPv4Literal(host) {
+    const m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(host);
+    if (!m) return false;
+    const b0 = Number(m[1]), b1 = Number(m[2]), b2 = Number(m[3]), b3 = Number(m[4]);
+    if (b0 > 255 || b1 > 255 || b2 > 255 || b3 > 255) return true;
+    if (b0 === 0 || b0 === 10 || b0 === 127) return true;
+    if (b0 === 169 && b1 === 254) return true;
+    if (b0 === 172 && b1 >= 16 && b1 <= 31) return true;
+    if (b0 === 192 && b1 === 168) return true;
+    if (b0 === 100 && b1 >= 64 && b1 <= 127) return true;
+    if (b0 === 198 && (b1 === 18 || b1 === 19)) return true;
+    if (b0 >= 224) return true;
+    return false;
+  }
+
+  function validatePublicUrl(rawUrl) {
+    const s = String(rawUrl || '').trim();
+    if (!s || s.length > 2048) return { ok: false, reason: 'URL vide ou trop longue' };
+    let u;
+    try {
+      u = new URL(s);
+    } catch (e) {
+      return { ok: false, reason: 'Format d’URL invalide' };
+    }
+    const proto = (u.protocol || '').toLowerCase();
+    if (proto !== 'https:' && proto !== 'http:') {
+      return { ok: false, reason: 'Seuls http:// et https:// sont autorisés' };
+    }
+    if (u.username || u.password) {
+      return { ok: false, reason: 'Identifiants dans l’URL interdits' };
+    }
+    const host = (u.hostname || '').toLowerCase().replace(/^\[|\]$/g, '');
+    if (!host) return { ok: false, reason: 'Nom d’hôte manquant' };
+    if (
+      host === 'localhost' ||
+      host.endsWith('.localhost') ||
+      host.endsWith('.local') ||
+      host.endsWith('.internal') ||
+      host.endsWith('.lan') ||
+      host.endsWith('.home.arpa')
+    ) {
+      return { ok: false, reason: 'Hôte local interdit' };
+    }
+    // IP numérique entière ou hexadécimale (ex. http://2130706433 ou 0x7f000001)
+    if (/^(0x[0-9a-f]+|\d+|0[0-7]+)$/i.test(host)) {
+      return { ok: false, reason: 'Adresse IP numérique brute interdite' };
+    }
+    if (_isBlockedIPv4Literal(host)) {
+      return { ok: false, reason: 'Adresse IP privée ou locale bloquée (anti-SSRF)' };
+    }
+    // IPv6 loopback, unspecified, ULA, link-local, IPv4-mapped
+    if (host.includes(':')) {
+      const h = host.toLowerCase();
+      if (
+        h === '::1' || h === '::' || h === '0:0:0:0:0:0:0:1' || h === '0:0:0:0:0:0:0:0' ||
+        h.startsWith('fc') || h.startsWith('fd') ||
+        h.startsWith('fe8') || h.startsWith('fe9') || h.startsWith('fea') || h.startsWith('feb') ||
+        h.startsWith('::ffff:') || h.startsWith('ff')
+      ) {
+        return { ok: false, reason: 'Adresse IPv6 locale/privée bloquée (anti-SSRF)' };
+      }
+    }
+    if (PORTAL_BLOCKED_EXT_RE.test(u.pathname || '')) {
+      return { ok: false, reason: 'Type de fichier média/binaire ignoré' };
+    }
+    u.hash = '';
+    return { ok: true, url: u.toString(), domain: host };
+  }
+
+  function parseSafeHtml(html, baseUrl) {
+    const raw = String(html || '');
+    let title = '';
+    let text = '';
+    const links = [];
+    const seenUrls = new Set();
+
+    const pushLink = (href, label) => {
+      if (links.length >= 25) return;
+      if (!href || /^\s*(#|mailto:|tel:|javascript:|data:|blob:)/i.test(href)) return;
+      let abs = '';
+      try {
+        abs = new URL(href, baseUrl).toString();
+      } catch (e) {
+        return;
+      }
+      const v = validatePublicUrl(abs);
+      if (!v.ok) return;
+      if (PORTAL_JUNK_PATH_RE.test(v.url)) return;
+      if (v.url === baseUrl || seenUrls.has(v.url)) return;
+      seenUrls.add(v.url);
+      const cleanLabel = String(label || '').replace(/\s+/g, ' ').trim().slice(0, 72) || v.domain;
+      links.push({ url: v.url, label: cleanLabel, domain: v.domain });
+    };
+
+    if (typeof DOMParser !== 'undefined') {
+      try {
+        const doc = new DOMParser().parseFromString(raw, 'text/html');
+        title = (doc.title || '').replace(/\s+/g, ' ').trim().slice(0, 120);
+        const anchors = doc.querySelectorAll('a[href]');
+        for (let i = 0; i < anchors.length && links.length < 25; i++) {
+          const a = anchors[i];
+          const href = a.getAttribute('href');
+          const lbl = (a.textContent || '').trim();
+          if (lbl.length >= 3) pushLink(href, lbl);
+        }
+        const junk = doc.querySelectorAll('script, style, noscript, svg, template, iframe, nav, footer, aside');
+        for (let i = 0; i < junk.length; i++) junk[i].remove();
+        const mainEl = doc.querySelector('article, main, [role="main"]') || doc.body;
+        text = (mainEl ? mainEl.textContent : '').replace(/\s+/g, ' ').trim();
+      } catch (e) {
+        text = '';
+      }
+    }
+
+    if (!text) {
+      const tm = /<title[^>]*>([\s\S]*?)<\/title>/i.exec(raw);
+      if (tm) title = decodeHtmlEntities(tm[1]).replace(/\s+/g, ' ').trim().slice(0, 120);
+      const ex = extractTextFromHtml(raw);
+      text = (typeof ex === 'string') ? ex : String((ex && ex.text) || '');
+      if (!title && ex && ex.title) title = String(ex.title).trim().slice(0, 120);
+      const linkRe = /<a\b[^>]*href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi;
+      let m;
+      while ((m = linkRe.exec(raw)) !== null && links.length < 25) {
+        const lbl = decodeHtmlEntities(m[2].replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim();
+        if (lbl.length >= 3) pushLink(m[1], lbl);
+      }
+    }
+
+    return {
+      title: title || (baseUrl ? baseUrl.replace(/^https?:\/\//i, '').slice(0, 60) : 'Page web'),
+      text: text.slice(0, 6000),
+      links
+    };
+  }
+
+  const PORTAL_WIKI_SOURCES = {
+    wiki:       { id: 'wiki',       label: 'Wikipédia FR',    host: 'fr.wikipedia.org',  badge: 'Wikipédia' },
+    wiktionary: { id: 'wiktionary', label: 'Wiktionnaire FR', host: 'fr.wiktionary.org', badge: 'Wiktionnaire' },
+    wikivoyage: { id: 'wikivoyage', label: 'Wikivoyage FR',   host: 'fr.wikivoyage.org', badge: 'Wikivoyage' },
+    wikiquote:  { id: 'wikiquote',  label: 'Wikiquote FR',    host: 'fr.wikiquote.org',  badge: 'Wikiquote' }
+  };
+
+  const PORTAL_DEFAULT_BOOKMARKS = [
+    { url: 'https://fr.wikivoyage.org/wiki/Accueil', label: 'Wikivoyage FR — Découvrir le monde' },
+    { url: 'https://fr.wiktionary.org/wiki/Wiktionnaire:Page_d%E2%80%99accueil', label: 'Wiktionnaire FR — Trésor des mots' },
+    { url: 'https://fr.wikiquote.org/wiki/Wikiquote:Accueil', label: 'Wikiquote FR — Idées & citations' }
+  ];
+
+  class WebPortalEngine {
+    constructor(engine, opts) {
+      const o = opts || {};
+      this.engine = engine;
+      this.mode = ['mix', 'open', 'wiki', 'wiktionary', 'wikivoyage', 'wikiquote'].includes(o.mode) ? o.mode : 'mix';
+      this.maxHops = clamp(Math.round(o.maxHops !== undefined ? o.maxHops : 6), 2, 15);
+      this.cooldownSec = clamp(Math.round(o.cooldownSec !== undefined ? o.cooldownSec : 40), 15, 120);
+      this.announceVoice = o.announceVoice !== undefined ? !!o.announceVoice : false;
+
+      // Toujours OFF au démarrage (0 requête réseau au cold start)
+      this.autoEnabled = false;
+      this.strolling = false;
+      this.outOfHome = false;
+      this._pausedByBackground = false;
+      this._timer = null;
+      this.sessionHops = 0;
+      this.currentStop = null;
+      this.lastError = null;
+      this.lastStatusNote = 'Porte fermée · Gremlin à la maison (0 requête au démarrage).';
+      this.discoveredLinks = []; // frontier [{ url, label, domain }]
+      this._mixIndex = 0;
+
+      this.visitedUrls = new Set(Array.isArray(o.visitedUrls) ? o.visitedUrls.slice(-800) : []);
+      this.visitedKeys = new Set(Array.isArray(o.visitedKeys) ? o.visitedKeys.slice(-800) : []);
+      this.fingerprints = new Set(Array.isArray(o.fingerprints) ? o.fingerprints.slice(-800) : []);
+      this.portalLog = Array.isArray(o.portalLog) ? o.portalLog.slice(0, 20) : [];
+      this._bookmarksCustomized = Array.isArray(o.bookmarks);
+      this.bookmarks = Array.isArray(o.bookmarks) && o.bookmarks.length > 0
+        ? o.bookmarks.slice(0, 20).map(b => ({ url: String(b.url || ''), label: String(b.label || b.url || '').slice(0, 72) })).filter(b => validatePublicUrl(b.url).ok)
+        : PORTAL_DEFAULT_BOOKMARKS.slice();
+
+      this.fetchImpl = typeof o.fetchImpl === 'function' ? o.fetchImpl : null;
+      this.nativePlugin = o.nativePlugin || null;
+      this.onUpdate = typeof o.onUpdate === 'function' ? o.onUpdate : null;
+      this.onDiscovery = typeof o.onDiscovery === 'function' ? o.onDiscovery : null;
+    }
+
+    _getNative() {
+      if (this.nativePlugin) return this.nativePlugin;
+      try {
+        if (typeof window !== 'undefined' && window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.GremlinNative) {
+          return window.Capacitor.Plugins.GremlinNative;
+        }
+      } catch (e) {}
+      return null;
+    }
+
+    _emit() {
+      if (typeof this.onUpdate === 'function') {
+        try { this.onUpdate(this.getStatus()); } catch (e) {}
+      }
+    }
+
+    setConfig(cfg) {
+      if (!cfg || typeof cfg !== 'object') return this.getStatus();
+      if (['mix', 'open', 'wiki', 'wiktionary', 'wikivoyage', 'wikiquote'].includes(cfg.mode)) this.mode = cfg.mode;
+      if (cfg.maxHops !== undefined) this.maxHops = clamp(Math.round(Number(cfg.maxHops) || 6), 2, 15);
+      if (cfg.cooldownSec !== undefined) this.cooldownSec = clamp(Math.round(Number(cfg.cooldownSec) || 40), 15, 120);
+      if (cfg.announceVoice !== undefined) this.announceVoice = !!cfg.announceVoice;
+      this._emit();
+      return this.getStatus();
+    }
+
+    addBookmark(rawUrl, label) {
+      const v = validatePublicUrl(rawUrl);
+      if (!v.ok) return { ok: false, reason: v.reason };
+      if (this.bookmarks.some(b => b.url === v.url)) {
+        return { ok: true, already: true, bookmark: this.bookmarks.find(b => b.url === v.url) };
+      }
+      const bm = { url: v.url, label: String(label || v.domain).trim().slice(0, 72) || v.domain };
+      this._bookmarksCustomized = true;
+      this.bookmarks.unshift(bm);
+      if (this.bookmarks.length > 20) this.bookmarks.length = 20;
+      this._emit();
+      return { ok: true, bookmark: bm };
+    }
+
+    removeBookmark(url) {
+      const before = this.bookmarks.length;
+      this._bookmarksCustomized = true;
+      this.bookmarks = this.bookmarks.filter(b => b.url !== url);
+      this._emit();
+      return this.bookmarks.length !== before;
+    }
+
+    _rememberVisit(url, title, excerpt) {
+      if (url) {
+        this.visitedUrls.add(url);
+        if (this.visitedUrls.size > 800) {
+          const first = this.visitedUrls.values().next().value;
+          this.visitedUrls.delete(first);
+        }
+      }
+      const key = canonicalTopicKey(title || '');
+      if (key) {
+        this.visitedKeys.add(key);
+        if (this.visitedKeys.size > 800) {
+          const first = this.visitedKeys.values().next().value;
+          this.visitedKeys.delete(first);
+        }
+      }
+      const fp = computeChecksum(canonicalTopicKey(String(excerpt || '').slice(0, 320)));
+      if (fp) {
+        this.fingerprints.add(fp);
+        if (this.fingerprints.size > 800) {
+          const first = this.fingerprints.values().next().value;
+          this.fingerprints.delete(first);
+        }
+      }
+    }
+
+    _isAlreadySeen(url, title, excerpt) {
+      if (url && this.visitedUrls.has(url)) return true;
+      const key = canonicalTopicKey(title || '');
+      if (key && this.visitedKeys.has(key)) return true;
+      if (excerpt) {
+        const fp = computeChecksum(canonicalTopicKey(String(excerpt).slice(0, 320)));
+        if (fp && this.fingerprints.has(fp)) return true;
+      }
+      return false;
+    }
+
+    async _fetchJson(url) {
+      const fn = this.fetchImpl || (typeof fetch === 'function' ? fetch : null);
+      if (!fn) throw new Error('fetch indisponible');
+      const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      const timer = ctrl ? setTimeout(() => ctrl.abort(), 8000) : null;
+      try {
+        const res = await fn(url, ctrl ? { signal: ctrl.signal } : undefined);
+        if (!res || !res.ok) throw new Error('HTTP ' + (res ? res.status : 'erreur'));
+        return await res.json();
+      } finally {
+        if (timer) clearTimeout(timer);
+      }
+    }
+
+    async _fetchWikimediaRandom(sourceId) {
+      const src = PORTAL_WIKI_SOURCES[sourceId] || PORTAL_WIKI_SOURCES.wiki;
+      const apiUrl = 'https://' + src.host + '/w/api.php?action=query&generator=random&grnnamespace=0&grnlimit=6&prop=extracts|info|links&exintro=1&explaintext=1&exchars=900&inprop=url&pllimit=15&plnamespace=0&format=json&origin=*';
+      const data = await this._fetchJson(apiUrl);
+      const pages = data && data.query && data.query.pages ? Object.values(data.query.pages) : [];
+      let chosen = null;
+      for (const p of pages) {
+        if (!p || !p.title || !p.extract || p.extract.trim().length < 60) continue;
+        if (isLowValueWikiTopic(p.title)) continue;
+        const pageUrl = p.fullurl || ('https://' + src.host + '/wiki/' + encodeURIComponent(p.title.replace(/ /g, '_')));
+        if (this._isAlreadySeen(pageUrl, p.title, p.extract)) continue;
+        chosen = { p, pageUrl };
+        break;
+      }
+      if (!chosen && pages.length > 0) {
+        const p = pages.find(x => x && x.title && x.extract && x.extract.trim().length >= 30) || pages[0];
+        if (p && p.title) {
+          chosen = { p, pageUrl: p.fullurl || ('https://' + src.host + '/wiki/' + encodeURIComponent(p.title.replace(/ /g, '_'))) };
+        }
+      }
+      if (!chosen) throw new Error('Aucun nouvel article trouvé sur ' + src.label);
+      const outLinks = [];
+      if (Array.isArray(chosen.p.links)) {
+        for (const l of chosen.p.links) {
+          if (!l || !l.title || isLowValueWikiTopic(l.title)) continue;
+          const lu = 'https://' + src.host + '/wiki/' + encodeURIComponent(l.title.replace(/ /g, '_'));
+          if (!this.visitedUrls.has(lu)) {
+            outLinks.push({ url: lu, label: l.title, domain: src.host });
+          }
+        }
+      }
+      return {
+        url: chosen.pageUrl,
+        domain: src.host,
+        title: chosen.p.title,
+        text: chosen.p.extract,
+        links: outLinks.slice(0, 15),
+        source: src.id,
+        sourceLabel: src.label
+      };
+    }
+
+    async _fetchOpenUrl(rawUrl) {
+      const v = validatePublicUrl(rawUrl);
+      if (!v.ok) throw new Error(v.reason);
+
+      // Si c'est un wiki Wikimedia FR, utiliser l'API MediaWiki CORS propre (rapide & riche)
+      const wikiMatch = /^https?:\/\/(fr\.(?:wikipedia|wiktionary|wikivoyage|wikiquote)\.org)\/wiki\/([^?#]+)/i.exec(v.url);
+      if (wikiMatch) {
+        const host = wikiMatch[1].toLowerCase();
+        const title = decodeURIComponent(wikiMatch[2]).replace(/_/g, ' ');
+        const srcEntry = Object.values(PORTAL_WIKI_SOURCES).find(s => s.host === host) || PORTAL_WIKI_SOURCES.wiki;
+        const apiUrl = 'https://' + host + '/w/api.php?action=query&titles=' + encodeURIComponent(title) + '&prop=extracts|info|links&exintro=1&explaintext=1&exchars=1200&inprop=url&pllimit=20&plnamespace=0&redirects=1&format=json&origin=*';
+        const data = await this._fetchJson(apiUrl);
+        const pages = data && data.query && data.query.pages ? Object.values(data.query.pages) : [];
+        const p = pages[0];
+        if (p && p.title && !p.missing && p.extract && p.extract.trim().length > 20) {
+          const outLinks = (Array.isArray(p.links) ? p.links : [])
+            .filter(l => l && l.title && !isLowValueWikiTopic(l.title))
+            .map(l => ({ url: 'https://' + host + '/wiki/' + encodeURIComponent(l.title.replace(/ /g, '_')), label: l.title, domain: host }))
+            .filter(l => !this.visitedUrls.has(l.url))
+            .slice(0, 15);
+          return {
+            url: p.fullurl || v.url,
+            domain: host,
+            title: p.title,
+            text: p.extract,
+            links: outLinks,
+            source: srcEntry.id,
+            sourceLabel: srcEntry.label
+          };
+        }
+      }
+
+      // 1. Plugin Android natif sécurisé (anti-SSRF DNS + pas de blocage CORS)
+      const np = this._getNative();
+      if (np && typeof np.fetchPublicPage === 'function') {
+        const res = await np.fetchPublicPage({ url: v.url });
+        if (!res || !res.ok) {
+          throw new Error((res && res.reason) || 'Page inaccessible');
+        }
+        const finalCheck = validatePublicUrl(res.finalUrl || v.url);
+        const finalUrl = finalCheck.ok ? finalCheck.url : v.url;
+        const parsed = parseSafeHtml(res.body || '', finalUrl);
+        return {
+          url: finalUrl,
+          domain: finalCheck.ok ? finalCheck.domain : v.domain,
+          title: parsed.title,
+          text: parsed.text,
+          links: parsed.links,
+          source: 'open',
+          sourceLabel: 'Web ouvert (natif)'
+        };
+      }
+
+      // 2. Repli navigateur web (fetch direct — fonctionne sur sites CORS-ouverts)
+      const fn = this.fetchImpl || (typeof fetch === 'function' ? fetch : null);
+      if (!fn) throw new Error('fetch indisponible');
+      const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      const timer = ctrl ? setTimeout(() => ctrl.abort(), 8000) : null;
+      try {
+        const res = await fn(v.url, ctrl ? { signal: ctrl.signal } : undefined);
+        if (!res || !res.ok) throw new Error('HTTP ' + (res ? res.status : 'erreur'));
+        const body = (await res.text()).slice(0, 300 * 1024);
+        const finalUrl = res.url && validatePublicUrl(res.url).ok ? res.url : v.url;
+        const parsed = parseSafeHtml(body, finalUrl);
+        return {
+          url: finalUrl,
+          domain: new URL(finalUrl).hostname,
+          title: parsed.title,
+          text: parsed.text,
+          links: parsed.links,
+          source: 'open',
+          sourceLabel: 'Web ouvert'
+        };
+      } catch (e) {
+        const msg = e && e.message ? e.message : 'Erreur réseau';
+        if (/Failed to fetch|NetworkError|CORS|TypeError/i.test(msg)) {
+          throw new Error('Site bloqué par CORS dans le navigateur (sur l’APK Android, le lecteur natif ouvre librement les sites publics).');
+        }
+        throw e;
+      } finally {
+        if (timer) clearTimeout(timer);
+      }
+    }
+
+    _ingestDiscovery(page) {
+      const cleanText = String(page.text || '').replace(/\s+/g, ' ').trim();
+      const excerpt = cleanText.slice(0, 260);
+      const learnBody = (page.title ? page.title + '. ' : '') + cleanText.slice(0, 1200);
+
+      const vocabBefore = this.engine.sequence ? this.engine.sequence.idToToken.length : 0;
+      let learnedTokens = 0;
+      if (this.engine.sequence && learnBody.trim().length > 0) {
+        const lr = this.engine.sequence.learnSequence(learnBody, { epochs: 2 });
+        learnedTokens = lr && (lr.tokens || lr.tokensLearned) ? (lr.tokens || lr.tokensLearned) : 0;
+      }
+      const vocabAfter = this.engine.sequence ? this.engine.sequence.idToToken.length : vocabBefore;
+      const newWords = Math.max(0, vocabAfter - vocabBefore);
+
+      // Alimente le Gremlin : mémoire de travail, dialogueMemory, dopamine, pensée spontanée
+      let reaction = 'Je viens de découvrir « ' + page.title + ' » !';
+      if (this.engine.gremlin) {
+        const g = this.engine.gremlin;
+        if (typeof g._pushWorkingMemory === 'function') {
+          g._pushWorkingMemory({ kind: 'web', label: page.title.slice(0, 48), detail: excerpt.slice(0, 120) });
+        }
+        const firstSent = excerpt.split(/(?<=[.!?])\s+/)[0] || excerpt.slice(0, 150);
+        if (typeof g.teachDialogue === 'function' && page.title && firstSent.length >= 20) {
+          g.teachDialogue('Que sais-tu sur ' + page.title + ' ?', firstSent, { source: 'portal', quiet: true });
+        }
+        g.curiosity = clamp((g.curiosity || 0.5) + 0.08, 0, 1);
+        g.mood = 'curieuse';
+        g.xp = (g.xp || 0) + 2;
+        if (typeof g.speakFreely === 'function') {
+          try {
+            const sp = g.speakFreely({ source: 'portal', seedText: page.title + ' ' + firstSent.slice(0, 80), quiet: true });
+            if (sp && sp.text) reaction = sp.text;
+          } catch (e) {}
+        }
+      }
+
+      // Enregistre les liens sortants dans la frontière de promenade
+      if (Array.isArray(page.links) && page.links.length > 0) {
+        const fresh = page.links.filter(l => l && l.url && !this.visitedUrls.has(l.url) && !this.discoveredLinks.some(d => d.url === l.url));
+        this.discoveredLinks = fresh.concat(this.discoveredLinks).slice(0, 40);
+      }
+
+      this._rememberVisit(page.url, page.title, excerpt);
+      this.sessionHops++;
+
+      const entry = {
+        id: 'p-' + Date.now().toString(36) + '-' + this.sessionHops,
+        at: Date.now(),
+        url: page.url,
+        domain: page.domain,
+        title: page.title,
+        excerpt,
+        newWords,
+        learnedTokens,
+        source: page.source || 'open',
+        sourceLabel: page.sourceLabel || 'Web ouvert',
+        hops: this.sessionHops,
+        linksCount: Array.isArray(page.links) ? page.links.length : 0,
+        reaction
+      };
+      this.currentStop = entry;
+      this.portalLog.unshift(entry);
+      if (this.portalLog.length > 20) this.portalLog.length = 20;
+      this.outOfHome = true;
+      this.lastError = null;
+      this.lastStatusNote = 'Étape #' + this.sessionHops + ' · ' + page.title + ' (' + page.domain + ') · +' + newWords + ' mots.';
+
+      if (typeof this.onDiscovery === 'function') {
+        try { this.onDiscovery(entry); } catch (e) {}
+      }
+      this._emit();
+      return entry;
+    }
+
+    async enterUrl(rawUrl) {
+      if (this.strolling) return { ok: false, reason: 'busy' };
+      const v = validatePublicUrl(rawUrl);
+      if (!v.ok) {
+        this.lastError = v.reason;
+        this.lastStatusNote = 'URL refusée : ' + v.reason;
+        this._emit();
+        return { ok: false, reason: v.reason };
+      }
+      this.strolling = true;
+      this.outOfHome = true;
+      this.lastError = null;
+      this.lastStatusNote = 'Le Gremlin franchit la porte vers ' + v.domain + '…';
+      this._emit();
+      try {
+        const page = await this._fetchOpenUrl(v.url);
+        const entry = this._ingestDiscovery(page);
+        return { ok: true, entry };
+      } catch (e) {
+        this.lastError = e && e.message ? e.message : 'Erreur réseau';
+        this.lastStatusNote = 'Échec : ' + this.lastError;
+        this._emit();
+        return { ok: false, reason: this.lastError };
+      } finally {
+        this.strolling = false;
+        this._emit();
+      }
+    }
+
+    async strollNext(opts) {
+      const o = opts || {};
+      if (this.strolling) return { ok: false, reason: 'busy' };
+      if (!o.manual && this.sessionHops >= this.maxHops) {
+        this.stopAuto();
+        this.lastStatusNote = 'Limite atteinte (' + this.maxHops + ' étapes) · Gremlin prêt à rentrer ou repartir.';
+        this._emit();
+        return { ok: false, reason: 'max_hops' };
+      }
+      this.strolling = true;
+      this.outOfHome = true;
+      this.lastError = null;
+      this.lastStatusNote = 'Le Gremlin explore le chemin suivant…';
+      this._emit();
+
+      try {
+        let page = null;
+        // 1. Mode 'open' ou frontière de liens découverts (suivi de liens réels !)
+        if ((this.mode === 'open' || (this.mode === 'mix' && this.discoveredLinks.length > 0 && (this.sessionHops % 2 === 1)))) {
+          while (this.discoveredLinks.length > 0) {
+            const nextLink = this.discoveredLinks.shift();
+            if (!nextLink || this.visitedUrls.has(nextLink.url)) continue;
+            try {
+              page = await this._fetchOpenUrl(nextLink.url);
+              break;
+            } catch (e) {
+              // Lien inaccessible/CORS → essayer le suivant
+            }
+          }
+          if (!page && this.mode === 'open' && this.bookmarks.length > 0) {
+            const bm = this.bookmarks[this.sessionHops % this.bookmarks.length];
+            page = await this._fetchOpenUrl(bm.url);
+          }
+        }
+
+        // 2. Sources Wikimedia FR dédiées ou rotation 'mix'
+        if (!page) {
+          let srcId = this.mode;
+          if (srcId === 'mix' || srcId === 'open') {
+            const rot = ['wiki', 'wikivoyage', 'wiktionary', 'wikiquote'];
+            srcId = rot[this._mixIndex % rot.length];
+            this._mixIndex++;
+          }
+          page = await this._fetchWikimediaRandom(srcId);
+        }
+
+        const entry = this._ingestDiscovery(page);
+        return { ok: true, entry };
+      } catch (e) {
+        this.lastError = e && e.message ? e.message : 'Erreur réseau';
+        this.lastStatusNote = 'Promenade interrompue : ' + this.lastError;
+        this._emit();
+        return { ok: false, reason: this.lastError };
+      } finally {
+        this.strolling = false;
+        this._emit();
+      }
+    }
+
+    startAuto(opts) {
+      const o = opts || {};
+      this.autoEnabled = true;
+      this.outOfHome = true;
+      this._pausedByBackground = false;
+      this.sessionHops = 0;
+      clearInterval(this._timer);
+      this._timer = setInterval(() => {
+        if (this.autoEnabled && !this.strolling) {
+          this.strollNext({ manual: false });
+        }
+      }, this.cooldownSec * 1000);
+      this.lastStatusNote = 'Promenade libre active (1 étape toutes les ' + this.cooldownSec + ' s, max ' + this.maxHops + ').';
+      this._emit();
+      if (o.immediate) {
+        this.strollNext({ manual: false });
+      }
+      return this.getStatus();
+    }
+
+    stopAuto() {
+      this.autoEnabled = false;
+      this._pausedByBackground = false;
+      clearInterval(this._timer);
+      this._timer = null;
+      this._emit();
+      return this.getStatus();
+    }
+
+    goHome() {
+      this.stopAuto();
+      this.outOfHome = false;
+      this.lastStatusNote = 'Le Gremlin est rentré à la maison · Porte Web fermée.';
+      this._emit();
+      return this.getStatus();
+    }
+
+    pauseForBackground() {
+      if (this.autoEnabled) {
+        this._pausedByBackground = true;
+        clearInterval(this._timer);
+        this._timer = null;
+      }
+    }
+
+    resumeFromBackground() {
+      if (this._pausedByBackground && this.autoEnabled) {
+        this._pausedByBackground = false;
+        clearInterval(this._timer);
+        this._timer = setInterval(() => {
+          if (this.autoEnabled && !this.strolling) this.strollNext({ manual: false });
+        }, this.cooldownSec * 1000);
+      }
+    }
+
+    getStatus() {
+      return {
+        mode: this.mode,
+        maxHops: this.maxHops,
+        cooldownSec: this.cooldownSec,
+        announceVoice: this.announceVoice,
+        autoEnabled: this.autoEnabled,
+        strolling: this.strolling,
+        outOfHome: this.outOfHome,
+        sessionHops: this.sessionHops,
+        currentStop: this.currentStop,
+        discoveredCount: this.discoveredLinks.length,
+        visitedCount: this.visitedUrls.size,
+        portalLog: this.portalLog.slice(0, 20),
+        bookmarks: this.bookmarks.slice(0, 20),
+        lastError: this.lastError,
+        lastStatusNote: this.lastStatusNote
+      };
+    }
+
+    toJSON() {
+      const out = { mode: this.mode, maxHops: this.maxHops, cooldownSec: this.cooldownSec, announceVoice: this.announceVoice };
+      if (this.visitedUrls.size > 0) out.visitedUrls = Array.from(this.visitedUrls).slice(-800);
+      if (this.visitedKeys.size > 0) out.visitedKeys = Array.from(this.visitedKeys).slice(-800);
+      if (this.fingerprints.size > 0) out.fingerprints = Array.from(this.fingerprints).slice(-800);
+      if (this.portalLog.length > 0) out.portalLog = this.portalLog.slice(0, 20);
+      if (this._bookmarksCustomized) out.bookmarks = this.bookmarks.slice(0, 20);
+      return out;
+    }
+
+    static fromJSON(engine, data) {
+      if (!data || typeof data !== 'object') return new WebPortalEngine(engine);
+      return new WebPortalEngine(engine, data);
+    }
+  }
+
   class GremlinTouchController {
     constructor(opts) {
       const o = opts || {};
@@ -9115,6 +9925,9 @@
     isLowValueWikiTopic,
     CURIOSITY_MULTI_DOMAIN_SEEDS,
     CameraVisionEngine,
+    WebPortalEngine,
+    validatePublicUrl,
+    parseSafeHtml,
     GremlinTouchController
   };
 }));
