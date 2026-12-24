@@ -1,5 +1,10 @@
 # NeuroCore v1.1 — Moteur neuronal impulsionnel (SNN) auto-apprenant
 
+### Nouveautés v1.4.0
+- **Apprentissage de la vision sur le web (images → 12×12 → WTA+STDP)** : `WebLearner` extrait automatiquement les images de contenu (`<img src/data-src/srcset>`, `og:image`, `twitter:image`, miniatures Wikipédia/Wikimedia), filtre les trackers/icônes/SVG UI, décode et recadre au centre en champ récepteur **12×12** (contraste + Sobel), puis entraîne `PatternLearner` et le lobe **Vision** du Gremlin SNN.
+- **Mini-galerie visuelle 12×12 & gestion CORS honnête** : intégrée dans le tiroir *Lire le web* du Gremlin et dans l'onglet *Texte & Web* (rendu 100% local depuis la signature neuronale stockée, zéro octet brut d'image dans `localStorage`/JSON, compteur explicite des images bloquées CORS).
+- **Benchmarks 10/10** (Test 10 avec images BMP binaires + rétro-compatibilité JSON v1.0–v1.3) et APK Android **v1.4.0 (`versionCode 5`)**.
+
 ### Nouveautés v1.3.0
 - **Gremlin SNN Cerveau complet (5 modules fusionnés)** : un seul moteur `NeuroCoreEngine` partagé relie en temps réel **Langage (`SequenceLearner`)**, **Vision 12×12 (`PatternLearner`)**, **Vigilance (`AnomalyDetector`)**, **Motricité (`AutonomousAgent` R-STDP)** et **Web (`WebLearner`)**.
 - **Cortex 5 Lobes & Outils rapides** directement sur l'onglet **✦ Gremlin SNN** : 5 tuiles interactives avec indice d'entraînement réel, tiroirs rapides (*Montrer une forme*, *Tester vigilance*, *Lire le web*), réflexe d'alerte animé (`mood: alerte`), consolidation sommeil multi-modules et journal du cerveau en direct.

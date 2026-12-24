@@ -878,6 +878,15 @@
   .cortex-journal-ts { font-family: var(--mono); font-size: 10.5px; color: var(--muted); flex-shrink: 0; }
   .cortex-journal-sym { flex-shrink: 0; }
 
+  .web-img-gallery { display:grid; grid-template-columns:repeat(auto-fill, minmax(132px, 1fr)); gap:8px; margin-top:6px; }
+  .web-img-card { background:rgba(15,23,42,0.55); border:1px solid var(--border); border-radius:10px; padding:7px; display:flex; flex-direction:column; gap:5px; min-width:0; }
+  .web-img-head { display:flex; align-items:center; gap:8px; min-width:0; }
+  .web-img-canvas { width:48px; height:48px; border-radius:6px; border:1px solid rgba(167,139,250,0.45); background:#0b1020; image-rendering:pixelated; flex:0 0 48px; }
+  .web-img-meta { min-width:0; flex:1 1 auto; }
+  .web-img-label { font-size:12px; font-weight:600; color:var(--text); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .web-img-sub { font-size:11px; color:var(--muted); font-family:var(--mono); }
+  .web-img-link { font-size:11px; color:var(--accent); text-decoration:none; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; display:block; }
+  .web-img-link:hover { text-decoration:underline; }
 </style>
 </head>
 <body>
@@ -888,8 +897,8 @@
       <div class="brand">
         <div class="brand-mark">NC</div>
         <div>
-          <h1>NeuroCore <span class="badge accent">SNN v1.3</span></h1>
-          <div class="brand-sub">SNN v1.3 · Cerveau complet 5 modules</div>
+          <h1>NeuroCore <span class="badge accent">SNN v1.4</span></h1>
+          <div class="brand-sub">SNN v1.4 · Texte, Vision Web &amp; Gremlin</div>
         </div>
       </div>
       <div class="actions">
@@ -1102,11 +1111,16 @@
               <input id="gWebSeed" type="text" placeholder="Ex. Neurone biologique" style="flex:1 1 120px;min-width:0;">
             </div>
             <div class="web-warning" id="gWebHttpWarn" hidden>Attention : cette URL utilise <code>http://</code> (non chiffré). Préférez <code>https://</code>.</div>
+            <div class="row" style="gap:8px;align-items:center;justify-content:space-between;">
+              <label class="check-tap"><input id="chkGWebImages" type="checkbox" checked><span>Apprendre aussi les images web</span></label>
+              <label class="hint" style="display:flex;align-items:center;gap:5px;white-space:nowrap;">Images/page <input id="gWebMaxImgs" type="number" min="1" max="8" value="3" style="width:58px;"></label>
+            </div>
             <div class="row" style="gap:6px;">
               <button class="btn btn-sm btn-primary" id="btnGWebStart" type="button">Apprendre</button>
               <button class="btn btn-sm btn-bad" id="btnGWebStop" type="button" disabled>Arrêter</button>
             </div>
             <div class="web-status" id="gWebStatus">Hors ligne par défaut. Lancez une lecture à la demande.</div>
+            <div class="web-img-gallery" id="gWebGallery" hidden></div>
           </div>
         </details>
       </div>
@@ -1179,6 +1193,10 @@
         <label class="hint">Passes d’apprentissage<input type="number" id="webEpochs" min="1" max="8" value="2"></label>
         <label class="hint">Pause entre les pages (ms)<input type="number" id="webDelay" min="0" max="10000" value="400"></label>
       </div>
+      <div class="row" style="gap:10px;align-items:center;justify-content:space-between;">
+        <label class="hint check-tap" for="webLearnImages"><input type="checkbox" id="webLearnImages" checked> Apprendre aussi les images web (12×12 → Vision SNN)</label>
+        <label class="hint" style="display:flex;align-items:center;gap:6px;white-space:nowrap;">Images/page <input type="number" id="webMaxImages" min="1" max="8" value="3" style="width:62px;"></label>
+      </div>
       <label class="hint check-tap" for="webSameDomain"><input type="checkbox" id="webSameDomain" checked> Limiter les liens du crawl au même domaine (URL directe)</label>
       <div class="web-warning" id="webHttpWarning" role="note" hidden>⚠ Android bloque les URL <code>http://</code> non chiffrées par défaut (privilégier <code>https://</code>). Le chargement reste tenté pour les tests sur ordinateur ou en local.</div>
       <div class="row"><button class="btn btn-primary" id="btnWebStart" type="button">Lancer le crawl automatique</button><button class="btn btn-bad" id="btnWebStop" type="button" disabled>Arrêter</button><button class="btn" id="btnWebClear" type="button">Effacer l’historique web</button></div>
@@ -1188,6 +1206,10 @@
         <div class="hint" id="webLiveTitle">La page courante apparaîtra ici quand le crawl commencera.</div>
         <div class="hint" id="webLiveUrl" style="overflow-wrap:anywhere;"></div>
         <pre class="web-live-pre" id="webLiveText">Aucune donnée chargée.</pre>
+      </div>
+      <div class="card" id="webImgCard" style="padding:10px;gap:7px;">
+        <h3 class="card-title">Vision Web apprise (champs récepteurs 12×12) <span class="badge" id="webImgBadge">0 image</span></h3>
+        <div class="web-img-gallery" id="webImgGallery"><p class="hint">Aucune image web apprise.</p></div>
       </div>
       <div class="web-history" id="webHistory"><p class="hint">Aucune page web apprise.</p></div>
     </div>
@@ -1852,7 +1874,8 @@ brain.importBrain(sauvegarde);</pre>
   });
 
   function renderPatterns() {
-    $('patCountBadge').textContent = engine.pattern.patternsSeen + ' motifs';
+    const webImgCount = (engine.web && Array.isArray(engine.web.images)) ? engine.web.images.length : 0;
+    $('patCountBadge').textContent = engine.pattern.patternsSeen + ' motifs' + (webImgCount > 0 ? ' · ' + webImgCount + ' img web' : '');
     const grid = $('clustersGrid');
     grid.innerHTML = '';
     for (let c = 0; c < engine.pattern.numClusters; c++) {
@@ -2336,7 +2359,8 @@ brain.importBrain(sauvegarde);</pre>
 
       $('lobeVisPct').textContent = L.vision.pct + '%';
       $('lobeVisBar').style.width = L.vision.pct + '%';
-      $('lobeVisSub').textContent = L.vision.activeClusters + ' clusters · ' + (L.vision.lastLabel || '—');
+      const webVisCount = L.vision.webImages || ((engine.web && Array.isArray(engine.web.images)) ? engine.web.images.length : 0);
+    $('lobeVisSub').textContent = L.vision.activeClusters + ' clusters · ' + (webVisCount > 0 ? (webVisCount + ' img web') : (L.vision.lastLabel || '—'));
 
       $('lobeVigPct').textContent = L.vigilance.pct + '%';
       $('lobeVigBar').style.width = L.vigilance.pct + '%';
@@ -2992,6 +3016,8 @@ brain.importBrain(sauvegarde);</pre>
     try {
       const result = await engine.web.crawlAndLearn(seed, {
         mode, lang: 'fr', maxPages: 2, maxDepth: 0, epochs: 2, delayMs: 200,
+        learnImages: $('chkGWebImages').checked,
+        maxImagesPerPage: Math.max(1, Math.min(8, Number($('gWebMaxImgs').value) || 3)),
         signal: gWebAbort.signal,
         onProgress: (ev) => {
           if (ev.type === 'fetching') $('gWebStatus').textContent = 'Chargement : ' + ev.url;
@@ -2999,13 +3025,18 @@ brain.importBrain(sauvegarde);</pre>
             $('gWebStatus').textContent = 'Appris : ' + (ev.title || ev.url) + ' (+' + ev.page.words + ' mots)';
             spawnGremlinFloater('✦', gremlinSmoothPos.x, gremlinSmoothPos.y - 0.16, '#2dd4bf');
             renderGremlinStats();
+          } else if (ev.type === 'image' && ev.status === 'learned') {
+            $('gWebStatus').textContent = '👁 Image apprise : ' + (ev.label || 'motif') + ' (cluster #' + ev.clusterId + ')';
+            spawnGremlinFloater('👁', gremlinSmoothPos.x + 0.06, gremlinSmoothPos.y - 0.18, '#a78bfa');
+            renderWebGalleries(); renderPatterns(); renderGremlinStats();
           }
         }
       });
-      scheduleAutoSave(); renderSequence(); renderWebHistory(); renderGremlinStats(); refreshTelemetryAndDiag();
-      if (result.aborted) $('gWebStatus').textContent = 'Arrêté (' + result.pagesLearned + ' page(s) conservée(s)).';
+      scheduleAutoSave(); renderSequence(); renderWebHistory(); renderPatterns(); renderGremlinStats(); refreshTelemetryAndDiag();
+      const imgTxt = formatImageSummary(result);
+      if (result.aborted) $('gWebStatus').textContent = 'Arrêté (' + result.pagesLearned + ' page(s) conservée(s)' + (imgTxt ? ' · ' + imgTxt : '') + ').';
       else if (result.errors.length && !result.pagesLearned) $('gWebStatus').textContent = result.errors.map(x => x.error).join(' · ');
-      else $('gWebStatus').textContent = result.pagesLearned + ' page(s) apprise(s) (+' + result.wordsLearned + ' mots).';
+      else $('gWebStatus').textContent = result.pagesLearned + ' page(s) apprise(s) (+' + result.wordsLearned + ' mots)' + (imgTxt ? ' · ' + imgTxt : '') + '.';
     } catch (err) {
       $('gWebStatus').textContent = 'Erreur : ' + (err.message || err);
     } finally {
@@ -3124,7 +3155,80 @@ brain.importBrain(sauvegarde);</pre>
 
   /* WebLearner : aucune requête tant que l’utilisateur ne démarre pas */
   let webAbortController = null;
+  function formatImageSummary(res) {
+    if (!res) return '';
+    const parts = [];
+    if (res.imagesLearned > 0) parts.push(res.imagesLearned + ' image' + (res.imagesLearned > 1 ? 's' : '') + ' apprise' + (res.imagesLearned > 1 ? 's' : ''));
+    const r = res.imageSkipReasons || {};
+    if (r.cors > 0) parts.push(r.cors + ' bloquée' + (r.cors > 1 ? 's' : '') + ' CORS');
+    const otherSkipped = Math.max(0, (res.imagesSkipped || 0) - (r.cors || 0));
+    if (otherSkipped > 0) parts.push(otherSkipped + ' ignorée' + (otherSkipped > 1 ? 's' : ''));
+    return parts.join(' · ');
+  }
+  function drawGrid12Canvas(canvas, grid144) {
+    const ctx = canvas.getContext('2d');
+    if (!ctx || !Array.isArray(grid144) || grid144.length < 144) return;
+    ctx.fillStyle = '#0b1020';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    const cell = canvas.width / 12;
+    for (let y = 0; y < 12; y++) {
+      for (let x = 0; x < 12; x++) {
+        const v = Math.max(0, Math.min(1, Number(grid144[y * 12 + x]) || 0));
+        if (v < 0.03) continue;
+        const r = Math.round(35 + v * 155);
+        const g = Math.round(45 + v * 165);
+        const b = Math.round(90 + v * 165);
+        ctx.fillStyle = 'rgb(' + r + ',' + g + ',' + b + ')';
+        ctx.fillRect(x * cell, y * cell, cell, cell);
+      }
+    }
+  }
+  function populateWebGallery(container, items, emptyText) {
+    if (!container) return;
+    container.replaceChildren();
+    if (!items.length) {
+      if (emptyText) {
+        const p = document.createElement('p'); p.className = 'hint'; p.textContent = emptyText;
+        container.appendChild(p);
+      }
+      return;
+    }
+    items.forEach((im) => {
+      const card = document.createElement('div'); card.className = 'web-img-card';
+      const head = document.createElement('div'); head.className = 'web-img-head';
+      const cv = document.createElement('canvas'); cv.className = 'web-img-canvas'; cv.width = 48; cv.height = 48;
+      cv.setAttribute('aria-label', 'Champ récepteur 12×12 : ' + (im.label || 'image web'));
+      drawGrid12Canvas(cv, im.grid144);
+      const meta = document.createElement('div'); meta.className = 'web-img-meta';
+      const lbl = document.createElement('div'); lbl.className = 'web-img-label'; lbl.textContent = im.label || 'Image web'; lbl.title = im.label || '';
+      const sub = document.createElement('div'); sub.className = 'web-img-sub';
+      const pct = Math.round(Math.max(0, Math.min(1, Number(im.confidence) || 0)) * 100);
+      sub.textContent = 'Cluster #' + (im.clusterId != null ? im.clusterId : '?') + ' · ' + pct + '%';
+      meta.append(lbl, sub);
+      head.append(cv, meta);
+      card.appendChild(head);
+      if (im.pageUrl && /^https?:\/\//i.test(im.pageUrl)) {
+        const a = document.createElement('a'); a.className = 'web-img-link';
+        a.href = im.pageUrl; a.target = '_blank'; a.rel = 'noopener noreferrer';
+        try { a.textContent = new URL(im.pageUrl).hostname; } catch (e) { a.textContent = im.pageUrl; }
+        card.appendChild(a);
+      }
+      container.appendChild(card);
+    });
+  }
+  function renderWebGalleries() {
+    const imgs = (engine.web && Array.isArray(engine.web.images)) ? engine.web.images.slice().reverse() : [];
+    const badge = $('webImgBadge');
+    if (badge) badge.textContent = imgs.length + ' image' + (imgs.length > 1 ? 's' : '');
+    populateWebGallery($('webImgGallery'), imgs.slice(0, 12), 'Aucune image web apprise. Activez « Apprendre aussi les images web » puis lancez un crawl.');
+    const gBox = $('gWebGallery');
+    if (gBox) {
+      gBox.hidden = imgs.length === 0;
+      populateWebGallery(gBox, imgs.slice(0, 6), '');
+    }
+  }
   function renderWebHistory() {
+    renderWebGalleries();
     const box = $('webHistory'); box.replaceChildren();
     const rows = engine.web && Array.isArray(engine.web.history) ? engine.web.history.slice().reverse().slice(0, 20) : [];
     if (!rows.length) { const p = document.createElement('p'); p.className = 'hint'; p.textContent = 'Aucune page web apprise.'; box.appendChild(p); return; }
@@ -3167,19 +3271,21 @@ brain.importBrain(sauvegarde);</pre>
     webAbortController = new AbortController();
     $('btnWebStart').disabled = true; $('btnWebStop').disabled = false;
     $('webStatus').textContent = 'Préparation du chargement…';
-    const options = { mode, lang:$('webLang').value, maxPages:Math.max(1,Math.min(25,Number($('webMaxPages').value)||3)), maxDepth:Math.max(0,Math.min(6,Number($('webMaxDepth').value)||0)), epochs:Math.max(1,Math.min(8,Number($('webEpochs').value)||2)), delayMs:Math.max(0,Math.min(10000,Number($('webDelay').value)||0)), sameDomainOnly:$('webSameDomain').checked, proxyPrefix:$('webProxy').value.trim()||undefined, signal:webAbortController.signal, onProgress:(ev)=>{
+    const options = { mode, lang:$('webLang').value, maxPages:Math.max(1,Math.min(25,Number($('webMaxPages').value)||3)), maxDepth:Math.max(0,Math.min(6,Number($('webMaxDepth').value)||0)), epochs:Math.max(1,Math.min(8,Number($('webEpochs').value)||2)), delayMs:Math.max(0,Math.min(10000,Number($('webDelay').value)||0)), sameDomainOnly:$('webSameDomain').checked, learnImages:$('webLearnImages').checked, maxImagesPerPage:Math.max(1,Math.min(8,Number($('webMaxImages').value)||3)), proxyPrefix:$('webProxy').value.trim()||undefined, signal:webAbortController.signal, onProgress:(ev)=>{
       if(ev.type==='fetching') { $('webStatus').textContent='Chargement : '+ev.url+' ('+ev.learned+'/'+ev.maxPages+')'; $('webLiveBadge').textContent='Téléchargement'; $('webLiveTitle').textContent='Lecture de la page…'; $('webLiveUrl').textContent=ev.url; $('webLiveText').textContent='En attente du contenu de la page…'; }
       else if(ev.type==='content') { $('webLiveBadge').textContent='Apprentissage en cours'; $('webLiveTitle').textContent=(ev.title||'Page sans titre')+' · '+ev.characters+' caractères extraits'; $('webLiveUrl').textContent=ev.url; $('webLiveText').textContent=ev.text||'Aucun texte lisible extrait de cette page.'; $('webStatus').textContent='Texte extrait affiché ci-dessus ; entraînement STDP en cours…'; }
       else if(ev.type==='learned') { $('webStatus').textContent='Appris : '+(ev.title||ev.url)+' — '+ev.page.words+' mots ('+ev.learned+'/'+ev.maxPages+')'; $('webLiveBadge').textContent='Page apprise'; }
+      else if(ev.type==='image' && ev.status==='learned') { $('webStatus').textContent='👁 Image apprise : '+(ev.label||'motif')+' (cluster #'+ev.clusterId+')'; renderWebGalleries(); renderPatterns(); }
       else if(ev.type==='error') $('webStatus').textContent='Erreur : '+ev.error;
       else if(ev.type==='skipped') $('webStatus').textContent='Ignoré : '+(ev.reason||ev.url);
     }};
     try {
       const result=await engine.web.crawlAndLearn(seed,options);
-      scheduleAutoSave(); renderSequence(); renderWebHistory(); renderGremlinStats(); refreshTelemetryAndDiag();
-      if(result.aborted) { $('webStatus').textContent='Apprentissage interrompu. '+result.pagesLearned+' page(s) conservée(s).'; $('webLiveBadge').textContent='Interrompu'; }
+      scheduleAutoSave(); renderSequence(); renderWebHistory(); renderPatterns(); renderGremlinStats(); refreshTelemetryAndDiag();
+      const imgSummary = formatImageSummary(result);
+      if(result.aborted) { $('webStatus').textContent='Apprentissage interrompu. '+result.pagesLearned+' page(s) conservée(s)'+(imgSummary?' · '+imgSummary:'')+'.'; $('webLiveBadge').textContent='Interrompu'; }
       else if(result.errors.length&&!result.pagesLearned) $('webStatus').textContent=result.errors.map(x=>x.error).join(' · ');
-      else { $('webStatus').textContent=result.pagesLearned+' page(s), '+result.wordsLearned+' mots ; surprise moyenne '+(result.surpriseBeforeMean??'—')+' → '+(result.surpriseAfterMean??'—')+' ; vocabulaire '+result.vocabSize+'.'; if(result.pagesLearned) $('webLiveBadge').textContent='Crawl terminé'; }
+      else { $('webStatus').textContent=result.pagesLearned+' page(s), '+result.wordsLearned+' mots'+(imgSummary?' · '+imgSummary:'')+' ; surprise moyenne '+(result.surpriseBeforeMean??'—')+' → '+(result.surpriseAfterMean??'—')+' ; vocabulaire '+result.vocabSize+'.'; if(result.pagesLearned) $('webLiveBadge').textContent='Crawl terminé'; }
     } catch(err) { $('webStatus').textContent='Erreur : '+(err.message||err); }
     finally { webAbortController=null; $('btnWebStart').disabled=false; $('btnWebStop').disabled=true; }
   });

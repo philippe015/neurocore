@@ -22,7 +22,7 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
 
-  const VERSION = '1.3.0';
+  const VERSION = '1.4.0';
 
   function clamp(v, lo, hi) {
     return v < lo ? lo : (v > hi ? hi : v);
@@ -2390,7 +2390,8 @@
         lastLabel: vs.lastLabel || null,
         lastConfidence: vs.lastConfidence || 0,
         patternsObserved: vs.patternsObserved || 0,
-        recognizedCount: vs.recognizedCount || 0
+        recognizedCount: vs.recognizedCount || 0,
+        webImagesObserved: vs.webImagesObserved || 0
       };
       const vig = o.vigilanceState || {};
       this.vigilanceState = {
@@ -2549,6 +2550,8 @@
       this.visionState.lastLabel = res.label;
       this.visionState.lastConfidence = Number((res.confidence || 0).toFixed(3));
       this.visionState.patternsObserved++;
+      if (o.source === 'web-image') this.visionState.webImagesObserved++;
+      const srcTag = o.source === 'web-image' ? 'Vision web' : 'Vision';
       if (recognized) {
         this.visionState.recognizedCount++;
         this.affection = clamp(this.affection + 0.03, 0, 1);
@@ -2556,7 +2559,7 @@
         this.engine.agent.step({ learn: true, manualDopamine: 0.45 });
         this._emit('vision', '👁');
         this.speech = 'Forme reconnue : ' + res.label + ' (' + Math.round(res.confidence * 100) + ' % de confiance WTA).';
-        this._log('vision', '👁', 'Vision : ' + res.label + ' reconnue (' + Math.round(res.confidence * 100) + ' %).');
+        this._log('vision', '👁', srcTag + ' : ' + res.label + ' reconnue (' + Math.round(res.confidence * 100) + ' %).');
       } else {
         this.curiosity = clamp(this.curiosity + 0.14, 0, 1);
         this.engine.agent.noradrenaline = clamp(this.engine.agent.noradrenaline + 0.12, 0.08, 1.0);
@@ -2564,7 +2567,7 @@
         this.speech = o.train
           ? 'Nouvelle forme apprise dans ' + res.label + ' (' + Math.round(res.confidence * 100) + ' %).'
           : 'Forme inconnue ? (' + res.label + ' · ' + Math.round(res.confidence * 100) + ' %) — apprends-la moi !';
-        this._log('vision', o.train ? '👁' : '?', (o.train ? 'Vision apprise : ' : 'Forme nouvelle : ') + res.label + ' (' + Math.round(res.confidence * 100) + ' %).');
+        this._log('vision', o.train ? '👁' : '?', (o.train ? srcTag + ' apprise : ' : 'Forme nouvelle : ') + res.label + ' (' + Math.round(res.confidence * 100) + ' %).');
       }
       this.mood = this._computeMood();
       return { ...res, recognized, visionState: { ...this.visionState } };
@@ -2777,6 +2780,7 @@
             pct: Math.round(sVis * 100),
             activeClusters,
             patternsSeen,
+            webImages: web && Array.isArray(web.images) ? web.images.length : 0,
             lastLabel: this.visionState.lastLabel,
             lastConfidence: this.visionState.lastConfidence
           },
@@ -3142,6 +3146,345 @@
     return out;
   }
 
+  /** Extraction sûre des images de contenu depuis du HTML (http:/https: uniquement). */
+  function extractImagesFromHtml(html, baseUrl, opts) {
+    const o = opts || {};
+    const out = [];
+    const seen = new Set();
+    let base;
+    try { base = new URL(String(baseUrl)); } catch (e) { return out; }
+    if (base.protocol !== 'http:' && base.protocol !== 'https:') return out;
+    const maxImages = o.maxImages || 12;
+    const fallbackLabel = String(o.pageTitle || '').replace(/\s+/g, ' ').trim().slice(0, 40);
+    const junkRe = /(?:^|[\/._-])(?:pixel|spacer|1x1|blank|transparent|sprite|favicon|badge|spinner|loader|icon|logo|avatar|emoji)(?:[\/._-]|$)|\.(?:ico|cur|svg)(?:\?|$)/i;
+
+    function addCandidate(rawUrl, rawLabel, source) {
+      if (out.length >= maxImages) return;
+      const href = decodeHtmlEntities(String(rawUrl || '')).trim();
+      if (!href || href[0] === '#') return;
+      if (/^(?:data|javascript|mailto|tel|file|blob|ftp|about|intent):/i.test(href)) return;
+      let u;
+      try { u = new URL(href, base); } catch (e) { return; }
+      if (u.protocol !== 'http:' && u.protocol !== 'https:') return;
+      u.hash = '';
+      const norm = u.href;
+      if (seen.has(norm)) return;
+      if (junkRe.test(u.pathname + u.search)) return;
+      seen.add(norm);
+      const label = decodeHtmlEntities(String(rawLabel || '')).replace(/\s+/g, ' ').trim().slice(0, 40) || fallbackLabel;
+      out.push({ url: norm, label, source: source || 'img' });
+    }
+
+    const cleanHtml = String(html == null ? '' : html).replace(/<!--[\s\S]*?-->/g, ' ');
+
+    // 1. Balises meta og:image / twitter:image
+    const metaRe = /<meta\b[^>]*>/gi;
+    let mm;
+    while ((mm = metaRe.exec(cleanHtml)) !== null && out.length < maxImages) {
+      const tag = mm[0];
+      if (!/(?:property|name)\s*=\s*["']?(?:og:image|twitter:image)["']?/i.test(tag)) continue;
+      const cm = tag.match(/\bcontent\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/i);
+      if (cm) addCandidate(cm[1] || cm[2] || cm[3], fallbackLabel, 'og');
+    }
+
+    // 2. Balises <img> (src, data-src, srcset)
+    const imgRe = /<img\b[^>]*>/gi;
+    let im;
+    while ((im = imgRe.exec(cleanHtml)) !== null && out.length < maxImages) {
+      const tag = im[0];
+      const wm = tag.match(/\bwidth\s*=\s*["']?(\d+)/i);
+      const hm = tag.match(/\bheight\s*=\s*["']?(\d+)/i);
+      if ((wm && Number(wm[1]) > 0 && Number(wm[1]) < 48) || (hm && Number(hm[1]) > 0 && Number(hm[1]) < 48)) continue;
+
+      let chosen = '';
+      const srcM = tag.match(/\b(?:data-src|data-lazy-src|src)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/i);
+      if (srcM) chosen = srcM[1] || srcM[2] || srcM[3] || '';
+      if (!chosen || /^data:/i.test(chosen)) {
+        const ssM = tag.match(/\bsrcset\s*=\s*(?:"([^"]*)"|'([^']*)')/i);
+        if (ssM) {
+          const parts = (ssM[1] || ssM[2] || '').split(',').map(p => p.trim().split(/\s+/)[0]).filter(Boolean);
+          if (parts.length) chosen = parts[Math.min(1, parts.length - 1)];
+        }
+      }
+      if (!chosen) continue;
+      const altM = tag.match(/\b(?:alt|title)\s*=\s*(?:"([^"]*)"|'([^']*)')/i);
+      const alt = altM ? (altM[1] || altM[2] || '') : '';
+      addCandidate(chosen, alt, 'img');
+    }
+    return out;
+  }
+
+  /**
+   * Encode une image RGBA (width x height) en champ récepteur 12x12 [0..1]
+   * optimisé pour PatternLearner (WTA + STDP) : recadrage carré centré + contraste + contours Sobel.
+   */
+  function imageDataToGrid12(rgba, width, height, mode) {
+    const W = Math.max(1, width | 0);
+    const H = Math.max(1, height | 0);
+    const m = mode || 'auto';
+    const side = Math.min(W, H);
+    const offX = Math.floor((W - side) / 2);
+    const offY = Math.floor((H - side) / 2);
+
+    // Moyenne par cellule 12x12 en luminance Rec.709
+    const lum = new Float64Array(144);
+    let lumSum = 0;
+    for (let gy = 0; gy < 12; gy++) {
+      const y0 = offY + Math.floor((gy * side) / 12);
+      const y1 = Math.max(y0 + 1, offY + Math.floor(((gy + 1) * side) / 12));
+      for (let gx = 0; gx < 12; gx++) {
+        const x0 = offX + Math.floor((gx * side) / 12);
+        const x1 = Math.max(x0 + 1, offX + Math.floor(((gx + 1) * side) / 12));
+        let sum = 0, cnt = 0;
+        for (let y = y0; y < y1 && y < H; y++) {
+          for (let x = x0; x < x1 && x < W; x++) {
+            const p = (y * W + x) * 4;
+            const a = (rgba[p + 3] !== undefined ? rgba[p + 3] : 255) / 255;
+            const l = (0.2126 * rgba[p] + 0.7152 * rgba[p + 1] + 0.0722 * rgba[p + 2]) / 255;
+            sum += l * a;
+            cnt++;
+          }
+        }
+        const v = cnt > 0 ? sum / cnt : 0;
+        lum[gy * 12 + gx] = v;
+        lumSum += v;
+      }
+    }
+    const meanLum = lumSum / 144;
+
+    // Canal 1 : contraste (écart absolu à la moyenne — préserve les silhouettes clair/foncé)
+    const contrast = new Float64Array(144);
+    let maxC = 0;
+    for (let i = 0; i < 144; i++) {
+      const d = Math.abs(lum[i] - meanLum);
+      contrast[i] = d;
+      if (d > maxC) maxC = d;
+    }
+
+    // Canal 2 : contours Sobel 3x3 (structure des photos)
+    const edge = new Float64Array(144);
+    let maxE = 0;
+    const at = (x, y) => lum[clamp(y, 0, 11) * 12 + clamp(x, 0, 11)];
+    for (let y = 0; y < 12; y++) {
+      for (let x = 0; x < 12; x++) {
+        const gx = -at(x - 1, y - 1) - 2 * at(x - 1, y) - at(x - 1, y + 1) + at(x + 1, y - 1) + 2 * at(x + 1, y) + at(x + 1, y + 1);
+        const gy = -at(x - 1, y - 1) - 2 * at(x, y - 1) - at(x + 1, y - 1) + at(x - 1, y + 1) + 2 * at(x, y + 1) + at(x + 1, y + 1);
+        const e = Math.hypot(gx, gy);
+        edge[y * 12 + x] = e;
+        if (e > maxE) maxE = e;
+      }
+    }
+
+    const flat = maxC < 0.03 && maxE < 0.05;
+    const raw = new Float64Array(144);
+    if (flat) {
+      return { grid: raw, activeCells: 0, meanLum: Number(meanLum.toFixed(3)), flat: true };
+    }
+
+    for (let i = 0; i < 144; i++) {
+      const nc = maxC > 1e-6 ? contrast[i] / maxC : 0;
+      const ne = maxE > 1e-6 ? edge[i] / maxE : 0;
+      raw[i] = m === 'contrast' ? nc : (m === 'edge' ? ne : (0.62 * nc + 0.38 * ne));
+    }
+
+    // Mise en forme adaptative (densité cible ~22..40% pour le régime WTA+STDP)
+    const sorted = Array.from(raw).sort((a, b) => a - b);
+    const thresh = Math.max(0.28, sorted[Math.floor(144 * 0.64)]);
+    const maxR = sorted[143] || 1;
+    const grid = new Float64Array(144);
+    let activeCells = 0;
+    for (let i = 0; i < 144; i++) {
+      if (raw[i] >= thresh && maxR > thresh) {
+        const val = clamp(0.45 + 0.55 * ((raw[i] - thresh) / Math.max(1e-6, maxR - thresh)), 0, 1);
+        grid[i] = Number(val.toFixed(2));
+        activeCells++;
+      }
+    }
+    return { grid, activeCells, meanLum: Number(meanLum.toFixed(3)), flat: activeCells < 4 };
+  }
+
+  /** Décodeur binaire pure-JS sans dépendance pour BMP 24/32 bits et PPM/PGM (Node & hors ligne). */
+  function decodeSimpleImageBytes(bytes) {
+    if (!bytes || bytes.length < 18) return null;
+    // 1. BMP ('BM') non compressé 24 ou 32 bits
+    if (bytes[0] === 0x42 && bytes[1] === 0x4d && bytes.length >= 54) {
+      const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+      const dataOff = dv.getUint32(10, true);
+      const width = dv.getInt32(18, true);
+      const rawH = dv.getInt32(22, true);
+      const bpp = dv.getUint16(28, true);
+      const comp = dv.getUint32(30, true);
+      const height = Math.abs(rawH);
+      const topDown = rawH < 0;
+      if (comp !== 0 || (bpp !== 24 && bpp !== 32) || width < 1 || height < 1 || width > 2048 || height > 2048) return null;
+      const bytesPerPx = bpp / 8;
+      const rowStride = Math.floor((width * bytesPerPx + 3) / 4) * 4;
+      if (dataOff + rowStride * height > bytes.length) return null;
+      const rgba = new Uint8Array(width * height * 4);
+      for (let y = 0; y < height; y++) {
+        const srcY = topDown ? y : (height - 1 - y);
+        const rowOff = dataOff + srcY * rowStride;
+        for (let x = 0; x < width; x++) {
+          const s = rowOff + x * bytesPerPx;
+          const d = (y * width + x) * 4;
+          rgba[d] = bytes[s + 2];     // R
+          rgba[d + 1] = bytes[s + 1]; // G
+          rgba[d + 2] = bytes[s];     // B
+          rgba[d + 3] = bytesPerPx === 4 ? bytes[s + 3] : 255;
+        }
+      }
+      return { rgba, width, height };
+    }
+    // 2. PPM P6 ou PGM P5 binaire
+    if (bytes[0] === 0x50 && (bytes[1] === 0x35 || bytes[1] === 0x36)) {
+      const isRgb = bytes[1] === 0x36;
+      let idx = 2;
+      const tokens = [];
+      while (idx < bytes.length && tokens.length < 3) {
+        while (idx < bytes.length && (bytes[idx] <= 32 || bytes[idx] === 35)) {
+          if (bytes[idx] === 35) { while (idx < bytes.length && bytes[idx] !== 10) idx++; }
+          else idx++;
+        }
+        let tok = '';
+        while (idx < bytes.length && bytes[idx] > 32 && bytes[idx] !== 35) {
+          tok += String.fromCharCode(bytes[idx++]);
+        }
+        if (tok) tokens.push(tok);
+      }
+      if (tokens.length < 3) return null;
+      idx++; // un caractère blanc après maxval
+      const width = Number(tokens[0]), height = Number(tokens[1]), maxVal = Number(tokens[2]);
+      if (!width || !height || width > 2048 || height > 2048 || maxVal <= 0 || maxVal > 255) return null;
+      const stride = isRgb ? 3 : 1;
+      if (idx + width * height * stride > bytes.length) return null;
+      const rgba = new Uint8Array(width * height * 4);
+      for (let i = 0; i < width * height; i++) {
+        const s = idx + i * stride;
+        const d = i * 4;
+        rgba[d] = bytes[s];
+        rgba[d + 1] = isRgb ? bytes[s + 1] : bytes[s];
+        rgba[d + 2] = isRgb ? bytes[s + 2] : bytes[s];
+        rgba[d + 3] = 255;
+      }
+      return { rgba, width, height };
+    }
+    return null;
+  }
+
+  /**
+   * Télécharge une image http(s) et la convertit en grille 12x12 [0..1].
+   * Gère proprement CORS, timeouts et formats non supportés sans jamais bloquer le crawl.
+   */
+  async function decodeImageUrlToGrid12(url, opts) {
+    const o = opts || {};
+    const norm = normalizeUrl(url);
+    if (!norm) return { ok: false, reason: 'invalid_url' };
+    if (typeof o.imageDecoder === 'function') {
+      return await o.imageDecoder(norm, o);
+    }
+    if (typeof fetch !== 'function') return { ok: false, reason: 'no_fetch' };
+
+    const timeoutMs = o.timeoutMs || 9000;
+    const maxBytes = o.maxBytes || 2500000;
+    const ctrl = new AbortController();
+    const ext = o.signal;
+    const onExt = () => ctrl.abort();
+    if (ext) {
+      if (ext.aborted) throw abortError();
+      ext.addEventListener('abort', onExt, { once: true });
+    }
+    let timedOut = false;
+    const timer = setTimeout(() => { timedOut = true; ctrl.abort(); }, timeoutMs);
+
+    try {
+      let res;
+      try {
+        res = await fetch(norm, { signal: ctrl.signal, mode: 'cors', redirect: 'follow', credentials: 'omit' });
+      } catch (e) {
+        if (ext && ext.aborted) throw abortError();
+        if (timedOut) return { ok: false, reason: 'timeout' };
+        const inBrowser = typeof window !== 'undefined' && typeof document !== 'undefined';
+        return { ok: false, reason: inBrowser ? 'cors' : 'network' };
+      }
+      if (!res.ok) return { ok: false, reason: 'http', status: res.status };
+      const ct = (res.headers.get('content-type') || '').toLowerCase();
+      if (ct && (ct.includes('text/') || ct.includes('svg') || ct.includes('icon') || ct.includes('json'))) {
+        return { ok: false, reason: 'unsupported' };
+      }
+
+      // Branche navigateur / Android WebView : Blob -> createImageBitmap / Image -> Canvas 48x48
+      const inBrowser = typeof window !== 'undefined' && typeof document !== 'undefined';
+      if (inBrowser && typeof res.blob === 'function') {
+        const blob = await res.blob();
+        if (!blob || blob.size === 0 || blob.size > maxBytes) return { ok: false, reason: 'too_large' };
+        let bmp = null;
+        let imgEl = null;
+        let objUrl = null;
+        try {
+          if (typeof createImageBitmap === 'function') {
+            bmp = await createImageBitmap(blob);
+          } else {
+            objUrl = URL.createObjectURL(blob);
+            imgEl = await new Promise((resolve, reject) => {
+              const im = new Image();
+              im.onload = () => resolve(im);
+              im.onerror = () => reject(new Error('decode'));
+              im.src = objUrl;
+            });
+          }
+          const srcObj = bmp || imgEl;
+          const sw = srcObj.width || srcObj.naturalWidth || 0;
+          const sh = srcObj.height || srcObj.naturalHeight || 0;
+          if (sw < 24 || sh < 24) return { ok: false, reason: 'too_small' };
+          const side = Math.min(sw, sh);
+          const sx = Math.floor((sw - side) / 2);
+          const sy = Math.floor((sh - side) / 2);
+          const cv = document.createElement('canvas');
+          cv.width = 48;
+          cv.height = 48;
+          const ctx = cv.getContext('2d');
+          ctx.drawImage(srcObj, sx, sy, side, side, 0, 0, 48, 48);
+          const imgData = ctx.getImageData(0, 0, 48, 48);
+          const enc = imageDataToGrid12(imgData.data, 48, 48, o.mode || 'auto');
+          return {
+            ok: true,
+            grid: enc.grid,
+            grid144: Array.from(enc.grid),
+            activeCells: enc.activeCells,
+            flat: enc.flat,
+            width: sw,
+            height: sh
+          };
+        } catch (e) {
+          return { ok: false, reason: 'decode' };
+        } finally {
+          if (bmp && typeof bmp.close === 'function') bmp.close();
+          if (objUrl) URL.revokeObjectURL(objUrl);
+        }
+      }
+
+      // Branche Node.js : octets bruts -> décodeur BMP/PPM/PGM sans dépendance
+      const ab = await res.arrayBuffer();
+      if (!ab || ab.byteLength === 0 || ab.byteLength > maxBytes) return { ok: false, reason: 'too_large' };
+      const decoded = decodeSimpleImageBytes(new Uint8Array(ab));
+      if (!decoded) return { ok: false, reason: 'no_decoder' };
+      if (decoded.width < 12 || decoded.height < 12) return { ok: false, reason: 'too_small' };
+      const enc = imageDataToGrid12(decoded.rgba, decoded.width, decoded.height, o.mode || 'auto');
+      return {
+        ok: true,
+        grid: enc.grid,
+        grid144: Array.from(enc.grid),
+        activeCells: enc.activeCells,
+        flat: enc.flat,
+        width: decoded.width,
+        height: decoded.height
+      };
+    } finally {
+      clearTimeout(timer);
+      if (ext) ext.removeEventListener('abort', onExt);
+    }
+  }
+
   class WebLearner {
     constructor(engine, opts) {
       const o = opts || {};
@@ -3150,6 +3493,10 @@
       this.maxCharsPerPage = o.maxCharsPerPage || 16000;
       this.vocabCap = o.vocabCap || 4000;
       this.history = [];
+      this.images = [];
+      this.imagesMax = o.imagesMax || 60;
+      this._seenImages = new Set();
+      this.totalImages = 0;
       this.visitedUrls = [];
       this._visited = new Set();
       this.totalPages = 0;
@@ -3182,6 +3529,9 @@
 
     clearHistory() {
       this.history = [];
+      this.images = [];
+      this.totalImages = 0;
+      if (!this.running) this._seenImages = new Set();
       if (this.running && this._crawlVisited) {
         // Crawl en cours : on n'oublie que les pages des crawls précédents.
         // Les pages déjà vues par le crawl actif restent marquées, sinon elles seraient
@@ -3349,6 +3699,7 @@
         text: extracted.text,
         sentences: extracted.sentences,
         links: isHtml || !ct ? extractLinks(body, finalUrl, { sameDomainOnly: !!o.sameDomainOnly }) : [],
+        images: isHtml || !ct ? extractImagesFromHtml(body, finalUrl, { pageTitle: extracted.title }) : [],
         contentType: ct
       };
     }
@@ -3380,7 +3731,8 @@
       if (!topic) throw new Error('Sujet Wikipédia vide.');
       const maxLinks = o.maxLinks || 60;
       const data = await this._wikiApi(lang, {
-        action: 'query', redirects: '1', prop: 'extracts|info|links', inprop: 'url',
+        action: 'query', redirects: '1', prop: 'extracts|info|links|pageimages', inprop: 'url',
+        piprop: 'thumbnail|original', pithumbsize: '320',
         explaintext: '1', exsectionformat: 'plain', plnamespace: '0', pllimit: String(maxLinks),
         titles: topic
       }, o);
@@ -3414,7 +3766,12 @@
         .sort((a, b) => a.pos - b.pos)
         .map(x => x.t);
       const url = page.fullurl || ('https://' + lang + '.wikipedia.org/wiki/' + encodeURIComponent(page.title.replace(/ /g, '_')));
-      return { title: page.title, url, text: sentences.join('\n'), sentences, links, lang };
+      const wikiImages = [];
+      const imgUrl = (page.thumbnail && page.thumbnail.source) || (page.original && page.original.source) || '';
+      if (imgUrl && isHttpUrl(imgUrl) && !/\.svg(?:\?|$)/i.test(imgUrl)) {
+        wikiImages.push({ url: imgUrl, label: String(page.title || '').slice(0, 40), source: 'wikipedia' });
+      }
+      return { title: page.title, url, text: sentences.join('\n'), sentences, links, images: wikiImages, lang };
     }
 
     async fetchWikipediaRandom(opts) {
@@ -3442,8 +3799,12 @@
       const progress = typeof o.onProgress === 'function' ? o.onProgress : () => {};
       const emit = (ev) => { try { progress(ev); } catch (e) { /* callback UI */ } };
 
+      const learnImages = o.learnImages !== undefined ? !!o.learnImages : true;
+      const maxImagesPerPage = clamp(o.maxImagesPerPage || 3, 1, 8);
+      const maxImagesTotal = clamp(o.maxImagesTotal || 12, 1, 40);
       const summary = {
         mode, learned: [], skipped: [], errors: [], pagesLearned: 0, wordsLearned: 0,
+        imagesLearned: 0, imagesSkipped: 0, imageSkipReasons: {},
         surpriseBeforeMean: null, surpriseAfterMean: null, aborted: false, vocabSize: 0
       };
       if (this.running) {
@@ -3555,6 +3916,51 @@
           summary.pagesLearned++;
           summary.wordsLearned += entry.words;
           emit({ type: 'learned', page: entry, url: pageUrl, title: entry.title, queuedLinks: added, queued: queue.length, depth: item.depth, learned: summary.pagesLearned, maxPages });
+
+          // Apprentissage de la vision sur les images de la page (12x12 -> PatternLearner -> Gremlin)
+          if (learnImages && summary.imagesLearned < maxImagesTotal && Array.isArray(page.images) && page.images.length > 0) {
+            let pageImgCount = 0;
+            for (let imIdx = 0; imIdx < page.images.length && pageImgCount < maxImagesPerPage && summary.imagesLearned < maxImagesTotal; imIdx++) {
+              if (signal && signal.aborted) { summary.aborted = true; break; }
+              const im = page.images[imIdx];
+              if (!im || !im.url || this._seenImages.has(im.url)) continue;
+              this._seenImages.add(im.url);
+              let dec;
+              try {
+                dec = await decodeImageUrlToGrid12(im.url, { signal, timeoutMs: o.imageTimeoutMs || 9000, imageDecoder: o.imageDecoder });
+              } catch (e) {
+                if (e && e.name === 'AbortError') { summary.aborted = true; break; }
+                dec = { ok: false, reason: 'decode' };
+              }
+              if (!dec || !dec.ok || dec.flat || dec.activeCells < 6) {
+                const reason = (dec && dec.reason) || (dec && dec.flat ? 'flat' : 'decode');
+                summary.imagesSkipped++;
+                summary.imageSkipReasons[reason] = (summary.imageSkipReasons[reason] || 0) + 1;
+                emit({ type: 'image', status: 'skipped', url: im.url, label: im.label || '', reason });
+                continue;
+              }
+              const imgLabel = (im.label || entry.title || 'Image web').slice(0, 40);
+              const patRes = (this.engine && this.engine.gremlin && typeof this.engine.gremlin.observePattern === 'function')
+                ? this.engine.gremlin.observePattern(dec.grid, { train: true, label: imgLabel, source: 'web-image', url: im.url })
+                : this.engine.pattern.trainPattern(dec.grid);
+              const imgRec = {
+                url: im.url,
+                pageUrl,
+                label: (patRes && patRes.label) || imgLabel,
+                clusterId: patRes ? patRes.clusterId : -1,
+                confidence: patRes ? Number((patRes.confidence || 0).toFixed(3)) : 0,
+                activeCells: dec.activeCells,
+                grid144: dec.grid144,
+                learnedAt: new Date().toISOString()
+              };
+              this.images.push(imgRec);
+              if (this.images.length > this.imagesMax) this.images.splice(0, this.images.length - this.imagesMax);
+              this.totalImages++;
+              summary.imagesLearned++;
+              pageImgCount++;
+              emit({ type: 'image', status: 'learned', ...imgRec });
+            }
+          }
           // Laisse respirer l'interface entre deux pages
           await new Promise(r => setTimeout(r, 0));
         }
@@ -3589,9 +3995,12 @@
         maxCharsPerPage: this.maxCharsPerPage,
         vocabCap: this.vocabCap,
         history: this.history.map(h => ({ ...h })),
+        images: this.images.map(im => ({ ...im, grid144: Array.isArray(im.grid144) ? im.grid144.slice() : [] })),
+        imagesMax: this.imagesMax,
         visitedUrls: this.visitedUrls.slice(),
         totalPages: this.totalPages,
         totalWords: this.totalWords,
+        totalImages: this.totalImages,
         lastError: this.lastError
       };
     }
@@ -3600,6 +4009,9 @@
       const w = new WebLearner(engine, data || {});
       if (!data) return w;
       w.history = Array.isArray(data.history) ? data.history.map(h => ({ ...h })) : [];
+      w.images = Array.isArray(data.images) ? data.images.map(im => ({ ...im, grid144: Array.isArray(im.grid144) ? im.grid144.slice() : [] })) : [];
+      w._seenImages = new Set(w.images.map(im => im.url));
+      w.totalImages = data.totalImages || w.images.length;
       w.visitedUrls = Array.isArray(data.visitedUrls) ? data.visitedUrls.map(String) : [];
       w._visited = new Set(w.visitedUrls);
       w.totalPages = data.totalPages || 0;
@@ -3755,6 +4167,10 @@
     WebLearner,
     extractTextFromHtml,
     extractLinks,
+    extractImagesFromHtml,
+    imageDataToGrid12,
+    decodeSimpleImageBytes,
+    decodeImageUrlToGrid12,
     decodeHtmlEntities,
     generateShapeGrid
   };

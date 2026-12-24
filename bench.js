@@ -692,11 +692,151 @@ async function test9() {
   console.log('');
 }
 
+
+/* ---------------------------------------------------------------------------
+ * TEST 10 : Vision sur le web (HTML -> BMP binaire -> 12x12 -> PatternLearner -> Gremlin)
+ * --------------------------------------------------------------------------- */
+function makeTestBmp24(width, height, drawPixelFn) {
+  const rowStride = Math.floor((width * 3 + 3) / 4) * 4;
+  const imgSize = rowStride * height;
+  const buf = Buffer.alloc(54 + imgSize);
+  buf[0] = 0x42; buf[1] = 0x4d; // 'BM'
+  buf.writeUInt32LE(54 + imgSize, 2);
+  buf.writeUInt32LE(54, 10); // data offset
+  buf.writeUInt32LE(40, 14); // DIB header size
+  buf.writeInt32LE(width, 18);
+  buf.writeInt32LE(height, 22); // bottom-up
+  buf.writeUInt16LE(1, 26); // planes
+  buf.writeUInt16LE(24, 28); // 24 bpp
+  buf.writeUInt32LE(0, 30); // BI_RGB
+  buf.writeUInt32LE(imgSize, 34);
+  for (let y = 0; y < height; y++) {
+    const rowOff = 54 + (height - 1 - y) * rowStride;
+    for (let x = 0; x < width; x++) {
+      const [r, g, bl] = drawPixelFn(x, y, width, height);
+      const p = rowOff + x * 3;
+      buf[p] = bl; buf[p + 1] = g; buf[p + 2] = r;
+    }
+  }
+  return buf;
+}
+
+async function test10() {
+  console.log('TEST 10 — Vision sur le web (images binaires -> 12x12 -> PatternLearner -> Gremlin)');
+  const http = require('http');
+  const crossBmp = makeTestBmp24(48, 48, (x, y, w, h) => {
+    const on = (Math.abs(x - w / 2) < 5 && y >= 6 && y < h - 6) || (Math.abs(y - h / 2) < 5 && x >= 6 && x < w - 6);
+    return on ? [240, 245, 255] : [14, 18, 26];
+  });
+  const ringBmp = makeTestBmp24(48, 48, (x, y, w, h) => {
+    const d = Math.hypot(x - w / 2, y - h / 2);
+    const on = d >= 11 && d <= 18;
+    return on ? [245, 235, 190] : [14, 18, 26];
+  });
+
+  const hits = [];
+  const server = http.createServer((req, res) => {
+    const u = (req.url || '/').split('?')[0];
+    hits.push(u);
+    if (u === '/') {
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+      res.end(`<html><head><title>Galerie Formes SNN</title></head><body>
+        <p>Cette page présente deux motifs géométriques lumineux pour l'apprentissage visuel du Gremlin impulsionnel.</p>
+        <img src="/cross.bmp" alt="Croix lumineuse" width="96" height="96">
+        <img src="/cross.bmp" alt="Doublon croix" width="96" height="96">
+        <img src="/ring.bmp" alt="Anneau solaire" width="96" height="96">
+        <img src="/broken.bmp" alt="Image absente" width="96" height="96">
+        <img src="/pixel-1x1.bmp" alt="Tracker" width="1" height="1">
+        <img src="/favicon.ico" alt="Icone">
+        <img src="data:image/png;base64,AAAA" alt="Inline">
+        <img src="javascript:alert(1)" alt="Trap">
+      </body></html>`);
+    } else if (u === '/cross.bmp') {
+      res.writeHead(200, { 'Content-Type': 'image/bmp' });
+      res.end(crossBmp);
+    } else if (u === '/ring.bmp') {
+      res.writeHead(200, { 'Content-Type': 'image/bmp' });
+      res.end(ringBmp);
+    } else {
+      res.writeHead(404);
+      res.end('Not found');
+    }
+  });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+
+  try {
+    const baseUrl = 'http://127.0.0.1:' + server.address().port + '/';
+    const eng = new NeuroCoreEngine({ seed: 2026 });
+    const imgEvents = [];
+    const summary = await eng.web.crawlAndLearn(baseUrl, {
+      mode: 'url',
+      maxPages: 1,
+      maxDepth: 0,
+      epochs: 2,
+      delayMs: 0,
+      learnImages: true,
+      maxImagesPerPage: 4,
+      maxImagesTotal: 10,
+      onProgress: (ev) => { if (ev.type === 'image') imgEvents.push(ev); }
+    });
+
+    const learnedImgs = eng.web.images;
+    const trapFetched = hits.some(h => h.includes('pixel') || h.includes('favicon'));
+    const g1 = learnedImgs[0] && learnedImgs[0].grid144;
+    const g2 = learnedImgs[1] && learnedImgs[1].grid144;
+    let diffCells = 0;
+    if (g1 && g2) {
+      for (let i = 0; i < 144; i++) if (Math.abs(g1[i] - g2[i]) > 0.2) diffCells++;
+    }
+    const densityOk = learnedImgs.length === 2 && learnedImgs.every(im => im.activeCells >= 12 && im.activeCells <= 95);
+    const gremlinSynced = eng.gremlin.visionState.webImagesObserved === 2 &&
+      eng.gremlin.journal.some(j => /Vision web/i.test(j.text)) &&
+      eng.gremlin.getCortexStatus().lobes.vision.webImages === 2;
+
+    // Aller-retour JSON compact (pas d'octets BMP bruts) + rétro-compat v1.3 / v1.1
+    const exported = eng.exportBrain();
+    const webImagesJsonLen = JSON.stringify(eng.web.toJSON().images).length;
+    const engReload = new NeuroCoreEngine({ seed: 123 });
+    engReload.importBrain(exported);
+    const rtOk = engReload.web.images.length === 2 &&
+      engReload.web.images[0].label === learnedImgs[0].label &&
+      engReload.web.images[0].grid144.length === 144;
+
+    const objV13 = JSON.parse(exported);
+    objV13.version = '1.3.0';
+    delete objV13.web.images;
+    delete objV13.web.totalImages;
+    const engFromV13 = new NeuroCoreEngine({ seed: 456 });
+    engFromV13.importBrain(objV13);
+    const compatV13Ok = Array.isArray(engFromV13.web.images) && engFromV13.web.images.length === 0;
+
+    // AbortController interrompt proprement
+    const ctrl = new AbortController();
+    ctrl.abort();
+    const engAbort = new NeuroCoreEngine({ seed: 789 });
+    const abRes = await engAbort.web.crawlAndLearn(baseUrl, { mode: 'url', maxPages: 1, learnImages: true, signal: ctrl.signal });
+
+    console.log('  Images apprises : ' + summary.imagesLearned + ' | ignorées : ' + summary.imagesSkipped +
+      ' (' + JSON.stringify(summary.imageSkipReasons) + ') | diff 12x12 = ' + diffCells + ' cases');
+    console.log('  Taille web.images JSON : ' + webImagesJsonLen + ' octets (compact, 0 octet BMP brut)');
+
+    check('2 images BMP décodées et apprises + 1 erreur 404 gérée proprement', summary.imagesLearned === 2 && summary.imagesSkipped === 1 && summary.imageSkipReasons.http === 1);
+    check('Pièges (data:, javascript:, 1x1, favicon, doublons) strictement filtrés', !trapFetched && imgEvents.length === 3);
+    check('Champs récepteurs 12x12 distincts et bien calibrés pour WTA+STDP', densityOk && diffCells >= 16, 'diff=' + diffCells);
+    check('Gremlin synchronisé (Vision web, journal, cortex)', gremlinSynced);
+    check('Persistance JSON compacte v1.4 + rétro-compat v1.3 + AbortController', rtOk && compatV13Ok && webImagesJsonLen < 6000 && abRes.aborted);
+  } finally {
+    await new Promise((r) => server.close(r));
+  }
+  console.log('');
+}
+
 test7().then(async () => {
   test8();
   await test9();
+  await test10();
   console.log('====================================================================');
-  console.log('  RÉSULTAT GLOBAL : ' + (allPassed ? 'TOUS LES BENCHMARKS RÉUSSIS (9/9)' : 'CERTAINS TESTS ONT ÉCHOUÉ'));
+  console.log('  RÉSULTAT GLOBAL : ' + (allPassed ? 'TOUS LES BENCHMARKS RÉUSSIS (10/10)' : 'CERTAINS TESTS ONT ÉCHOUÉ'));
   console.log('====================================================================');
   process.exit(allPassed ? 0 : 1);
 }).catch((e) => {
