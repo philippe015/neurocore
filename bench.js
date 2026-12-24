@@ -492,9 +492,110 @@ async function test7() {
   console.log('');
 }
 
+
+/* ---------------------------------------------------------------------------
+ * TEST 8 : Agent R-STDP arène riche 9x9 + Créature Gremlin SNN + Rétro-compat v1.1
+ * --------------------------------------------------------------------------- */
+function test8() {
+  console.log('TEST 8 — Agent R-STDP arène riche 9x9 + Gremlin SNN + Persistance v1.1/v1.2');
+  // 1. Arène riche 9x9 : naïf vs apprentissage R-STDP + triple neuromodulation + sommeil
+  const naiveRich = new AutonomousAgent({ seed: 404, arena: 'rich' });
+  let earlyGoals = 0, earlyWalls = 0;
+  for (let i = 0; i < 250; i++) {
+    const r = naiveRich.step({ learn: false });
+    if (r.reachedGoal) earlyGoals++;
+    if (r.hitWall) earlyWalls++;
+  }
+
+  const rich = new AutonomousAgent({ seed: 404, arena: 'rich' });
+  for (let i = 0; i < 1500; i++) rich.step({ learn: true });
+  const beforeSleepE = rich.energy;
+  const rep = rich.consolidateSleep(6);
+  let lateGoals = 0, lateWalls = 0;
+  for (let i = 0; i < 250; i++) {
+    const r = rich.step({ learn: true });
+    if (r.reachedGoal) lateGoals++;
+    if (r.hitWall) lateWalls++;
+  }
+  const stRich = rich.getState();
+  const visitedTiles = stRich.visitCounts.filter(v => v > 0).length;
+
+  console.log('  Arène riche 9x9 — Naïf : cibles=' + earlyGoals + ', murs=' + earlyWalls +
+    ' | Appris : cibles=' + lateGoals + ', murs=' + lateWalls +
+    ' | Jouets=' + stRich.toyHits + ' | Cases visitées=' + visitedTiles + '/81');
+  console.log('  Neuromodulateurs — NA=' + stRich.noradrenaline.toFixed(3) +
+    ', 5-HT=' + stRich.serotonin.toFixed(3) + ', Énergie=' + stRich.energy.toFixed(3) +
+    ' | Sommeil : replayed=' + rep.replayed + ', cycles=' + stRich.sleepCycles);
+
+  check('Arène riche 9x9 : cibles nettement en hausse (>= +12)', lateGoals >= earlyGoals + 12, earlyGoals + ' -> ' + lateGoals);
+  check('Arène riche 9x9 : collisions mur fortement réduites', lateWalls <= earlyWalls * 0.45, earlyWalls + ' -> ' + lateWalls);
+  check('Exploration riche : jouets touchés > 0 et couverture >= 20 cases', stRich.toyHits > 0 && visitedTiles >= 20, 'jouets=' + stRich.toyHits + ', cases=' + visitedTiles);
+  check('Consolidation par sommeil active et restaure l\'énergie', rep.replayed > 0 && stRich.sleepCycles >= 1 && rep.energy >= beforeSleepE, 'replayed=' + rep.replayed);
+
+  // 2. GremlinCreature piloté par le vrai cerveau NeuroCore
+  const eng = new NeuroCoreEngine({ seed: 2026 });
+  eng.agent.setArena('rich');
+  const g = eng.gremlin;
+  g.setName('Néo-SNN');
+
+  // Parole honnête quand vocabulaire < 6 mots
+  const emptySpeech = g.composeSpeech('bonjour');
+  const honestSmallVocab = /Apprends-moi encore/i.test(emptySpeech);
+
+  // Interactions tactiles + locomotion SNN
+  const aff0 = g.affection;
+  g.pet(1.0);
+  const affAfterPet = g.affection;
+  g.feed(0.65, 0.55);
+  const foodSpawned = g.food.active;
+  g.play(0.70, 0.45);
+  const toySpawned = g.toy.active;
+  for (let i = 0; i < 15; i++) g.tick({ learn: true });
+  g.scold();
+  const moodAfterScold = g.mood;
+  const sleepRes = g.toggleSleep(true);
+  const sleepingOk = g.sleeping && g.mood === 'endormie' && g.sleepCycles >= 1 && sleepRes.replay.replayed >= 0;
+  g.toggleSleep(false);
+
+  // Apprentissage vocal via SequenceLearner -> parole issue du cerveau
+  g.talk('le gremlin neurocore explore les neurones et aime jouer avec la lumiere bleue.');
+  const talkRes = g.talk('le gremlin neurocore');
+  const vocabWords = new Set(eng.sequence.idToToken.map(e => e.token));
+  const replyTokens = talkRes.reply.split(/\s+/).filter(Boolean);
+  const replyFromBrain = replyTokens.length > 0 && replyTokens.every(w => vocabWords.has(w));
+
+  console.log('  Gremlin "' + g.name + '" : affection ' + aff0.toFixed(2) + '->' + affAfterPet.toFixed(2) +
+    ' | humeur après gronder=' + moodAfterScold + ' | réponse SNN="' + talkRes.reply + '"');
+
+  check('Gremlin : réponse honnête quand vocabulaire trop petit', honestSmallVocab, emptySpeech);
+  check('Gremlin : caresser/nourrir/jouer/gronder/sommeil fonctionnels', affAfterPet > aff0 && foodSpawned && toySpawned && moodAfterScold === 'boudeuse' && sleepingOk);
+  check('Gremlin : parole générée 100% depuis le vocabulaire appris par SequenceLearner', replyFromBrain, talkRes.reply);
+
+  // 3. Aller-retour JSON v1.2 (gremlin + arène riche) + rétro-compatibilité v1.1 (sans champ gremlin)
+  const exportedV12 = eng.exportBrain();
+  const engReloaded = new NeuroCoreEngine({ seed: 1111 });
+  engReloaded.importBrain(exportedV12);
+  const roundTripOk = engReloaded.gremlin.name === 'Néo-SNN' &&
+    engReloaded.agent.arena === 'rich' &&
+    engReloaded.gremlin.interactions.pets === g.interactions.pets &&
+    engReloaded.gremlin.speech === g.speech;
+
+  const v11Obj = JSON.parse(exportedV12);
+  v11Obj.version = '1.1.0';
+  delete v11Obj.gremlin;
+  const engFromV11 = new NeuroCoreEngine({ seed: 7777 });
+  engFromV11.importBrain(v11Obj);
+  const compatV11Ok = engFromV11.gremlin && engFromV11.gremlin.name === 'Gizmo-SNN' && engFromV11.sequence.tokenToId.size === eng.sequence.tokenToId.size;
+
+  check('Persistance aller-retour v1.2 (Gremlin + arène riche)', roundTripOk);
+  check('Rétro-compatibilité cerveau v1.1 (sans champ gremlin)', compatV11Ok);
+  console.log('');
+}
+
 test7().then(() => {
+  test8();
   console.log('====================================================================');
-  console.log('  RÉSULTAT GLOBAL : ' + (allPassed ? 'TOUS LES BENCHMARKS RÉUSSIS (7/7)' : 'CERTAINS TESTS ONT ÉCHOUÉ'));
+  console.log('  RÉSULTAT GLOBAL : ' + (allPassed ? 'TOUS LES BENCHMARKS RÉUSSIS (8/8)' : 'CERTAINS TESTS ONT ÉCHOUÉ'));
   console.log('====================================================================');
   process.exit(allPassed ? 0 : 1);
 }).catch((e) => {

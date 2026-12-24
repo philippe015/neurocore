@@ -1,8 +1,8 @@
 {
   "name": "neurocore",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "private": true,
-  "description": "NeuroCore v1.1 — moteur SNN auto-apprenant, application web et build Android (Capacitor)",
+  "description": "NeuroCore v1.2 — moteur SNN auto-apprenant, Gremlin SNN, application web et build Android (Capacitor)",
   "scripts": {
     "bench": "node bench.js",
     "cap:add": "npx cap add android",

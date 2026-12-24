@@ -22,7 +22,7 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
 
-  const VERSION = '1.1.0';
+  const VERSION = '1.2.0';
 
   function clamp(v, lo, hi) {
     return v < lo ? lo : (v > hi ? hi : v);
@@ -1549,14 +1549,18 @@
   }
 
   /* =========================================================================
-   * 6. Module 4 : AutonomousAgent (Arène fermée 7x7, R-STDP purement impulsionnel)
+   * 6. Module 4 : AutonomousAgent (Arène classique 7x7 ou riche 9x9, R-STDP)
    *    Mouvement N/S/E/O piloté EXCLUSIVEMENT par les décharges de 4 populations
-   *    motrices. Zéro pathfinding codé en dur.
+   *    motrices impulsionnelles. Triple neuromodulation (DA / NA / 5-HT),
+   *    encodage sensoriel enrichi, anti-boucle et consolidation par sommeil.
+   *    Zéro pathfinding codé en dur. Zéro rétropropagation.
    * ========================================================================= */
   class AutonomousAgent {
     constructor(opts) {
       const o = opts || {};
-      this.gridSize = o.gridSize || 7;
+      this.seed = o.seed || 404;
+      this.arena = o.arena === 'rich' ? 'rich' : 'classic';
+      this.gridSize = o.gridSize || (this.arena === 'rich' ? 9 : 7);
       this.decisionTicks = o.decisionTicks || 10;
       this.motorPopSize = 4; // 4 neurones moteurs par direction (16 au total)
       this.dirs = [
@@ -1565,8 +1569,13 @@
         { name: 'E', dx: 1, dy: 0 },
         { name: 'O', dx: -1, dy: 0 }
       ];
+      this.sensoryCount = o.sensoryCount || 24;
+      this._initArenaLayout();
+      this._initNetwork();
+      this._resetEpisodeState();
+    }
 
-      // Arène 7x7 : bordures + 4 obstacles intérieurs (toutes les autres cases accessibles)
+    _initArenaLayout() {
       this.walls = new Set();
       for (let i = 0; i < this.gridSize; i++) {
         this.walls.add(i + ',0');
@@ -1574,14 +1583,32 @@
         this.walls.add('0,' + i);
         this.walls.add((this.gridSize - 1) + ',' + i);
       }
-      // Obstacles intérieurs symétriques
-      this.walls.add('2,2');
-      this.walls.add('4,2');
-      this.walls.add('2,4');
-      this.walls.add('4,4');
+      this.hazards = new Set();
+      this.nestPos = null;
+      this.toyPos = null;
 
+      if (this.arena === 'rich' && this.gridSize >= 9) {
+        // Arène riche 9x9 : 4 piliers symétriques + 3 pièges/dangers + nid de repos + jouet mobile
+        this.walls.add('2,2');
+        this.walls.add('6,2');
+        this.walls.add('2,6');
+        this.walls.add('6,6');
+        this.hazards.add('4,2');
+        this.hazards.add('2,4');
+        this.hazards.add('6,4');
+        this.nestPos = { x: 1, y: this.gridSize - 2 };
+      } else {
+        // Arène classique 7x7 : obstacles intérieurs symétriques (compatible benchmark v1.1)
+        this.walls.add('2,2');
+        this.walls.add('4,2');
+        this.walls.add('2,4');
+        this.walls.add('4,4');
+      }
+    }
+
+    _initNetwork() {
       this.net = new SpikingNetwork({
-        seed: o.seed || 404,
+        seed: this.seed,
         tauM: 8.0,
         vBase: 1.0,
         refracAbs: 2,
@@ -1599,7 +1626,7 @@
         stpTauD: 6.0,
         stpTauF: 6.0,
         maxDelay: 4,
-        maxSynapses: 800,
+        maxSynapses: 640,
         pruneThreshold: 0.01,
         pruneMinAge: 400,
         sproutThreshold: 0.2,
@@ -1607,14 +1634,18 @@
         structuralInterval: 200
       });
 
-      // 12 récepteurs sensoriels :
-      // 0..3 : direction relative de la cible (N, S, E, O)
-      // 4..7 : proximité d'un mur adjacent (N, S, E, O)
-      // 8..11 : voie libre adjacente (N, S, E, O)
+      // Récepteurs sensoriels (24 en v1.2 ; 12 en rétro-compatibilité v1.1) :
+      //  0..3  : gradient de cible / nourriture (N, S, E, O)
+      //  4..7  : proximité d'un mur adjacent (N, S, E, O)
+      //  8..11 : voie libre adjacente (N, S, E, O)
+      // 12..15 : proximité / gradient de piège / danger (N, S, E, O)
+      // 16..19 : gradient jouet / nouveauté locale (cases peu visitées, N, S, E, O)
+      // 20..23 : pulsions homéostatiques internes (faim/énergie, curiosité NA, stress 1-5HT, détection de boucle)
       this.sensoryIds = [];
-      for (let i = 0; i < 12; i++) {
+      for (let i = 0; i < this.sensoryCount; i++) {
         this.sensoryIds.push(this.net.addNeuron({ type: 'E', group: 'sensory', vBase: 1.0, homeostatic: false }));
       }
+      this.motorStartIdx = this.sensoryIds.length;
 
       // 4 populations motrices (N, S, E, O) x 4 neurones = 16 neurones moteurs
       this.motorPops = [[], [], [], []];
@@ -1625,7 +1656,7 @@
         }
       }
 
-      // 4 interneurones inhibiteurs latéraux dédiés (un par direction motrice, Loi de Dale)
+      // 4 interneurones inhibiteurs latéraux dédiés (Loi de Dale)
       this.inhibIds = [];
       for (let d = 0; d < 4; d++) {
         this.inhibIds.push(this.net.addNeuron({ type: 'I', group: 'inhib', vBase: 0.85, homeostatic: false }));
@@ -1637,8 +1668,12 @@
         for (let m = 0; m < this.motorPopSize; m++) {
           const mid = this.motorPops[d][m];
           for (let s = 0; s < this.sensoryIds.length; s++) {
+            // Synapses primaires (0..11) standard ; dangers/nouveauté (12..19) actifs en arène riche
+            const wInit = s < 12
+              ? this.net.rng.range(0.35, 0.50)
+              : (this.arena === 'rich' && s < 20 ? this.net.rng.range(0.22, 0.34) : this.net.rng.range(0.05, 0.10));
             this.net.addSynapse(this.sensoryIds[s], mid, {
-              w: this.net.rng.range(0.35, 0.50),
+              w: wInit,
               delay: 1,
               plastic: true,
               modulatory: true,
@@ -1655,63 +1690,165 @@
         }
       }
 
-      // Les 12 récepteurs sensoriels sont déjà reliés aux 16 neurones moteurs ;
-      // le bourgeonnement ne recrée une synapse que si elle a été élaguée.
       this.net.sproutRules.push({
         preGroup: 'sensory',
         postGroup: 'motor',
         delayMin: 1,
-        delayMax: 1,
+        delayMax: 2,
         modulatory: true,
         wMax: 2.4
       });
+    }
 
-      this.agentPos = { x: 3, y: 3 };
+    _resetEpisodeState() {
+      const center = Math.floor(this.gridSize / 2);
+      this.agentPos = { x: center, y: center };
       this.goalPos = { x: 1, y: 1 };
-      this._spawnGoal();
+      this.visitCounts = new Array(this.gridSize * this.gridSize).fill(0);
+      this._markVisit(this.agentPos.x, this.agentPos.y);
+      this.recentPositions = [this.agentPos.x + ',' + this.agentPos.y];
+      this.salienceMemory = []; // expériences saillantes pour replay de sommeil
+
+      // Triple neuromodulation biologique
+      this.noradrenaline = 0.55; // Curiosité / nouveauté [0..1]
+      this.serotonin = 0.65;     // Calme / stabilité [0..1]
+      this.energy = 0.85;        // Énergie homéostatique [0..1]
+      this.lastNovelty = 1.0;
 
       this.steps = 0;
       this.goalsReached = 0;
       this.wallHits = 0;
+      this.hazardHits = 0;
+      this.toyHits = 0;
+      this.sleepCycles = 0;
       this.lastAction = 'N';
       this.lastDopamine = 0;
       this.lastMotorSpikes = [0, 0, 0, 0];
-      this.recentEvents = []; // fenêtre glissante { goal: 0|1, wall: 0|1 }
-      this.learningCurve = []; // [{ step, goalRate, wallRate }]
+      this.recentEvents = []; // fenêtre glissante { goal, wall, hazard, toy }
+      this.learningCurve = []; // [{ step, goalRate, wallRate, hazardRate }]
+
+      this._spawnGoal();
+      if (this.arena === 'rich') {
+        this._spawnToy();
+      }
+    }
+
+    /** Change d'arène ('classic' 7x7 ou 'rich' 9x9) et réinitialise proprement. */
+    setArena(mode) {
+      const next = mode === 'rich' ? 'rich' : 'classic';
+      this.arena = next;
+      this.gridSize = next === 'rich' ? 9 : 7;
+      this.sensoryCount = 24;
+      this._initArenaLayout();
+      this._initNetwork();
+      this._resetEpisodeState();
+      return this.getState();
     }
 
     _isWall(x, y) {
       return x < 0 || y < 0 || x >= this.gridSize || y >= this.gridSize || this.walls.has(x + ',' + y);
     }
 
-    _spawnGoal() {
+    _isHazard(x, y) {
+      return this.hazards && this.hazards.has(x + ',' + y);
+    }
+
+    _markVisit(x, y) {
+      if (!this.visitCounts || this.visitCounts.length !== this.gridSize * this.gridSize) {
+        this.visitCounts = new Array(this.gridSize * this.gridSize).fill(0);
+      }
+      const idx = y * this.gridSize + x;
+      if (idx >= 0 && idx < this.visitCounts.length) {
+        this.visitCounts[idx] = Math.min(999, (this.visitCounts[idx] || 0) + 1);
+      }
+    }
+
+    _getVisitCount(x, y) {
+      if (!this.visitCounts) return 0;
+      const idx = y * this.gridSize + x;
+      return (idx >= 0 && idx < this.visitCounts.length) ? (this.visitCounts[idx] || 0) : 0;
+    }
+
+    _freeTiles(avoidSet) {
       const free = [];
       for (let y = 1; y < this.gridSize - 1; y++) {
         for (let x = 1; x < this.gridSize - 1; x++) {
           if (this._isWall(x, y)) continue;
-          if (x === this.agentPos.x && y === this.agentPos.y) continue;
+          if (this._isHazard(x, y)) continue;
+          const k = x + ',' + y;
+          if (avoidSet && avoidSet.has(k)) continue;
           free.push({ x, y });
         }
       }
+      return free;
+    }
+
+    _spawnGoal() {
+      const avoid = new Set([this.agentPos.x + ',' + this.agentPos.y]);
+      if (this.toyPos) avoid.add(this.toyPos.x + ',' + this.toyPos.y);
+      if (this.nestPos) avoid.add(this.nestPos.x + ',' + this.nestPos.y);
+      const free = this._freeTiles(avoid);
       if (free.length > 0) {
         const pick = free[this.net.rng.int(0, free.length - 1)];
         this.goalPos = { x: pick.x, y: pick.y };
       }
     }
 
+    _spawnToy() {
+      const avoid = new Set([
+        this.agentPos.x + ',' + this.agentPos.y,
+        this.goalPos.x + ',' + this.goalPos.y
+      ]);
+      if (this.nestPos) avoid.add(this.nestPos.x + ',' + this.nestPos.y);
+      const free = this._freeTiles(avoid);
+      if (free.length > 0) {
+        const pick = free[this.net.rng.int(0, free.length - 1)];
+        this.toyPos = { x: pick.x, y: pick.y };
+      }
+    }
+
+    _hopToy() {
+      if (!this.toyPos) return;
+      const candidates = [];
+      for (let d = 0; d < 4; d++) {
+        const nx = this.toyPos.x + this.dirs[d].dx;
+        const ny = this.toyPos.y + this.dirs[d].dy;
+        if (!this._isWall(nx, ny) && !this._isHazard(nx, ny)) {
+          if (nx === this.goalPos.x && ny === this.goalPos.y) continue;
+          if (nx === this.agentPos.x && ny === this.agentPos.y) continue;
+          candidates.push({ x: nx, y: ny });
+        }
+      }
+      if (candidates.length > 0) {
+        this.toyPos = candidates[this.net.rng.int(0, candidates.length - 1)];
+      }
+    }
+
+    _isLooping() {
+      const r = this.recentPositions;
+      if (!r || r.length < 4) return false;
+      const n = r.length;
+      // Oscillation réelle A-B-A-B ou stagnation prolongée (3 fois la même case)
+      return (r[n - 1] === r[n - 3] && r[n - 2] === r[n - 4]) ||
+             (r[n - 1] === r[n - 2] && r[n - 2] === r[n - 3]);
+    }
+
     _encodeSensory() {
-      const currents = new Float64Array(12);
+      const nSens = this.sensoryIds.length;
+      const currents = new Float64Array(nSens);
       const dx = this.goalPos.x - this.agentPos.x;
       const dy = this.goalPos.y - this.agentPos.y;
       const dist = Math.max(1, Math.abs(dx) + Math.abs(dy));
 
-      // 0..3 : direction relative de la cible (N, S, E, O)
-      if (dy < 0) currents[0] = 1.05 + 0.55 * (-dy / dist);
-      if (dy > 0) currents[1] = 1.05 + 0.55 * (dy / dist);
-      if (dx > 0) currents[2] = 1.05 + 0.55 * (dx / dist);
-      if (dx < 0) currents[3] = 1.05 + 0.55 * (-dx / dist);
+      // 0..3 : direction relative de la cible / nourriture (N, S, E, O)
+      // Habituation biologique légère lors d'une oscillation pour permettre le contournement d'obstacle
+      const goalGain = this._isLooping() ? 0.65 : 1.0;
+      if (dy < 0) currents[0] = (1.05 + 0.55 * (-dy / dist)) * goalGain;
+      if (dy > 0) currents[1] = (1.05 + 0.55 * (dy / dist)) * goalGain;
+      if (dx > 0) currents[2] = (1.05 + 0.55 * (dx / dist)) * goalGain;
+      if (dx < 0) currents[3] = (1.05 + 0.55 * (-dx / dist)) * goalGain;
 
-      // 4..7 : proximité de mur adjacent ; 8..11 : voie libre adjacente
+      // 4..7 : proximité d'un mur adjacent ; 8..11 : voie libre adjacente
       for (let d = 0; d < 4; d++) {
         const nx = this.agentPos.x + this.dirs[d].dx;
         const ny = this.agentPos.y + this.dirs[d].dy;
@@ -1723,12 +1860,162 @@
           currents[8 + d] = 0.35;
         }
       }
+
+      if (nSens < 24) return currents;
+
+      // 12..15 : proximité immédiate / gradient de piège (danger)
+      for (let d = 0; d < 4; d++) {
+        const nx = this.agentPos.x + this.dirs[d].dx;
+        const ny = this.agentPos.y + this.dirs[d].dy;
+        const nx2 = nx + this.dirs[d].dx;
+        const ny2 = ny + this.dirs[d].dy;
+        if (this._isHazard(nx, ny)) {
+          currents[12 + d] = 1.45;
+        } else if (!this._isWall(nx, ny) && this._isHazard(nx2, ny2)) {
+          currents[12 + d] = 0.45;
+        }
+      }
+
+      // 16..19 : nouveauté directionnelle (habituation sur la case précédente + cases peu visitées + jouet)
+      const prevKey = this.recentPositions.length >= 2 ? this.recentPositions[this.recentPositions.length - 2] : '';
+      const tdx = this.toyPos ? (this.toyPos.x - this.agentPos.x) : 0;
+      const tdy = this.toyPos ? (this.toyPos.y - this.agentPos.y) : 0;
+      const tdist = Math.max(1, Math.abs(tdx) + Math.abs(tdy));
+      for (let d = 0; d < 4; d++) {
+        const nx = this.agentPos.x + this.dirs[d].dx;
+        const ny = this.agentPos.y + this.dirs[d].dy;
+        let val = 0;
+        if (!this._isWall(nx, ny) && !this._isHazard(nx, ny)) {
+          const isBacktrack = (nx + ',' + ny) === prevKey;
+          const visits = this._getVisitCount(nx, ny);
+          if (!isBacktrack) {
+            if (visits === 0) val += 0.40 * (0.4 + 0.6 * this.noradrenaline);
+            else if (visits <= 2) val += 0.16 * this.noradrenaline;
+          }
+        }
+        if (this.toyPos) {
+          if (d === 0 && tdy < 0) val += 0.42 * (-tdy / tdist);
+          if (d === 1 && tdy > 0) val += 0.42 * (tdy / tdist);
+          if (d === 2 && tdx > 0) val += 0.42 * (tdx / tdist);
+          if (d === 3 && tdx < 0) val += 0.42 * (-tdx / tdist);
+        }
+        currents[16 + d] = Math.min(1.05, val);
+      }
+
+      // 20..23 : pulsions homéostatiques internes (légères pour ne pas écraser le WTA)
+      currents[20] = this.energy < 0.35 ? clamp((0.35 - this.energy) * 0.6, 0, 0.25) : 0.0;
+      currents[21] = this.noradrenaline > 0.70 ? (this.noradrenaline - 0.70) * 0.5 : 0.0;
+      currents[22] = this.serotonin < 0.30 ? (0.30 - this.serotonin) * 0.4 : 0.0;
+      currents[23] = this._isLooping() ? 0.35 : 0.0;
       return currents;
+    }
+
+    _normalizeMotorCompartments() {
+      const hasContext = this.sensoryIds.length > 12;
+      const primaryTarget = 1.65;
+      const contextTarget = this.arena === 'rich' ? 0.95 : 0.40;
+      for (let d = 0; d < 4; d++) {
+        for (let m = 0; m < this.motorPopSize; m++) {
+          const mid = this.motorPops[d][m];
+          if (!hasContext) {
+            this.net.normalizeIncomingWeightsL2(mid, primaryTarget);
+            continue;
+          }
+          const syns = this.net.synapses;
+          let sumP = 0, sumC = 0;
+          for (let i = 0; i < syns.length; i++) {
+            const s = syns[i];
+            if (!s.alive || !s.modulatory || s.post !== mid) continue;
+            if (s.pre < 12) sumP += s.w * s.w;
+            else sumC += s.w * s.w;
+          }
+          const normP = Math.sqrt(sumP);
+          if (normP > 1e-6) {
+            const scaleP = primaryTarget / normP;
+            for (let i = 0; i < syns.length; i++) {
+              const s = syns[i];
+              if (s.alive && s.modulatory && s.post === mid && s.pre < 12) s.w = clamp(s.w * scaleP, 0.02, s.wMax);
+            }
+          }
+          const normC = Math.sqrt(sumC);
+          if (normC > 1e-6) {
+            const scaleC = contextTarget / normC;
+            for (let i = 0; i < syns.length; i++) {
+              const s = syns[i];
+              if (s.alive && s.modulatory && s.post === mid && s.pre >= 12) s.w = clamp(s.w * scaleC, 0.02, s.wMax);
+            }
+          }
+        }
+      }
+    }
+
+    _recordSalience(sensory, chosenDir, dopamine) {
+      if (Math.abs(dopamine) < 0.6) return;
+      this.salienceMemory.push({
+        sensory: Array.from(sensory),
+        chosenDir,
+        dopamine
+      });
+      if (this.salienceMemory.length > 24) this.salienceMemory.shift();
+    }
+
+    /**
+     * Consolidation par sommeil (replay doux des expériences saillantes via R-STDP).
+     * Rejoue les épisodes forts à faible taux d'apprentissage, restaure énergie et sérotonine.
+     */
+    consolidateSleep(cycles) {
+      const nCycles = Math.max(1, Math.min(20, cycles || 6));
+      let replayed = 0;
+      const N = this.net.neurons.length;
+      const memLen = this.salienceMemory.length;
+
+      if (memLen > 0) {
+        for (let c = 0; c < nCycles; c++) {
+          const ep = this.salienceMemory[(memLen - 1 - (c % memLen))];
+          if (!ep || !ep.sensory || ep.sensory.length !== this.sensoryIds.length) continue;
+          this.net.clearEligibility();
+          for (let t = 0; t < Math.min(6, this.decisionTicks); t++) {
+            const ext = new Float64Array(N);
+            for (let s = 0; s < this.sensoryIds.length; s++) {
+              ext[this.sensoryIds[s]] = ep.sensory[s] * 0.85;
+            }
+            // Légère réactivation hippocampique de la population motrice associée
+            const pop = this.motorPops[ep.chosenDir];
+            if (pop) {
+              for (let m = 0; m < pop.length; m++) ext[pop[m]] = 0.25;
+            }
+            this.net.step(ext, { learn: true, structural: false });
+          }
+          const chosenSet = new Set(this.motorPops[ep.chosenDir] || []);
+          const softLr = this.net.lrMod * 0.35;
+          for (let i = 0; i < this.net.synapses.length; i++) {
+            const syn = this.net.synapses[i];
+            if (!syn.alive || !syn.modulatory || !chosenSet.has(syn.post)) continue;
+            if (syn.e > 1e-6) {
+              syn.w = clamp(syn.w + softLr * ep.dopamine * syn.e, 0.02, syn.wMax);
+            }
+          }
+          this._normalizeMotorCompartments();
+          this.net.clearEligibility();
+          replayed++;
+        }
+      }
+
+      this.energy = clamp(this.energy + 0.06 * nCycles, 0, 1);
+      this.serotonin = clamp(this.serotonin + 0.05 * nCycles, 0, 1);
+      this.noradrenaline = clamp(this.noradrenaline * 0.92 + 0.05, 0.15, 0.95);
+      this.sleepCycles++;
+      return {
+        replayed,
+        energy: Number(this.energy.toFixed(3)),
+        serotonin: Number(this.serotonin.toFixed(3)),
+        sleepCycles: this.sleepCycles
+      };
     }
 
     /**
      * Exécute un pas en boucle fermée :
-     * Capteurs -> Spikes -> Populations motrices -> Action -> Environnement -> Dopamine -> R-STDP
+     * Capteurs -> Spikes -> Populations motrices -> Action -> Environnement -> DA/NA/5-HT -> R-STDP
      */
     step(opts) {
       const o = opts || {};
@@ -1737,16 +2024,23 @@
       const sensory = this._encodeSensory();
       const N = this.net.neurons.length;
       const motorSpikes = [0, 0, 0, 0];
+      const motorStart = this.motorStartIdx !== undefined ? this.motorStartIdx : this.sensoryIds.length;
 
-      // Légère décroissance du bruit d'exploration au fil de la maturation (jamais nul)
-      const noiseAmp = Math.max(0.10, 0.36 * Math.exp(-this.steps / 700));
+      // Décroissance adaptative de la trace d'éligibilité modulée par la sérotonine (calme = mémoire plus stable)
+      this.net.tauElig = 42.0 + 26.0 * this.serotonin;
+
+      // Exploration biologique modulée par la noradrénaline (curiosité) et l'anti-boucle
+      const loopingNow = this._isLooping();
+      const baseNoise = Math.max(0.11, 0.36 * Math.exp(-this.steps / 700));
+      const loopBoost = loopingNow ? 0.60 : 0.0;
+      const noiseAmp = clamp(baseNoise * (0.85 + 0.40 * this.noradrenaline) + loopBoost, 0.11, 0.90);
 
       for (let t = 0; t < this.decisionTicks; t++) {
         const ext = new Float64Array(N);
-        for (let s = 0; s < 12; s++) {
+        for (let s = 0; s < this.sensoryIds.length; s++) {
           ext[this.sensoryIds[s]] = sensory[s];
         }
-        // Bruit synaptique spontané sur les populations motrices (exploration biologique)
+        // Bruit synaptique spontané sur les populations motrices
         for (let d = 0; d < 4; d++) {
           for (let m = 0; m < this.motorPopSize; m++) {
             ext[this.motorPops[d][m]] = this.net.rng.next() * noiseAmp;
@@ -1755,8 +2049,8 @@
         const fired = this.net.step(ext, { learn, structural: learn });
         for (let f = 0; f < fired.length; f++) {
           const nid = fired[f];
-          if (nid >= 12 && nid < 12 + 4 * this.motorPopSize) {
-            const dirIdx = Math.floor((nid - 12) / this.motorPopSize);
+          if (nid >= motorStart && nid < motorStart + 4 * this.motorPopSize) {
+            const dirIdx = Math.floor((nid - motorStart) / this.motorPopSize);
             motorSpikes[dirIdx]++;
           }
         }
@@ -1787,31 +2081,79 @@
       const prevDist = Math.abs(this.goalPos.x - this.agentPos.x) + Math.abs(this.goalPos.y - this.agentPos.y);
       let dopamine = manualDopamine;
       let hitWall = 0;
+      let hitHazard = 0;
       let reachedGoal = 0;
+      let hitToy = 0;
 
       if (this._isWall(nx, ny)) {
         hitWall = 1;
         this.wallHits++;
         dopamine += -1.0;
+        this.serotonin = clamp(this.serotonin - 0.05, 0.05, 1.0);
+        this.noradrenaline = clamp(this.noradrenaline + 0.06, 0.05, 1.0);
       } else {
         this.agentPos.x = nx;
         this.agentPos.y = ny;
-        if (nx === this.goalPos.x && ny === this.goalPos.y) {
+        const prevVisits = this._getVisitCount(nx, ny);
+        this._markVisit(nx, ny);
+        const tileNovelty = 1.0 / (1.0 + prevVisits);
+        this.lastNovelty = tileNovelty;
+        this.noradrenaline = clamp(this.noradrenaline * 0.90 + tileNovelty * 0.14, 0.08, 1.0);
+
+        if (this._isHazard(nx, ny)) {
+          hitHazard = 1;
+          this.hazardHits++;
+          dopamine += -1.25;
+          this.serotonin = clamp(this.serotonin - 0.12, 0.05, 1.0);
+          this.energy = clamp(this.energy - 0.05, 0.05, 1.0);
+          this.noradrenaline = clamp(this.noradrenaline + 0.12, 0.08, 1.0);
+        } else if (nx === this.goalPos.x && ny === this.goalPos.y) {
           reachedGoal = 1;
           this.goalsReached++;
-          dopamine += 1.0;
+          dopamine += 1.05;
+          this.energy = clamp(this.energy + 0.18, 0.05, 1.0);
+          this.serotonin = clamp(this.serotonin + 0.08, 0.05, 1.0);
           this._spawnGoal();
+        } else if (this.toyPos && nx === this.toyPos.x && ny === this.toyPos.y) {
+          hitToy = 1;
+          this.toyHits++;
+          dopamine += 0.65;
+          this.noradrenaline = clamp(this.noradrenaline + 0.15, 0.08, 1.0);
+          this.serotonin = clamp(this.serotonin + 0.06, 0.05, 1.0);
+          this._hopToy();
         } else {
           const newDist = Math.abs(this.goalPos.x - this.agentPos.x) + Math.abs(this.goalPos.y - this.agentPos.y);
-          // Signal dopaminergique de gradient chimiotactique (RPE local)
-          dopamine += newDist < prevDist ? 0.50 : -0.35;
+          // Signal dopaminergique de gradient chimiotactique (RPE local) + petit bonus de nouveauté
+          dopamine += (newDist < prevDist ? 0.50 : -0.35) + (tileNovelty > 0.5 ? 0.08 : 0.0);
+          if (this.nestPos && nx === this.nestPos.x && ny === this.nestPos.y) {
+            this.serotonin = clamp(this.serotonin + 0.07, 0.05, 1.0);
+            this.energy = clamp(this.energy + 0.04, 0.05, 1.0);
+          }
         }
       }
 
-      // Applique la dopamine R-STDP sur les traces d'éligibilité de la population motrice active
-      // (assignation de crédit biologique via copie d'efférence motrice)
+      // Légère dépense énergétique et anti-boucle
+      this.energy = clamp(this.energy - 0.004, 0.05, 1.0);
+      this.recentPositions.push(this.agentPos.x + ',' + this.agentPos.y);
+      if (this.recentPositions.length > 6) this.recentPositions.shift();
+      if (this._isLooping() && !reachedGoal && !hitToy && !manualDopamine) {
+        this.noradrenaline = clamp(this.noradrenaline + 0.14, 0.08, 1.0);
+        dopamine += -0.18;
+      }
+
+      // Déplacement périodique du jouet dans l'arène riche
+      if (this.arena === 'rich' && this.toyPos && this.steps % 9 === 0 && !hitToy) {
+        this._hopToy();
+      }
+
+      // Dopamine manuelle (caresse / gronder) module aussi sérotonine
+      if (manualDopamine > 0) this.serotonin = clamp(this.serotonin + 0.10, 0.05, 1.0);
+      if (manualDopamine < 0) this.serotonin = clamp(this.serotonin - 0.10, 0.05, 1.0);
+
+      // Applique la dopamine R-STDP modulée par la noradrénaline sur les traces d'éligibilité
       if (learn && Math.abs(dopamine) > 1e-4) {
         const chosenSet = new Set(this.motorPops[bestDir]);
+        const effLr = this.net.lrMod * (0.85 + 0.30 * this.noradrenaline);
         this.net.dopamine = clamp(this.net.dopamine + dopamine, -3.0, 3.0);
         this.net.stats.dopamineSum += dopamine;
         this.net.stats.dopamineEvents++;
@@ -1820,36 +2162,35 @@
           if (!s.alive || !s.modulatory) continue;
           if (!reachedGoal && !manualDopamine && !chosenSet.has(s.post)) continue;
           if (s.e > 1e-6) {
-            s.w = clamp(s.w + this.net.lrMod * dopamine * s.e, 0.02, s.wMax);
+            s.w = clamp(s.w + effLr * dopamine * s.e, 0.02, s.wMax);
           }
         }
-        // Mise à l'échelle synaptique homéostatique L2 (Oja : empêche le silence tout en préservant le contraste)
-        for (let d = 0; d < 4; d++) {
-          for (let m = 0; m < this.motorPopSize; m++) {
-            this.net.normalizeIncomingWeightsL2(this.motorPops[d][m], 1.65);
-          }
-        }
+        // Mise à l'échelle synaptique homéostatique L2 (Oja)
+        this._normalizeMotorCompartments();
         this.net.clearEligibility();
+        this._recordSalience(sensory, bestDir, dopamine);
       }
 
       this.steps++;
       this.lastAction = dir.name;
       this.lastDopamine = dopamine;
       this.lastMotorSpikes = motorSpikes;
-      this.recentEvents.push({ goal: reachedGoal, wall: hitWall });
+      this.recentEvents.push({ goal: reachedGoal, wall: hitWall, hazard: hitHazard, toy: hitToy });
       if (this.recentEvents.length > 100) this.recentEvents.shift();
 
       if (this.steps % 25 === 0) {
         const wLen = this.recentEvents.length || 1;
-        let gSum = 0, wSum = 0;
+        let gSum = 0, wSum = 0, hSum = 0;
         for (let i = 0; i < this.recentEvents.length; i++) {
           gSum += this.recentEvents[i].goal;
           wSum += this.recentEvents[i].wall;
+          hSum += this.recentEvents[i].hazard || 0;
         }
         this.learningCurve.push({
           step: this.steps,
           goalRate: Number(((gSum / wLen) * 100).toFixed(1)),
-          wallRate: Number(((wSum / wLen) * 100).toFixed(1))
+          wallRate: Number(((wSum / wLen) * 100).toFixed(1)),
+          hazardRate: Number(((hSum / wLen) * 100).toFixed(1))
         });
         if (this.learningCurve.length > 80) this.learningCurve.shift();
       }
@@ -1859,51 +2200,92 @@
         action: dir.name,
         motorSpikes,
         hitWall: !!hitWall,
+        hitHazard: !!hitHazard,
+        hitToy: !!hitToy,
         reachedGoal: !!reachedGoal,
         dopamine,
+        noradrenaline: Number(this.noradrenaline.toFixed(3)),
+        serotonin: Number(this.serotonin.toFixed(3)),
+        energy: Number(this.energy.toFixed(3)),
         agentPos: { ...this.agentPos },
-        goalPos: { ...this.goalPos }
+        goalPos: { ...this.goalPos },
+        toyPos: this.toyPos ? { ...this.toyPos } : null
       };
     }
 
     getState() {
       const wLen = this.recentEvents.length || 1;
-      let gSum = 0, wSum = 0;
+      let gSum = 0, wSum = 0, hSum = 0;
       for (let i = 0; i < this.recentEvents.length; i++) {
         gSum += this.recentEvents[i].goal;
         wSum += this.recentEvents[i].wall;
+        hSum += this.recentEvents[i].hazard || 0;
       }
+      const maxSp = Math.max(1, ...this.lastMotorSpikes);
+      const motorStrengths = this.lastMotorSpikes.map(v => Number((v / maxSp).toFixed(2)));
       return {
+        arena: this.arena,
         gridSize: this.gridSize,
         walls: Array.from(this.walls),
+        hazards: Array.from(this.hazards || []),
         agentPos: { ...this.agentPos },
         goalPos: { ...this.goalPos },
+        toyPos: this.toyPos ? { ...this.toyPos } : null,
+        nestPos: this.nestPos ? { ...this.nestPos } : null,
         steps: this.steps,
         goalsReached: this.goalsReached,
         wallHits: this.wallHits,
+        hazardHits: this.hazardHits || 0,
+        toyHits: this.toyHits || 0,
+        sleepCycles: this.sleepCycles || 0,
+        energy: Number((this.energy !== undefined ? this.energy : 0.85).toFixed(3)),
+        curiosity: Number((this.noradrenaline !== undefined ? this.noradrenaline : 0.55).toFixed(3)),
+        noradrenaline: Number((this.noradrenaline !== undefined ? this.noradrenaline : 0.55).toFixed(3)),
+        serotonin: Number((this.serotonin !== undefined ? this.serotonin : 0.65).toFixed(3)),
+        novelty: Number((this.lastNovelty !== undefined ? this.lastNovelty : 1.0).toFixed(3)),
+        visitCounts: (this.visitCounts || []).slice(),
         recentGoalRate: Number(((gSum / wLen) * 100).toFixed(1)),
         recentWallRate: Number(((wSum / wLen) * 100).toFixed(1)),
+        recentHazardRate: Number(((hSum / wLen) * 100).toFixed(1)),
         lastAction: this.lastAction,
         lastDopamine: this.lastDopamine,
         lastMotorSpikes: this.lastMotorSpikes.slice(),
+        motorStrengths,
         learningCurve: this.learningCurve.slice()
       };
     }
 
     toJSON() {
       return {
+        seed: this.seed,
+        arena: this.arena,
         gridSize: this.gridSize,
         decisionTicks: this.decisionTicks,
         motorPopSize: this.motorPopSize,
+        sensoryCount: this.sensoryIds.length,
         walls: Array.from(this.walls),
+        hazards: Array.from(this.hazards || []),
         sensoryIds: this.sensoryIds.slice(),
         motorPops: this.motorPops.map(p => p.slice()),
+        inhibIds: (this.inhibIds || []).slice(),
         inhibId: this.inhibId,
         agentPos: { ...this.agentPos },
         goalPos: { ...this.goalPos },
+        toyPos: this.toyPos ? { ...this.toyPos } : null,
+        nestPos: this.nestPos ? { ...this.nestPos } : null,
+        visitCounts: (this.visitCounts || []).slice(),
+        recentPositions: (this.recentPositions || []).slice(),
+        salienceMemory: (this.salienceMemory || []).slice(),
+        noradrenaline: this.noradrenaline,
+        serotonin: this.serotonin,
+        energy: this.energy,
+        lastNovelty: this.lastNovelty,
         steps: this.steps,
         goalsReached: this.goalsReached,
         wallHits: this.wallHits,
+        hazardHits: this.hazardHits || 0,
+        toyHits: this.toyHits || 0,
+        sleepCycles: this.sleepCycles || 0,
         lastAction: this.lastAction,
         lastDopamine: this.lastDopamine,
         lastMotorSpikes: this.lastMotorSpikes.slice(),
@@ -1914,26 +2296,433 @@
     }
 
     static fromJSON(data) {
+      const sensoryCount = (data.sensoryIds && data.sensoryIds.length) || data.sensoryCount || 12;
       const ag = new AutonomousAgent({
-        gridSize: data.gridSize,
-        decisionTicks: data.decisionTicks
+        seed: data.seed || 404,
+        arena: data.arena === 'rich' ? 'rich' : 'classic',
+        gridSize: data.gridSize || (data.arena === 'rich' ? 9 : 7),
+        decisionTicks: data.decisionTicks || 10,
+        sensoryCount
       });
       ag.net = SpikingNetwork.fromJSON(data.net);
       ag.walls = new Set(data.walls || []);
+      ag.hazards = new Set(data.hazards || []);
       ag.sensoryIds = (data.sensoryIds || []).slice();
+      ag.sensoryCount = ag.sensoryIds.length;
+      ag.motorStartIdx = ag.sensoryIds.length;
       ag.motorPops = (data.motorPops || []).map(p => p.slice());
+      ag.inhibIds = (data.inhibIds && data.inhibIds.length) ? data.inhibIds.slice() : [data.inhibId];
       ag.inhibId = data.inhibId;
       ag.agentPos = { ...data.agentPos };
       ag.goalPos = { ...data.goalPos };
+      ag.toyPos = data.toyPos ? { ...data.toyPos } : null;
+      ag.nestPos = data.nestPos ? { ...data.nestPos } : null;
+      ag.visitCounts = Array.isArray(data.visitCounts) && data.visitCounts.length === ag.gridSize * ag.gridSize
+        ? data.visitCounts.slice()
+        : new Array(ag.gridSize * ag.gridSize).fill(0);
+      ag.recentPositions = Array.isArray(data.recentPositions) ? data.recentPositions.slice() : [];
+      ag.salienceMemory = Array.isArray(data.salienceMemory) ? data.salienceMemory.slice() : [];
+      ag.noradrenaline = data.noradrenaline !== undefined ? data.noradrenaline : 0.55;
+      ag.serotonin = data.serotonin !== undefined ? data.serotonin : 0.65;
+      ag.energy = data.energy !== undefined ? data.energy : 0.85;
+      ag.lastNovelty = data.lastNovelty !== undefined ? data.lastNovelty : 1.0;
       ag.steps = data.steps || 0;
       ag.goalsReached = data.goalsReached || 0;
       ag.wallHits = data.wallHits || 0;
+      ag.hazardHits = data.hazardHits || 0;
+      ag.toyHits = data.toyHits || 0;
+      ag.sleepCycles = data.sleepCycles || 0;
       ag.lastAction = data.lastAction || 'N';
       ag.lastDopamine = data.lastDopamine || 0;
       ag.lastMotorSpikes = (data.lastMotorSpikes || [0, 0, 0, 0]).slice();
       ag.recentEvents = (data.recentEvents || []).slice();
       ag.learningCurve = (data.learningCurve || []).slice();
       return ag;
+    }
+  }
+
+  /* =========================================================================
+   * 6b. Module 5 : GremlinCreature — Créature bio-numérique animée en temps
+   *     réel par le vrai cerveau SNN NeuroCore (Agent R-STDP + SequenceLearner)
+   * ========================================================================= */
+  class GremlinCreature {
+    constructor(engine, opts) {
+      const o = opts || {};
+      this.engine = engine;
+      this.name = typeof o.name === 'string' && o.name.trim() ? o.name.trim().slice(0, 24) : 'Gizmo-SNN';
+      this.autonomous = o.autonomous !== undefined ? !!o.autonomous : true;
+      this.sleeping = !!o.sleeping;
+
+      // Pulsions homéostatiques [0..1]
+      this.energy = o.energy !== undefined ? clamp(o.energy, 0, 1) : 0.84;
+      this.hunger = o.hunger !== undefined ? clamp(o.hunger, 0, 1) : 0.26;
+      this.curiosity = o.curiosity !== undefined ? clamp(o.curiosity, 0, 1) : 0.64;
+      this.affection = o.affection !== undefined ? clamp(o.affection, 0, 1) : 0.52;
+
+      // Position et physique douce dans l'habitat normalisé [0.12..0.88] x [0.28..0.84]
+      this.pos = o.pos ? { x: clamp(o.pos.x, 0.12, 0.88), y: clamp(o.pos.y, 0.28, 0.84) } : { x: 0.50, y: 0.58 };
+      this.vel = { x: 0, y: 0 };
+      this.facing = o.facing || 1;
+      this.gazeTarget = { x: 0.50, y: 0.45 };
+      this.nest = { x: 0.17, y: 0.78 };
+      this.food = o.food ? { ...o.food } : { active: false, x: 0.74, y: 0.62 };
+      this.toy = o.toy ? { ...o.toy } : { active: false, x: 0.68, y: 0.44, vx: 0.015, vy: -0.01 };
+
+      this.mood = o.mood || 'curieuse';
+      this.lastReaction = o.lastReaction || { type: 'wake', symbol: '✦', tick: 0 };
+      this.speech = typeof o.speech === 'string' && o.speech
+        ? o.speech
+        : 'Bonjour ! Je suis prêt à explorer et apprendre avec mon vrai cerveau SNN.';
+      this.sleepCycles = o.sleepCycles || 0;
+      this.tickCount = o.tickCount || 0;
+      this.scoldCooldown = 0;
+      this.interactions = o.interactions ? { ...o.interactions } : { pets: 0, feeds: 0, plays: 0, scolds: 0, talks: 0 };
+    }
+
+    setName(name) {
+      const clean = String(name || '').trim().slice(0, 24);
+      if (clean) this.name = clean;
+      return this.name;
+    }
+
+    setAutonomous(flag) {
+      this.autonomous = !!flag;
+      return this.autonomous;
+    }
+
+    _syncGoalToHabitat(nx, ny) {
+      const ag = this.engine && this.engine.agent;
+      if (!ag) return;
+      const g = ag.gridSize;
+      const gx = clamp(Math.round(nx * (g - 3)) + 1, 1, g - 2);
+      const gy = clamp(Math.round(ny * (g - 3)) + 1, 1, g - 2);
+      if (!ag._isWall(gx, gy) && !ag._isHazard(gx, gy)) {
+        ag.goalPos = { x: gx, y: gy };
+      }
+    }
+
+    _computeMood() {
+      if (this.sleeping) return 'endormie';
+      if (this.scoldCooldown > 0) return 'boudeuse';
+      const ag = this.engine.agent;
+      const tel = this.engine.getTelemetry();
+      if (this.energy < 0.24) return 'fatiguée';
+      if (this.hunger > 0.72) return 'affamée';
+      if (ag.lastDopamine < -0.75 && ag.serotonin < 0.40) return 'boudeuse';
+      if (tel.avgSurprise > 0.65 && this.tickCount > 2) return 'surprise';
+      if (this.toy.active && this.curiosity > 0.50) return 'joueuse';
+      if (ag.lastDopamine > 0.55 || (this.affection > 0.72 && ag.serotonin > 0.65)) return 'joyeuse';
+      if (this.curiosity > 0.55) return 'curieuse';
+      return 'calme';
+    }
+
+    _emit(type, symbol) {
+      this.lastReaction = { type, symbol, tick: this.tickCount };
+    }
+
+    /** Caresser le Gremlin : dopamine+, sérotonine+, renforce l'action récente par R-STDP. */
+    pet(intensity) {
+      const k = clamp(intensity || 1.0, 0.3, 1.5);
+      if (this.sleeping) this.sleeping = false;
+      this.scoldCooldown = 0;
+      this.affection = clamp(this.affection + 0.08 * k, 0, 1);
+      this.curiosity = clamp(this.curiosity + 0.03 * k, 0, 1);
+      this.engine.agent.step({ learn: true, manualDopamine: 0.85 * k });
+      this.interactions.pets++;
+      this._emit('pet', '♥');
+      this.mood = this._computeMood();
+      return this.getState();
+    }
+
+    /** Nourrir le Gremlin : dépose une baie d'énergie dans l'habitat et oriente la cible R-STDP. */
+    feed(x, y) {
+      if (this.sleeping) this.sleeping = false;
+      this.scoldCooldown = 0;
+      const fx = x !== undefined ? clamp(x, 0.18, 0.86) : clamp(0.24 + this.engine.agent.net.rng.next() * 0.60, 0.20, 0.84);
+      const fy = y !== undefined ? clamp(y, 0.38, 0.82) : clamp(0.46 + this.engine.agent.net.rng.next() * 0.32, 0.42, 0.80);
+      this.food = { active: true, x: fx, y: fy };
+      this.gazeTarget = { x: fx, y: fy };
+      this._syncGoalToHabitat(fx, fy);
+      this.interactions.feeds++;
+      this._emit('feed', '🍖');
+      this.mood = this._computeMood();
+      return this.getState();
+    }
+
+    /** Jouer : lance un orbe rebondissant dans l'habitat, stimule la curiosité (NA). */
+    play(x, y) {
+      if (this.sleeping) this.sleeping = false;
+      this.scoldCooldown = 0;
+      const tx = x !== undefined ? clamp(x, 0.20, 0.84) : clamp(0.22 + this.engine.agent.net.rng.next() * 0.60, 0.20, 0.84);
+      const ty = y !== undefined ? clamp(y, 0.32, 0.76) : clamp(0.34 + this.engine.agent.net.rng.next() * 0.34, 0.32, 0.72);
+      const vx = (this.engine.agent.net.rng.next() > 0.5 ? 1 : -1) * (0.018 + this.engine.agent.net.rng.next() * 0.012);
+      const vy = -(0.014 + this.engine.agent.net.rng.next() * 0.012);
+      this.toy = { active: true, x: tx, y: ty, vx, vy };
+      this.gazeTarget = { x: tx, y: ty };
+      this.curiosity = clamp(this.curiosity + 0.14, 0, 1);
+      this.engine.agent.noradrenaline = clamp(this.engine.agent.noradrenaline + 0.14, 0.08, 1.0);
+      this.interactions.plays++;
+      this._emit('play', '✦');
+      this.mood = this._computeMood();
+      return this.getState();
+    }
+
+    /** Gronder : signal dopaminergique négatif R-STDP pour décourager la dernière action. */
+    scold() {
+      if (this.sleeping) this.sleeping = false;
+      this.scoldCooldown = 14;
+      this.affection = clamp(this.affection - 0.06, 0, 1);
+      this.engine.agent.step({ learn: true, manualDopamine: -0.95 });
+      this.interactions.scolds++;
+      this._emit('scold', '!');
+      this.mood = 'boudeuse';
+      return this.getState();
+    }
+
+    /** Bascule le sommeil : exécute une vraie consolidation R-STDP (replay). */
+    toggleSleep(force) {
+      const next = force !== undefined ? !!force : !this.sleeping;
+      this.sleeping = next;
+      if (next) {
+        this.scoldCooldown = 0;
+        const rep = this.engine.agent.consolidateSleep(5);
+        this.sleepCycles++;
+        this.energy = clamp(this.energy + 0.12, 0, 1);
+        this._emit('sleep', 'zZz');
+        this.mood = 'endormie';
+        return { ...this.getState(), replay: rep };
+      }
+      this._emit('wake', '✦');
+      this.mood = this._computeMood();
+      return this.getState();
+    }
+
+    /**
+     * Compose une parole AUTHENTIQUE uniquement à partir des associations apprises
+     * par SequenceLearner (aucune réponse pré-écrite façon LLM).
+     */
+    composeSpeech(prompt) {
+      const seq = this.engine.sequence;
+      const vocabSize = seq.tokenToId.size;
+      if (vocabSize < 6) {
+        return 'Apprends-moi encore quelques mots ou une page web pour que je puisse te répondre !';
+      }
+      const tokens = SequenceLearner.tokenize(prompt || '');
+      let seedCtx = tokens.filter(t => seq.tokenToId.has(t));
+      if (seedCtx.length === 0) {
+        const all = seq.idToToken.map(e => e.token);
+        seedCtx = all.slice(Math.max(0, all.length - 2));
+      }
+      const chain = [];
+      const seen = new Set();
+      let ctx = seedCtx.slice(-3);
+      for (let step = 0; step < 5; step++) {
+        const preds = seq.predictNext(ctx.join(' '), 4);
+        if (!preds || preds.length === 0) break;
+        const pick = preds.find(p => !seen.has(p.token)) || preds[0];
+        if (!pick || !pick.token) break;
+        chain.push(pick.token);
+        seen.add(pick.token);
+        ctx = ctx.concat([pick.token]).slice(-3);
+      }
+      if (chain.length === 0) {
+        return 'Apprends-moi encore quelques mots ou une page web pour que je puisse te répondre !';
+      }
+      return chain.join(' ');
+    }
+
+    /** Parler / apprendre au Gremlin : injecte dans SequenceLearner et génère une réponse SNN réelle. */
+    talk(text) {
+      const raw = String(text || '').trim();
+      if (!raw) return { reply: this.speech, learnedTokens: 0, surprise: this.engine.sequence.lastSurprise, vocabSize: this.engine.sequence.tokenToId.size };
+      if (this.sleeping) this.sleeping = false;
+      this.scoldCooldown = 0;
+      const res = this.engine.sequence.learnSequence(raw, { epochs: 2 });
+      this.interactions.talks++;
+      this.affection = clamp(this.affection + 0.05, 0, 1);
+      this.curiosity = clamp(this.curiosity + 0.06, 0, 1);
+      if (res.tokensProcessed > 0) {
+        const bonus = res.meanSurprise < 0.5 ? 0.35 : 0.20;
+        this.engine.agent.step({ learn: true, manualDopamine: bonus });
+      }
+      const reply = this.composeSpeech(raw);
+      this.speech = reply;
+      this._emit('talk', '♪');
+      this.mood = this._computeMood();
+      return {
+        reply,
+        learnedTokens: res.tokensProcessed,
+        surprise: res.meanSurprise,
+        vocabSize: this.engine.sequence.tokenToId.size
+      };
+    }
+
+    /** Un pas temps réel du Gremlin piloté par le vrai SNN (R-STDP + homéostasie). */
+    tick(opts) {
+      const o = opts || {};
+      const learn = o.learn !== undefined ? o.learn : true;
+      this.tickCount++;
+      if (this.scoldCooldown > 0) this.scoldCooldown--;
+
+      const ag = this.engine.agent;
+
+      if (this.sleeping) {
+        // Glisse doucement vers le nid et rejoue la mémoire SNN
+        this.pos.x += (this.nest.x - this.pos.x) * 0.14;
+        this.pos.y += (this.nest.y - this.pos.y) * 0.14;
+        this.energy = clamp(this.energy + 0.018, 0, 1);
+        this.hunger = clamp(this.hunger + 0.001, 0, 1);
+        if (this.tickCount % 10 === 0) {
+          ag.consolidateSleep(2);
+          this.sleepCycles++;
+        }
+        if (this.energy >= 0.99 && this.autonomous) {
+          this.sleeping = false;
+          this._emit('wake', '✦');
+        }
+        this.mood = this._computeMood();
+        return this.getState();
+      }
+
+      // Physique du jouet rebondissant
+      if (this.toy.active) {
+        this.toy.x += this.toy.vx;
+        this.toy.y += this.toy.vy;
+        this.toy.vy += 0.0015; // gravité légère
+        if (this.toy.x < 0.10 || this.toy.x > 0.90) { this.toy.vx *= -0.88; this.toy.x = clamp(this.toy.x, 0.10, 0.90); }
+        if (this.toy.y < 0.24 || this.toy.y > 0.82) { this.toy.vy *= -0.82; this.toy.y = clamp(this.toy.y, 0.24, 0.82); }
+        this.toy.vx *= 0.995;
+        if (Math.abs(this.toy.vx) < 0.002 && Math.abs(this.toy.vy) < 0.002 && this.toy.y > 0.78) {
+          this.toy.active = false;
+        }
+      }
+
+      if (this.autonomous) {
+        // Exécute un vrai pas impulsionnel R-STDP
+        const stepRes = ag.step({ learn });
+        const sp = stepRes.motorSpikes; // [N, S, E, O]
+        const spSum = Math.max(1, sp[0] + sp[1] + sp[2] + sp[3]);
+        // Vecteur moteur issu des décharges des populations motrices N/S/E/O
+        let vx = ((sp[2] - sp[3]) / spSum) * 0.042;
+        let vy = ((sp[1] - sp[0]) / spSum) * 0.032;
+
+        // Attraction chimiotactique douce si nourriture/jouet actif dans l'habitat (renforcée par R-STDP)
+        if (this.food.active) {
+          const dx = this.food.x - this.pos.x;
+          const dy = this.food.y - this.pos.y;
+          const d = Math.hypot(dx, dy) || 1;
+          vx += (dx / d) * 0.028 * (0.5 + 0.5 * this.hunger);
+          vy += (dy / d) * 0.022 * (0.5 + 0.5 * this.hunger);
+          this.gazeTarget = { x: this.food.x, y: this.food.y };
+        } else if (this.toy.active) {
+          const dx = this.toy.x - this.pos.x;
+          const dy = this.toy.y - this.pos.y;
+          const d = Math.hypot(dx, dy) || 1;
+          vx += (dx / d) * 0.026 * (0.4 + 0.6 * this.curiosity);
+          vy += (dy / d) * 0.020 * (0.4 + 0.6 * this.curiosity);
+          this.gazeTarget = { x: this.toy.x, y: this.toy.y };
+        }
+
+        this.vel.x = this.vel.x * 0.45 + vx * 0.55;
+        this.vel.y = this.vel.y * 0.45 + vy * 0.55;
+        this.pos.x = clamp(this.pos.x + this.vel.x, 0.14, 0.86);
+        this.pos.y = clamp(this.pos.y + this.vel.y, 0.34, 0.80);
+        if (Math.abs(this.vel.x) > 0.002) this.facing = this.vel.x >= 0 ? 1 : -1;
+
+        // Interaction nourriture
+        if (this.food.active && Math.hypot(this.food.x - this.pos.x, this.food.y - this.pos.y) < 0.095) {
+          this.food.active = false;
+          this.hunger = clamp(this.hunger - 0.42, 0, 1);
+          this.energy = clamp(this.energy + 0.26, 0, 1);
+          this.affection = clamp(this.affection + 0.06, 0, 1);
+          ag.step({ learn, manualDopamine: 0.85 });
+          this._emit('eat', '♪');
+        }
+
+        // Interaction jouet
+        if (this.toy.active && Math.hypot(this.toy.x - this.pos.x, this.toy.y - this.pos.y) < 0.10) {
+          this.toy.vx = (this.pos.x < 0.5 ? 1 : -1) * 0.028;
+          this.toy.vy = -0.026;
+          this.curiosity = clamp(this.curiosity + 0.07, 0, 1);
+          this.affection = clamp(this.affection + 0.03, 0, 1);
+          this.energy = clamp(this.energy - 0.015, 0.05, 1);
+          ag.step({ learn, manualDopamine: 0.55 });
+          this._emit('catch', '✦');
+        }
+
+        // Homéostasie
+        this.energy = clamp(this.energy - 0.0025, 0.05, 1);
+        this.hunger = clamp(this.hunger + 0.0022, 0, 1);
+        this.curiosity = clamp(this.curiosity * 0.92 + ag.noradrenaline * 0.08, 0.05, 1);
+      }
+
+      this.mood = this._computeMood();
+      return this.getState();
+    }
+
+    getState() {
+      const ag = this.engine.agent;
+      const tel = this.engine.getTelemetry();
+      return {
+        name: this.name,
+        autonomous: this.autonomous,
+        sleeping: this.sleeping,
+        mood: this.mood,
+        energy: Number(this.energy.toFixed(3)),
+        hunger: Number(this.hunger.toFixed(3)),
+        curiosity: Number(this.curiosity.toFixed(3)),
+        affection: Number(this.affection.toFixed(3)),
+        pos: { ...this.pos },
+        vel: { ...this.vel },
+        facing: this.facing,
+        gazeTarget: { ...this.gazeTarget },
+        nest: { ...this.nest },
+        food: { ...this.food },
+        toy: { ...this.toy },
+        lastReaction: { ...this.lastReaction },
+        speech: this.speech,
+        sleepCycles: this.sleepCycles,
+        tickCount: this.tickCount,
+        interactions: { ...this.interactions },
+        brain: {
+          firingRateHz: tel.firingRateHz,
+          dopamine: Number(ag.lastDopamine.toFixed(3)),
+          noradrenaline: Number(ag.noradrenaline.toFixed(3)),
+          serotonin: Number(ag.serotonin.toFixed(3)),
+          avgSurprise: tel.avgSurprise,
+          vocabWords: this.engine.sequence.tokenToId.size,
+          webPages: this.engine.web && Array.isArray(this.engine.web.history) ? this.engine.web.history.length : 0,
+          agentSteps: ag.steps,
+          motorSpikes: ag.lastMotorSpikes.slice()
+        }
+      };
+    }
+
+    toJSON() {
+      return {
+        name: this.name,
+        autonomous: this.autonomous,
+        sleeping: this.sleeping,
+        energy: this.energy,
+        hunger: this.hunger,
+        curiosity: this.curiosity,
+        affection: this.affection,
+        pos: { ...this.pos },
+        facing: this.facing,
+        food: { ...this.food },
+        toy: { ...this.toy },
+        mood: this.mood,
+        lastReaction: { ...this.lastReaction },
+        speech: this.speech,
+        sleepCycles: this.sleepCycles,
+        tickCount: this.tickCount,
+        interactions: { ...this.interactions }
+      };
+    }
+
+    static fromJSON(engine, data) {
+      if (!data || typeof data !== 'object') return new GremlinCreature(engine);
+      return new GremlinCreature(engine, data);
     }
   }
 
@@ -2572,6 +3361,7 @@
       this.anomaly = new AnomalyDetector({ seed: this.seed + 3 });
       this.agent = new AutonomousAgent({ seed: this.seed + 4 });
       this.web = new WebLearner(this, o.web || {});
+      this.gremlin = new GremlinCreature(this, o.gremlin || {});
     }
 
     getTelemetry() {
@@ -2600,6 +3390,8 @@
         synapsesSprouted,
         firingRateHz: Number(meanHz.toFixed(1)),
         dopamine: Number(dopamine.toFixed(3)),
+        noradrenaline: Number(this.agent.noradrenaline.toFixed(3)),
+        serotonin: Number(this.agent.serotonin.toFixed(3)),
         avgSurprise: Number(surprise.toFixed(3)),
         modules: { sequence: tSeq, pattern: tPat, anomaly: tAno, agent: tAgt }
       };
@@ -2615,7 +3407,8 @@
         pattern: this.pattern.toJSON(),
         anomaly: this.anomaly.toJSON(),
         agent: this.agent.toJSON(),
-        web: this.web.toJSON()
+        web: this.web.toJSON(),
+        gremlin: this.gremlin.toJSON()
       });
     }
 
@@ -2629,8 +3422,9 @@
       if (data.pattern) this.pattern = PatternLearner.fromJSON(data.pattern);
       if (data.anomaly) this.anomaly = AnomalyDetector.fromJSON(data.anomaly);
       if (data.agent) this.agent = AutonomousAgent.fromJSON(data.agent);
-      // Cerveaux v1.0 : pas de champ web -> historique web vierge (compatibilité totale)
+      // Cerveaux v1.0 / v1.1 : champs web ou gremlin absents -> compatibilité totale
       this.web = WebLearner.fromJSON(this, data.web || null);
+      this.gremlin = GremlinCreature.fromJSON(this, data.gremlin || null);
       return true;
     }
 
@@ -2696,6 +3490,7 @@
     PatternLearner,
     AnomalyDetector,
     AutonomousAgent,
+    GremlinCreature,
     NeuroCoreEngine,
     WebLearner,
     extractTextFromHtml,

@@ -1,5 +1,10 @@
 # NeuroCore v1.1 — Moteur neuronal impulsionnel (SNN) auto-apprenant
 
+### Nouveautés v1.2.0
+- **Agent R-STDP enrichi** : 24 récepteurs sensoriels (gradient cible, murs, pièges, nouveauté locale/jouet, pulsions homéostatiques), triple neuromodulation (**DA / NA / 5-HT**), habituation anti-boucle, consolidation par sommeil (`consolidateSleep`) et deux arènes (**Classique 7×7** et **Riche 9×9** avec heatmap de visites).
+- **Gremlin SNN interactif** (`GremlinCreature` + onglet **✦ Gremlin SNN**) : créature bio-numérique animée sur canvas Retina directement par les décharges motrices R-STDP et le vocabulaire STDP partagé (`Caresser`, `Nourrir`, `Jouer`, `Gronder`, `Dormir`, `Parler / Apprendre`), 100 % hors ligne et rétro-compatible avec les sauvegardes JSON v1.0/v1.1.
+- **Benchmarks 8/8** et compilation APK Android **v1.2.0 (`versionCode 3`)**.
+
 **NeuroCore** est un véritable système numérique d'auto-apprentissage inspiré des neurones biologiques (**Spiking Neural Network — SNN**), conçu en JavaScript sans aucune dépendance externe et fonctionnant 100 % hors ligne sur ordinateur, serveur Node.js ou téléphone Android.
 
 Contrairement à un simple simulateur visuel passif ou à un réseau de neurones artificiels classique par rétropropagation du gradient, NeuroCore apprend **localement et en ligne** à partir de potentiels d'action discrets et de règles de plasticité biologique.
