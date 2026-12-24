@@ -1300,26 +1300,35 @@
         <details class="cortex-drawer" id="drawerCuriosity">
           <summary>🧭 Curiosité autonome (Wikipédia FR)</summary>
           <div class="cortex-drawer-body">
-            <div class="row" style="gap:6px;">
+            <div class="row" style="gap:6px;flex-wrap:wrap;">
               <button class="btn btn-sm" id="btnCuriosityToggle" type="button">Curiosité : OFF</button>
               <button class="btn btn-sm btn-primary" id="btnCuriosityNow" type="button">Chercher maintenant</button>
+              <button class="btn btn-sm" id="btnCuriositySurprise" type="button" title="Explorer immédiatement un nouveau sujet aléatoire Wikipédia FR">🎲 Sujet surprise</button>
               <button class="btn btn-sm btn-bad" id="btnCuriosityStop" type="button" disabled>Stop</button>
             </div>
             <div class="web-options">
+              <label class="hint">Mode d’exploration
+                <select id="curModeSelect">
+                  <option value="balanced">Équilibré (dialogue + liens + sauts)</option>
+                  <option value="explorer">Explorateur (anti-boucle multi-domaines)</option>
+                  <option value="random">Aléatoire (Wikipédia FR au hasard)</option>
+                </select>
+              </label>
               <label class="hint">Pages / session (1–20)<input id="curMaxPages" type="number" min="1" max="20" value="5"></label>
               <label class="hint">Pause entre pages (s)<input id="curCooldown" type="number" min="10" max="120" value="25"></label>
             </div>
             <label class="check-tap"><input id="chkCurVoice" type="checkbox" checked><span>Raconter chaque découverte à voix haute</span></label>
             <label class="hint">Centres d’intérêt (graines séparées par des virgules)
-              <input id="curSeedsInput" type="text" placeholder="Neurone, Synapse, Cerveau, Mémoire, Vision, Biologie…">
+              <input id="curSeedsInput" type="text" placeholder="Trou noir, Bioluminescence, Pieuvre, Algorithme, Volcan…">
             </label>
             <div class="cur-next-card" id="curNextCard">
-              <div class="row" style="justify-content:space-between;align-items:center;">
+              <div class="row" style="justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;">
                 <span class="hint" style="margin:0;">Prochaine piste choisie :</span>
-                <span class="badge" id="curQueueBadge">0 en file</span>
+                <span class="badge" id="curQueueBadge">0 uniques · 0 doublons évités · 0 en file</span>
               </div>
-              <div class="cur-next-topic" id="curNextTopic">Neurone</div>
-              <div class="cur-next-reason" id="curNextReason">Centre d’intérêt configuré</div>
+              <div class="cur-next-topic" id="curNextTopic">Trou noir</div>
+              <div class="cur-next-reason" id="curNextReason">Exploration multi-domaines</div>
+              <div class="hint" id="curDomainTrail" style="margin-top:4px;font-size:11px;opacity:0.85;">Mode : Équilibré · Anti-répétition active (800 sujets)</div>
             </div>
             <div class="web-status" id="curStatusText">Hors ligne par défaut (OFF). Activez ON ou cliquez « Chercher maintenant ».</div>
             <div>
@@ -1710,6 +1719,7 @@ brain.importBrain(sauvegarde);</pre>
         <button class="fs-btn" id="btnFsSleep" type="button">🌙 Dormir</button>
         <button class="fs-btn" id="btnFsChat" type="button">💬 Discuter</button>
         <button class="fs-btn" id="btnFsCuriosity" type="button">🧭 Curiosité</button>
+        <button class="fs-btn" id="btnFsSurprise" type="button" title="Sujet Wikipédia FR surprise">🎲 Surprise</button>
       </div>
     </div>
   </div>
@@ -3965,6 +3975,7 @@ brain.importBrain(sauvegarde);</pre>
   function syncCuriosityControlsFromEngine() {
     const c = engine.curiosity;
     if (!c) return;
+    if ($('curModeSelect')) $('curModeSelect').value = c.mode || 'balanced';
     if ($('curMaxPages')) $('curMaxPages').value = String(c.maxPagesPerSession);
     if ($('curCooldown')) $('curCooldown').value = String(c.cooldownSec);
     if ($('chkCurVoice')) $('chkCurVoice').checked = !!c.announceVoice;
@@ -4015,10 +4026,19 @@ brain.importBrain(sauvegarde);</pre>
       $('btnCuriosityToggle').classList.toggle('btn-good', st.enabled);
     }
     if ($('btnCuriosityNow')) $('btnCuriosityNow').disabled = st.running;
+    if ($('btnCuriositySurprise')) $('btnCuriositySurprise').disabled = st.running;
+    if ($('btnFsSurprise')) $('btnFsSurprise').disabled = st.running;
     if ($('btnCuriosityStop')) $('btnCuriosityStop').disabled = !st.running && !st.enabled;
-    if ($('curQueueBadge')) $('curQueueBadge').textContent = st.queueSize + ' en file · ' + st.visitedCount + ' lus';
-    if ($('curNextTopic')) $('curNextTopic').textContent = st.nextCandidate ? st.nextCandidate.topic : 'Aucune piste restante';
-    if ($('curNextReason')) $('curNextReason').textContent = st.nextCandidate ? st.nextCandidate.reason : 'Ajoutez un mot en dialogue ou un centre d’intérêt.';
+    const modeLabel = st.mode === 'explorer' ? 'Explorateur' : (st.mode === 'random' ? 'Aléatoire' : 'Équilibré');
+    if ($('curQueueBadge')) {
+      $('curQueueBadge').textContent = st.uniqueExplored + ' uniques · ' + st.skippedDuplicates + ' doublons évités · ' + st.queueSize + ' en file';
+    }
+    if ($('curNextTopic')) $('curNextTopic').textContent = st.nextCandidate ? st.nextCandidate.topic : 'Article aléatoire Wikipédia FR';
+    if ($('curNextReason')) $('curNextReason').textContent = st.nextCandidate ? st.nextCandidate.reason : 'Saut aléatoire Wikipédia FR.';
+    if ($('curDomainTrail')) {
+      const trail = (st.recentDomains && st.recentDomains.length) ? (' · Domaines : ' + st.recentDomains.join(' → ')) : ' · Anti-répétition active (800 sujets)';
+      $('curDomainTrail').textContent = 'Mode : ' + modeLabel + trail;
+    }
     if ($('curStatusText')) {
       if (st.running) $('curStatusText').textContent = 'Exploration Wikipédia FR en cours…';
       else if (st.pausedByBackground) $('curStatusText').textContent = 'En pause (arrière-plan).';
@@ -4057,7 +4077,8 @@ brain.importBrain(sauvegarde);</pre>
           const meta = document.createElement('div'); meta.className = 'cur-hist-meta';
           const timeLabel = h.ts ? new Date(h.ts).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) : '';
           if (h.status === 'learned') {
-            meta.textContent = h.reason + ' · +' + h.wordsAdded + ' mots' + (h.imageLearned ? ' · Image 12×12 apprise' : '') + (h.linksQueued ? ' · +' + h.linksQueued + ' pistes' : '') + (timeLabel ? ' · ' + timeLabel : '');
+            const domTag = h.domain ? ('[' + h.domain + '] ') : '';
+            meta.textContent = domTag + h.reason + ' · +' + h.wordsAdded + ' mots' + (h.imageLearned ? ' · Image 12×12 apprise' : '') + (h.linksQueued ? ' · +' + h.linksQueued + ' pistes' : '') + (timeLabel ? ' · ' + timeLabel : '');
           } else {
             meta.textContent = 'Ignoré (' + (h.skipReason || 'erreur') + ') · ' + h.reason + (timeLabel ? ' · ' + timeLabel : '');
           }
@@ -4089,6 +4110,22 @@ brain.importBrain(sauvegarde);</pre>
         toast('Curiosité : ' + (res.reason || 'aucune piste'));
       }
       renderCuriosityUI();
+    });
+  }
+  if ($('btnCuriositySurprise')) {
+    $('btnCuriositySurprise').addEventListener('click', async () => {
+      const res = await engine.curiosity.exploreSurprise();
+      if (!res.ok && !res.aborted) {
+        toast('Sujet surprise : ' + (res.reason || 'indisponible'));
+      }
+      renderCuriosityUI();
+    });
+  }
+  if ($('curModeSelect')) {
+    $('curModeSelect').addEventListener('change', (e) => {
+      engine.curiosity.setConfig({ mode: e.target.value });
+      renderCuriosityUI();
+      scheduleAutoSave();
     });
   }
   if ($('btnCuriosityStop')) {
@@ -4727,6 +4764,18 @@ brain.importBrain(sauvegarde);</pre>
     if (typeof renderCuriosityUI === 'function') renderCuriosityUI();
     updateFullscreenHud();
   });
+  if ($('btnFsSurprise')) {
+    $('btnFsSurprise').addEventListener('click', async () => {
+      fsToast('🎲 Sujet surprise Wikipédia FR…');
+      try {
+        const res = await engine.curiosity.exploreSurprise();
+        if (res.ok && res.record) fsToast('🎲 ' + res.record.title + ' (+' + res.record.wordsAdded + ' mots)');
+        else if (!res.aborted) fsToast('Sujet surprise : ' + (res.reason || 'indisponible'));
+      } catch (e) { fsToast('Sujet surprise indisponible'); }
+      if (typeof renderCuriosityUI === 'function') renderCuriosityUI();
+      updateFullscreenHud();
+    });
+  }
 
   function syncFullscreenPrefUI() {
     const cb = $('chkFullscreenStart');

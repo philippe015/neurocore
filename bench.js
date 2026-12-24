@@ -1032,7 +1032,7 @@ async function test13() {
     };
 
     const r1 = await cur.exploreNext({ manual: false, fetchArticle: mockFetch });
-    const linkQueued = cur.queue.some(q => q.key === 'myéline' && q.reasonType === 'wiki_link');
+    const linkQueued = cur.queue.some(q => q.key === 'myeline' && q.reasonType === 'wiki_link');
     const badNsBlocked = !cur.queue.some(q => q.key.startsWith('spécial:'));
     const announceOk = r1.ok && /Je suis allé lire Axone/i.test(r1.record.announcement) && /image/i.test(r1.record.announcement);
 
@@ -1414,6 +1414,168 @@ async function test16() {
   console.log('');
 }
 
+
+/* ---------------------------------------------------------------------------
+ * TEST 17 : Anti-répétition stricte, curiosité diversifiée & synthèse Q→R (v1.10)
+ * --------------------------------------------------------------------------- */
+async function test17() {
+  console.log('TEST 17 — Anti-répétition, curiosité multi-domaines & synthèse Q→R (v1.10)');
+  const { canonicalTopicKey, isLowValueWikiTopic, CURIOSITY_MULTI_DOMAIN_SEEDS } = NeuroCore;
+
+  // 1. Normalisation canonique (accents, casse, underscores, URI, ligatures, ponctuation)
+  const normOk =
+    canonicalTopicKey('Mémoire') === 'memoire' &&
+    canonicalTopicKey('memoire') === 'memoire' &&
+    canonicalTopicKey('Syst%C3%A8me_nerveux!') === 'systeme nerveux' &&
+    canonicalTopicKey('Cœur_humain') === 'coeur humain' &&
+    canonicalTopicKey('  « Énergie_géothermique » ') === 'energie geothermique';
+
+  // 2. Filtrage pages méta, homonymies, listes et chronologies
+  const filterOk =
+    isLowValueWikiTopic('Catégorie:Biologie') &&
+    isLowValueWikiTopic('Annexe:Glossaire') &&
+    isLowValueWikiTopic('Mercure (homonymie)') &&
+    isLowValueWikiTopic('Liste des planètes') &&
+    isLowValueWikiTopic('1994') &&
+    isLowValueWikiTopic('1998 en science') &&
+    isLowValueWikiTopic('XXe siècle') &&
+    isLowValueWikiTopic('14 juillet') &&
+    !isLowValueWikiTopic('Bioluminescence') &&
+    !isLowValueWikiTopic('Trou noir');
+
+  // 3. Anti-répétition stricte (doublons, redirections, empreinte de contenu) + persistance
+  const eng = new NeuroCoreEngine({ seed: 1101 });
+  const cur = eng.curiosity;
+  const longBioText = 'La bioluminescence est la production et l’émission de lumière par un organisme vivant résultant d’une réaction chimique au cours de laquelle l’énergie chimique est convertie en énergie lumineuse. Ce phénomène fascinant se rencontre chez de nombreuses espèces marines des abysses, chez les lucioles et chez certains champignons nocturnes.';
+  const longSpaceText = 'Un trou noir est un objet céleste si compact que l’intensité de son champ gravitationnel empêche toute forme de matière ou de rayonnement de s’en échapper. De tels objets ne peuvent ni émettre, ni diffuser la lumière et sont donc noirs, ce qui en astronomie revient à dire qu’ils sont optiquement invisibles.';
+  const longOceanText = 'Les abysses désignent les profondeurs océaniques situées au-delà de deux mille mètres sous la surface des mers, caractérisées par l’obscurité totale, des températures glaciales et une pression hydrostatique colossale. Malgré ces conditions extrêmes, une faune singulière prospère autour des sources hydrothermales.';
+
+  const articles = {
+    'bioluminescence': {
+      title: 'Bioluminescence',
+      url: 'https://fr.wikipedia.org/wiki/Bioluminescence',
+      text: longBioText,
+      sentences: longBioText.split(/(?<=\.)\s+/),
+      links: ['Abysses', 'Bioluminescent', 'Liste des poissons', '2024', 'Trou noir'],
+      images: []
+    },
+    'lumiere vivante': {
+      // Redirection vers Bioluminescence déjà visité !
+      title: 'Bioluminescence',
+      redirectedFrom: 'Lumière vivante',
+      url: 'https://fr.wikipedia.org/wiki/Bioluminescence',
+      text: longBioText,
+      sentences: longBioText.split(/(?<=\.)\s+/),
+      links: [],
+      images: []
+    },
+    'copie biolum': {
+      // Titre différent mais même texte (empreinte FNV-1a identique)
+      title: 'Émission lumineuse biologique',
+      url: 'https://fr.wikipedia.org/wiki/Emission_lumineuse',
+      text: longBioText,
+      sentences: longBioText.split(/(?<=\.)\s+/),
+      links: [],
+      images: []
+    },
+    'trou noir': {
+      title: 'Trou noir',
+      url: 'https://fr.wikipedia.org/wiki/Trou_noir',
+      text: longSpaceText,
+      sentences: longSpaceText.split(/(?<=\.)\s+/),
+      links: ['Nébuleuse', 'Exoplanète'],
+      images: []
+    },
+    'abysses': {
+      title: 'Abysses',
+      url: 'https://fr.wikipedia.org/wiki/Abysses',
+      text: longOceanText,
+      sentences: longOceanText.split(/(?<=\.)\s+/),
+      links: ['Récif corallien'],
+      images: []
+    }
+  };
+  const mockFetch = async (topic) => {
+    const k = canonicalTopicKey(topic);
+    if (articles[k]) return articles[k];
+    const txt = 'Le sujet ' + topic + ' représente un domaine remarquable de la connaissance humaine, étudié par les chercheurs pour comprendre les mécanismes naturels, historiques et scientifiques qui façonnent notre monde moderne et inspirent de nouvelles découvertes passionnantes.';
+    return { title: topic, url: 'https://fr.wikipedia.org/wiki/' + encodeURIComponent(topic), text: txt, sentences: [txt], links: ['Fractale', 'Acoustique'], images: [] };
+  };
+
+  // Enseigne d'abord une réponse utilisateur protégée sur Bioluminescence
+  eng.gremlin.teachResponse('Parle-moi de Bioluminescence', 'Ma réponse perso sur la lumière vivante !', { source: 'user', silent: true });
+
+  const rBio = await cur.exploreNext({ manual: true, topic: 'Bioluminescence', fetchArticle: mockFetch });
+  const rDupDirect = await cur.exploreNext({ manual: true, topic: 'bioluminescénce', fetchArticle: mockFetch }); // accent différent -> bloqué
+  const rDupRedirect = await cur.exploreNext({ manual: true, topic: 'Lumière vivante', fetchArticle: mockFetch }); // redirection -> bloqué
+  const rDupFp = await cur.exploreNext({ manual: true, topic: 'Copie biolum', fetchArticle: mockFetch }); // empreinte identique -> bloqué
+  const antiRepOk = rBio.ok && !rDupDirect.ok && rDupDirect.duplicate === true &&
+    !rDupRedirect.ok && rDupRedirect.duplicate === true &&
+    !rDupFp.ok && rDupFp.duplicate === true &&
+    cur.skippedDuplicates >= 3;
+
+  // Vérifie que la paire utilisateur sur Bioluminescence n'a PAS été écrasée, mais que Trou noir reçoit une Q→R auto !
+  const rSpace = await cur.exploreNext({ manual: true, topic: 'Trou noir', fetchArticle: mockFetch });
+  const askUser = eng.gremlin.converse('Parle-moi de Bioluminescence', { learn: false });
+  const askAuto = eng.gremlin.converse('Qu’est-ce que Trou noir ?', { learn: false });
+  const qaSynthOk = rSpace.ok && rSpace.record.qaAdded === true &&
+    /réponse perso/i.test(askUser.reply) &&
+    /objet céleste|champ gravitationnel/i.test(askAuto.reply);
+
+  // 4. Pénalité anti-cluster sur les radicaux récents
+  cur.setConfig({ mode: 'explorer' });
+  const scoreCluster = cur.scoreItem({ topic: 'Bioluminescent marin', key: 'bioluminescent marin', domain: 'Biologie', reasonType: 'wiki_link', priority: 0.9 });
+  const scoreFresh = cur.scoreItem({ topic: 'Architecture gothique', key: 'architecture gothique', domain: 'Architecture', reasonType: 'wiki_link', priority: 0.9 });
+  const antiClusterOk = scoreFresh > scoreCluster + 0.8 && CURIOSITY_MULTI_DOMAIN_SEEDS.length >= 60;
+
+  // 5. Mode Aléatoire + exploreSurprise() avec mock fetchRandomTitles (sans répétition)
+  const randPool = ['Catégorie:Test', 'Bioluminescence', 'Machine d’Anticythère', 'Fjord', 'Origami'];
+  const mockRandom = async () => randPool.slice();
+  cur.setConfig({ mode: 'random' });
+  const rRand1 = await cur.exploreSurprise({ fetchArticle: mockFetch, fetchRandomTitles: mockRandom });
+  const rRand2 = await cur.exploreNext({ manual: true, fetchArticle: mockFetch, fetchRandomTitles: mockRandom });
+  const randomOk = rRand1.ok && rRand2.ok &&
+    canonicalTopicKey(rRand1.record.title) === 'machine d anticythere' &&
+    canonicalTopicKey(rRand2.record.title) === 'fjord' &&
+    rRand1.record.title !== rRand2.record.title;
+
+  // 6. Persistance v1.10 (mode, skippedDuplicates, visited, fingerprints) + rétro-compat v1.9
+  const exported = eng.exportBrain();
+  const eng2 = new NeuroCoreEngine({ seed: 1102 });
+  eng2.importBrain(exported);
+  const rAfterReload = await eng2.curiosity.exploreNext({ manual: true, topic: 'Bioluminescence', fetchArticle: mockFetch });
+  const persistV110Ok = eng2.curiosity.mode === 'random' &&
+    eng2.curiosity.skippedDuplicates >= cur.skippedDuplicates &&
+    eng2.curiosity.isVisited('Trou_noir') &&
+    !rAfterReload.ok && rAfterReload.duplicate === true &&
+    eng2.curiosity.enabled === false;
+
+  const v19Legacy = JSON.parse(exported);
+  v19Legacy.version = '1.9.0';
+  v19Legacy.curiosity = {
+    maxPagesPerSession: 5, cooldownSec: 25, announceVoice: true, learnImages: true,
+    seeds: ['Neurone', 'Synapse'], queue: [{ topic: 'Mémoire', reason: 'test', reasonType: 'seed', priority: 0.5 }],
+    visited: ['Neurone', 'Mémoire'], history: []
+  };
+  const engLegacy = new NeuroCoreEngine({ seed: 1103 });
+  engLegacy.importBrain(v19Legacy);
+  const compatV19Ok = engLegacy.curiosity.mode === 'balanced' &&
+    engLegacy.curiosity.isVisited('Memoire') &&
+    engLegacy.curiosity.queue.length === 0; // 'Mémoire' déjà visité purgé de la file !
+
+  console.log('  Pool multi-domaines : ' + CURIOSITY_MULTI_DOMAIN_SEEDS.length + ' sujets | Doublons bloqués : ' + cur.skippedDuplicates + ' | Visités : ' + cur.visited.length);
+  console.log('  Anti-cluster : frais=' + scoreFresh.toFixed(2) + ' vs cluster=' + scoreCluster.toFixed(2) + ' | Aléatoire : ' + rRand1.record.title + ' → ' + rRand2.record.title);
+
+  check('canonicalTopicKey normalise accents, casse, underscores, URI & ligatures', normOk);
+  check('isLowValueWikiTopic filtre méta, homonymies, listes, années & dates', filterOk);
+  check('Anti-répétition bloque doublons directs, redirections & empreintes identiques', antiRepOk);
+  check('Synthèse Q→R automatique depuis Wikipédia sans écraser les paires utilisateur', qaSynthOk);
+  check('Pénalité anti-cluster & pool multi-domaines (>= 60 sujets)', antiClusterOk);
+  check('Découverte aléatoire & bouton Sujet surprise (modes Explorer / Aléatoire)', randomOk);
+  check('Persistance v1.10 (visited, fingerprints, mode, doublons) & rétro-compat v1.9', persistV110Ok && compatV19Ok);
+  console.log('');
+}
+
 test7().then(async () => {
   test8();
   await test9();
@@ -1424,8 +1586,9 @@ test7().then(async () => {
   await test14();
   await test15();
   await test16();
+  await test17();
   console.log('====================================================================');
-  console.log('  RÉSULTAT GLOBAL : ' + (allPassed ? 'TOUS LES BENCHMARKS RÉUSSIS (16/16)' : 'CERTAINS TESTS ONT ÉCHOUÉ'));
+  console.log('  RÉSULTAT GLOBAL : ' + (allPassed ? 'TOUS LES BENCHMARKS RÉUSSIS (17/17)' : 'CERTAINS TESTS ONT ÉCHOUÉ'));
   console.log('====================================================================');
   process.exit(allPassed ? 0 : 1);
 }).catch((e) => {

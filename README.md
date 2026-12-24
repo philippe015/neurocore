@@ -1,5 +1,11 @@
 # NeuroCore v1.1 — Moteur neuronal impulsionnel (SNN) auto-apprenant
 
+### Nouveautés v1.10.0
+- **Anti-répétition stricte & persistante** : normalisation canonique (`canonicalTopicKey` sans accents/underscores/URI), suivi des redirections Wikipédia et empreinte FNV-1a d'extrait (jusqu'à 800 sujets mémorisés), filtrage des pages méta/homonymies/listes/dates et compteur de doublons évités.
+- **Curiosité multi-domaines & sérendipité** : pool de **64 sujets / 16 domaines**, découvertes aléatoires Wikipédia FR (`list=random`), pénalité anti-boucle sur les radicaux & domaines récents, sélection stochastique pondérée, 3 modes (**Équilibré**, **Explorateur**, **Aléatoire**) et bouton **🎲 Sujet surprise** (panneau Curiosité + plein écran).
+- **Synthèse Q→R automatique** : chaque article découvert enrichit directement `dialogueMemory` sans jamais écraser les réponses enseignées par l'utilisateur.
+- **Benchmarks 17/17** et APK Android **v1.10.0 (`versionCode 11`)**.
+
 ### Nouveautés v1.9.0
 - **Mode plein écran du Gremlin SNN** : bouton **⛶ Plein écran**, overlay CSS plein écran (safe-area, `100dvh`), Fullscreen API si disponible, mode immersif Android natif (`setImmersiveMode`), sortie par **✕**, `Escape` ou bouton Retour, option **Ouvrir en plein écran au démarrage** (OFF par défaut, persistée).
 - **Interactions tactiles** (`GremlinTouchController`) : suivi du doigt, caresse par glissement, tapotements tête/corps, double-tap pour parler, appui long pour déposer une friandise, lancer de balle/friandise, HUD en verre dépoli et mini-dialogue sans quitter le plein écran.

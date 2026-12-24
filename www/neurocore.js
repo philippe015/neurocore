@@ -22,7 +22,7 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
 
-  const VERSION = '1.9.0';
+  const VERSION = '1.10.0';
   function round4(v) { return typeof v === 'number' && Number.isFinite(v) ? Math.round(v * 10000) / 10000 : 0; }
 
   function clamp(v, lo, hi) {
@@ -3214,6 +3214,60 @@
       return entry;
     }
 
+    /**
+     * Enregistre une connaissance Q->R synthétisée depuis une découverte web (CuriosityEngine)
+     * sans jamais écraser une réponse enseignée ou appréciée par l'utilisateur.
+     */
+    teachWebKnowledge(title, factSentence) {
+      const cleanTitle = String(title || '').replace(/\s+/g, ' ').trim();
+      const rawFact = String(factSentence || '').replace(/\s+/g, ' ').trim();
+      if (!cleanTitle || rawFact.length < 24) return null;
+      const ans = cleanSpeechOutput(rawFact.slice(0, 210));
+      if (!ans || ans === '.') return null;
+
+      const q1 = 'Parle-moi de ' + cleanTitle;
+      const q2 = 'Qu’est-ce que ' + cleanTitle + ' ?';
+      const questions = [q1, q2];
+      let saved = null;
+
+      for (let i = 0; i < questions.length; i++) {
+        const q = questions[i];
+        const qTokens = tokenizeDialogue(q);
+        if (!qTokens.length) continue;
+        const normQ = qTokens.join(' ');
+        const existing = this.dialogueMemory.find(it => it.qTokens.join(' ') === normQ);
+        if (existing) {
+          // Protège les paires enseignées/corrigées ou likées par l'utilisateur
+          const isProtected = existing.source === 'user' || existing.source === 'correction' || existing.weight > 1.35;
+          if (isProtected) continue;
+          existing.a = ans;
+          existing.ts = Date.now();
+          saved = existing;
+          continue;
+        }
+        const entry = {
+          id: 'dm_web_' + Date.now().toString(36) + '_' + this.dialogueMemory.length + '_' + i,
+          q, qTokens, a: ans,
+          weight: 1.02,
+          uses: 0,
+          source: 'curiosity',
+          ts: Date.now()
+        };
+        this.dialogueMemory.unshift(entry);
+        saved = entry;
+      }
+
+      if (this.dialogueMemory.length > 120) {
+        this.dialogueMemory.sort((x, y) => {
+          const px = (x.source === 'user' || x.source === 'correction') ? 2.5 : 0;
+          const py = (y.source === 'user' || y.source === 'correction') ? 2.5 : 0;
+          return (py + y.weight + y.uses * 0.1) - (px + x.weight + x.uses * 0.1);
+        });
+        this.dialogueMemory.length = 120;
+      }
+      return saved;
+    }
+
     /** Recherche la meilleure association Question -> Réponse dans dialogueMemory (TF-IDF léger + recouvrement). */
     findDialogueAssociation(userText) {
       if (!this.dialogueMemory.length) return null;
@@ -4651,7 +4705,41 @@
       if (imgUrl && isHttpUrl(imgUrl) && !/\.svg(?:\?|$)/i.test(imgUrl)) {
         wikiImages.push({ url: imgUrl, label: String(page.title || '').slice(0, 40), source: 'wikipedia' });
       }
-      return { title: page.title, url, text: sentences.join('\n'), sentences, links, images: wikiImages, lang };
+      const redirectedFrom = (data && data.query && Array.isArray(data.query.redirects) && data.query.redirects.length > 0)
+        ? String(data.query.redirects[0].from || '')
+        : '';
+      return { title: page.title, redirectedFrom, pageid: page.pageid || 0, url, text: sentences.join('\n'), sentences, links, images: wikiImages, lang };
+    }
+
+    async searchWikipedia(query, opts) {
+      const o = opts || {};
+      const lang = this._wikiLang(o.lang);
+      const q = String(query || '').trim();
+      if (!q) return [];
+      const limit = clamp(Number(o.limit) || 4, 1, 10);
+      const data = await this._wikiApi(lang, {
+        action: 'query',
+        list: 'search',
+        srnamespace: '0',
+        srlimit: String(limit),
+        srsearch: q
+      }, o);
+      const list = (data && data.query && Array.isArray(data.query.search)) ? data.query.search : [];
+      return list.map(r => String((r && r.title) || '').trim()).filter(Boolean);
+    }
+
+    async fetchWikipediaRandomTitles(opts) {
+      const o = opts || {};
+      const lang = this._wikiLang(o.lang);
+      const limit = clamp(Number(o.limit) || 6, 1, 12);
+      const data = await this._wikiApi(lang, {
+        action: 'query',
+        list: 'random',
+        rnnamespace: '0',
+        rnlimit: String(limit)
+      }, o);
+      const list = (data && data.query && Array.isArray(data.query.random)) ? data.query.random : [];
+      return list.map(r => String((r && r.title) || '').trim()).filter(Boolean);
     }
 
     async fetchWikipediaRandom(opts) {
@@ -5838,15 +5926,104 @@
 
 
   /* =========================================================================
-   * 11. CuriosityEngine (v1.6) — Curiosité autonome sur Wikipédia FR
+   * 11. CuriosityEngine (v1.10) — Curiosité autonome diversifiée sur Wikipédia FR
    *     - OFF par défaut (zéro requête réseau au démarrage)
-   *     - File bornée alimentée par les mots nouveaux du dialogue, les liens
-   *       Wikipédia extraits et les graines configurables
-   *     - Budget de pages par session, pause auto en arrière-plan, journal borné
+   *     - Anti-répétition stricte & persistante (clé canonique sans accents/underscores,
+   *       alias de redirections Wikipédia, empreinte FNV-1a d'extrait, jusqu'à 800 sujets)
+   *     - Pool multi-domaines (64 sujets / 16 domaines) + découverte aléatoire Wikipédia FR
+   *     - Pénalité anti-boucle / anti-cluster sur les radicaux & domaines récents
+   *     - 3 modes (Équilibré / Explorateur / Aléatoire), bouton Sujet surprise,
+   *       et synthèse automatique de connaissances Q→R dans dialogueMemory
    * ========================================================================= */
-  const CURIOSITY_DEFAULT_SEEDS = [
-    'Neurone', 'Synapse', 'Cerveau', 'Mémoire', 'Vision', 'Apprentissage', 'Biologie', 'Robotique'
+  const CURIOSITY_MULTI_DOMAIN_SEEDS = [
+    // Neurosciences
+    { topic: 'Neurone', domain: 'Neurosciences' },
+    { topic: 'Synapse', domain: 'Neurosciences' },
+    { topic: 'Plasticité synaptique', domain: 'Neurosciences' },
+    { topic: 'Cortex cérébral', domain: 'Neurosciences' },
+    // Biologie
+    { topic: 'Mitochondrie', domain: 'Biologie' },
+    { topic: 'Bioluminescence', domain: 'Biologie' },
+    { topic: 'Photosynthèse', domain: 'Biologie' },
+    { topic: 'Acide désoxyribonucléique', domain: 'Biologie' },
+    // Astronomie & Espace
+    { topic: 'Trou noir', domain: 'Astronomie' },
+    { topic: 'Nébuleuse', domain: 'Astronomie' },
+    { topic: 'Exoplanète', domain: 'Astronomie' },
+    { topic: 'Voie lactée', domain: 'Astronomie' },
+    // Physique
+    { topic: 'Intrication quantique', domain: 'Physique' },
+    { topic: 'Supraconductivité', domain: 'Physique' },
+    { topic: 'Relativité générale', domain: 'Physique' },
+    { topic: 'Aurore polaire', domain: 'Physique' },
+    // Chimie
+    { topic: 'Graphène', domain: 'Chimie' },
+    { topic: 'Catalyse', domain: 'Chimie' },
+    { topic: 'Cristallographie', domain: 'Chimie' },
+    { topic: 'Tableau périodique des éléments', domain: 'Chimie' },
+    // Océans & Nature
+    { topic: 'Abysses', domain: 'Océans & Nature' },
+    { topic: 'Récif corallien', domain: 'Océans & Nature' },
+    { topic: 'Séquoia géant', domain: 'Océans & Nature' },
+    { topic: 'Migration animale', domain: 'Océans & Nature' },
+    // Animaux
+    { topic: 'Pieuvre', domain: 'Animaux' },
+    { topic: 'Tardigrade', domain: 'Animaux' },
+    { topic: 'Colibri', domain: 'Animaux' },
+    { topic: 'Dauphin', domain: 'Animaux' },
+    // Informatique & IA
+    { topic: 'Algorithme', domain: 'Informatique & IA' },
+    { topic: 'Cryptographie', domain: 'Informatique & IA' },
+    { topic: 'Ordinateur quantique', domain: 'Informatique & IA' },
+    { topic: 'Apprentissage automatique', domain: 'Informatique & IA' },
+    // Mathématiques
+    { topic: 'Nombre d’or', domain: 'Mathématiques' },
+    { topic: 'Fractale', domain: 'Mathématiques' },
+    { topic: 'Suite de Fibonacci', domain: 'Mathématiques' },
+    { topic: 'Topologie', domain: 'Mathématiques' },
+    // Histoire
+    { topic: 'Bibliothèque d’Alexandrie', domain: 'Histoire' },
+    { topic: 'Route de la soie', domain: 'Histoire' },
+    { topic: 'Machine d’Anticythère', domain: 'Histoire' },
+    { topic: 'Renaissance', domain: 'Histoire' },
+    // Géographie
+    { topic: 'Volcan', domain: 'Géographie' },
+    { topic: 'Glacier', domain: 'Géographie' },
+    { topic: 'Fjord', domain: 'Géographie' },
+    { topic: 'Désert du Sahara', domain: 'Géographie' },
+    // Musique & Art
+    { topic: 'Acoustique', domain: 'Musique & Art' },
+    { topic: 'Impressionnisme', domain: 'Musique & Art' },
+    { topic: 'Origami', domain: 'Musique & Art' },
+    { topic: 'Luthier', domain: 'Musique & Art' },
+    // Architecture
+    { topic: 'Pyramide de Khéops', domain: 'Architecture' },
+    { topic: 'Aqueduc', domain: 'Architecture' },
+    { topic: 'Pont suspendu', domain: 'Architecture' },
+    { topic: 'Arc-boutant', domain: 'Architecture' },
+    // Énergie & Climat
+    { topic: 'Fusion nucléaire', domain: 'Énergie & Climat' },
+    { topic: 'Géothermie', domain: 'Énergie & Climat' },
+    { topic: 'Effet de serre', domain: 'Énergie & Climat' },
+    { topic: 'Courant marin', domain: 'Énergie & Climat' },
+    // Langage & Philosophie
+    { topic: 'Étymologie', domain: 'Langage & Philo' },
+    { topic: 'Épistémologie', domain: 'Langage & Philo' },
+    { topic: 'Biais cognitif', domain: 'Langage & Philo' },
+    { topic: 'Hiéroglyphe égyptien', domain: 'Langage & Philo' },
+    // Exploration & Gastronomie
+    { topic: 'Station spatiale internationale', domain: 'Exploration & Vie' },
+    { topic: 'Fermentation', domain: 'Exploration & Vie' },
+    { topic: 'Cacao', domain: 'Exploration & Vie' },
+    { topic: 'Boussole', domain: 'Exploration & Vie' }
   ];
+
+  const CURIOSITY_DEFAULT_SEEDS = [
+    'Trou noir', 'Bioluminescence', 'Pieuvre', 'Algorithme',
+    'Volcan', 'Acoustique', 'Route de la soie', 'Fusion nucléaire',
+    'Fractale', 'Graphène', 'Biais cognitif', 'Neurone'
+  ];
+
   const CURIOSITY_FR_STOPWORDS = new Set([
     'alors', 'ainsi', 'apres', 'après', 'assez', 'aussi', 'autre', 'autres', 'avant', 'avec', 'avoir',
     'beaucoup', 'bien', 'bonjour', 'bonsoir', 'bonne', 'ceci', 'cela', 'celle', 'celles', 'celui',
@@ -5863,24 +6040,123 @@
     'super', 'temps', 'toujours', 'tous', 'tout', 'toute', 'toutes', 'tres', 'très', 'trop', 'trouver',
     'vers', 'veux', 'voici', 'voila', 'voilà', 'voir', 'votre', 'vous', 'vrai', 'vraiment'
   ]);
-  const CURIOSITY_BAD_NS_RE = /^(?:spécial|special|fichier|file|catégorie|category|aide|help|portail|portal|modèle|template|discussion|talk|wikipédia|wikipedia|utilisateur|user|module|projet|média|media):/i;
+
+  const CURIOSITY_BAD_NS_RE = /^(?:sp[eé]cial|fichier|file|cat[eé]gorie|category|aide|help|portail|portal|mod[eè]le|template|discussion|talk|wikip[eé]dia|wikipedia|utilisateur|user|module|projet|m[eé]dia|media|annexe|r[eé]f[eé]rence|mediawiki|sujet)\s*:/i;
+  const CURIOSITY_LOW_VALUE_RE = /^(?:liste\s+(?:d['’]|de\s|des\s)|chronologie\b|ann[eé]es?\s+\d{3,4}\b|portail\b|cat[eé]gorie\b|mod[eè]le\b|annexe\b|homonymie\b|\d{1,4}(?:\s+(?:av\.|apr\.)\s*j\.-c\.)?$|\d{3,4}\s+(?:en|au|aux|dans)\b|(?:[ivxlcdm]+e|\d+e?)\s+si[eè]cle\b|(?:\d{1,2}(?:er)?\s+)?(?:janvier|f[eé]vrier|mars|avril|mai|juin|juillet|ao[uû]t|septembre|octobre|novembre|d[eé]cembre)(?:\s+\d{1,4})?$)/i;
+
+  function canonicalTopicKey(topic) {
+    let s = String(topic || '');
+    if (s.includes('%')) {
+      try { s = decodeURIComponent(s); } catch (e) {}
+    }
+    s = s.replace(/_/g, ' ');
+    if (typeof s.normalize === 'function') {
+      s = s.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    }
+    s = s.replace(/[œŒ]/g, 'oe').replace(/[æÆ]/g, 'ae');
+    s = s.replace(/^[«"“'‘(\[\s]+|[»"”'’)\]\s.,;:!?]+$/g, '');
+    s = s.replace(/['’"«»()\[\]{}.,;:!?/\\—–-]+/g, ' ');
+    return s.replace(/\s+/g, ' ').trim().toLowerCase();
+  }
 
   function normalizeCuriosityKey(topic) {
-    return String(topic || '')
-      .replace(/^[«"“'‘(\[\s]+|[»"”'’)\]\s.,;:!?]+$/g, '')
-      .replace(/\s+/g, ' ')
-      .trim()
-      .toLowerCase();
+    return canonicalTopicKey(topic);
   }
 
   function formatTopicLabel(topic) {
-    const clean = String(topic || '')
+    let s = String(topic || '');
+    if (s.includes('%')) {
+      try { s = decodeURIComponent(s); } catch (e) {}
+    }
+    const clean = s
+      .replace(/_/g, ' ')
       .replace(/^[«"“'‘(\[\s]+|[»"”'’)\]\s.,;:!?]+$/g, '')
       .replace(/\s+/g, ' ')
       .trim();
     if (!clean) return '';
     return clean.charAt(0).toUpperCase() + clean.slice(1);
   }
+
+  function isLowValueWikiTopic(topic) {
+    const label = formatTopicLabel(topic);
+    const key = canonicalTopicKey(label);
+    if (!key || key.length < 3 || key.length > 72) return true;
+    if (/^\d+$/.test(key) || /^https?:/i.test(label)) return true;
+    if (CURIOSITY_BAD_NS_RE.test(label)) return true;
+    if (/\(homonymie\)|\bhomonymie\b/i.test(label)) return true;
+    if (CURIOSITY_LOW_VALUE_RE.test(label) || CURIOSITY_LOW_VALUE_RE.test(key)) return true;
+    return false;
+  }
+
+  function extractTopicStems(topic) {
+    const key = canonicalTopicKey(topic);
+    if (!key) return [];
+    const parts = key.split(' ');
+    const stems = [];
+    for (let i = 0; i < parts.length; i++) {
+      const w = parts[i];
+      if (w.length < 4 || CURIOSITY_FR_STOPWORDS.has(w)) continue;
+      stems.push(w.slice(0, Math.min(6, w.length)));
+    }
+    return stems;
+  }
+
+  function computeExtractFingerprint(text) {
+    const norm = canonicalTopicKey(String(text || '').slice(0, 480));
+    if (norm.length < 260) return '';
+    let h = 2166136261;
+    for (let i = 0; i < norm.length; i++) {
+      h ^= norm.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return 'fp_' + (h >>> 0).toString(16).padStart(8, '0');
+  }
+
+  const CURIOSITY_SEED_DOMAIN_MAP = new Map();
+  for (let i = 0; i < CURIOSITY_MULTI_DOMAIN_SEEDS.length; i++) {
+    const s = CURIOSITY_MULTI_DOMAIN_SEEDS[i];
+    CURIOSITY_SEED_DOMAIN_MAP.set(canonicalTopicKey(s.topic), s.domain);
+  }
+
+  function inferTopicDomain(topic, fallback) {
+    const k = canonicalTopicKey(topic);
+    if (CURIOSITY_SEED_DOMAIN_MAP.has(k)) return CURIOSITY_SEED_DOMAIN_MAP.get(k);
+    if (/(neuron|synaps|cerveau|cortex|axone|hippocamp|dopamin)/.test(k)) return 'Neurosciences';
+    if (/(planete|etoile|galaxi|nebuleus|trou noir|cosmos|espace|lunaire|solaire)/.test(k)) return 'Astronomie';
+    if (/(quantiq|physiq|relativit|photon|atome|electr|magnet|optiq)/.test(k)) return 'Physique';
+    if (/(cellul|adn|biolog|mitochondr|enzym|genetiq|proteine|bacteri)/.test(k)) return 'Biologie';
+    if (/(ocean|mer|marin|corail|abysse|foret|plante|botaniq|ecolog)/.test(k)) return 'Océans & Nature';
+    if (/(animal|oiseau|poisson|insect|mammif|pieuvre|dauphin|reptil)/.test(k)) return 'Animaux';
+    if (/(algorith|informatiq|cryptograph|logici|reseau|robot|ia|numerique)/.test(k)) return 'Informatique & IA';
+    if (/(math|geometr|fractale|nombre|theoreme|topolog|probabilit)/.test(k)) return 'Mathématiques';
+    if (/(histoir|antiquit|empire|guerre|siecle|renaiss|civilisat|archeolog)/.test(k)) return 'Histoire';
+    if (/(volcan|montagn|glacier|desert|fleuve|geograph|ile|continent)/.test(k)) return 'Géographie';
+    if (/(musiq|peintur|art|cinema|litterat|poesi|sculptur|theatre)/.test(k)) return 'Musique & Art';
+    if (/(architect|cathedral|pyramide|pont|chateau|monument)/.test(k)) return 'Architecture';
+    if (/(energi|climat|nucleair|solaire|eolien|carbone|meteo)/.test(k)) return 'Énergie & Climat';
+    if (/(chim|molecul|element|cristal|metal|acide|atome)/.test(k)) return 'Chimie';
+    return fallback || 'Découverte';
+  }
+
+  function extractConciseFactSentence(art) {
+    const sentences = (art && Array.isArray(art.sentences) && art.sentences.length)
+      ? art.sentences
+      : String((art && art.text) || '').split(/\n+/).filter(Boolean);
+    for (let i = 0; i < Math.min(sentences.length, 6); i++) {
+      let s = String(sentences[i] || '').replace(/\s+/g, ' ').trim();
+      if (s.length < 28) continue;
+      // Nettoie les longues parenthèses phonétiques en tête de définition Wikipédia
+      s = s.replace(/\s*\([^()]{20,120}\)/g, '').replace(/\s+/g, ' ').trim();
+      if (s.length >= 28 && s.length <= 210) return s;
+      if (s.length > 210) {
+        const cut = s.slice(0, 196).replace(/\s+\S*$/, '');
+        return cut + '…';
+      }
+    }
+    return '';
+  }
+
+  const CURIOSITY_MODES = ['balanced', 'explorer', 'random'];
 
   class CuriosityEngine {
     constructor(engine, opts) {
@@ -5892,26 +6168,75 @@
       this.cooldownSec = clamp(Number(o.cooldownSec) || 25, 10, 120);
       this.announceVoice = o.announceVoice !== undefined ? !!o.announceVoice : true;
       this.learnImages = o.learnImages !== undefined ? !!o.learnImages : true;
-      this.queueMax = 40;
-      this.visitedMax = 120;
-      this.historyMax = 30;
+      this.mode = CURIOSITY_MODES.includes(o.mode) ? o.mode : 'balanced';
+      this.queueMax = 48;
+      this.visitedMax = 800;
+      this.historyMax = 40;
+      this.skippedDuplicates = Math.max(0, Number(o.skippedDuplicates) || 0);
+      this.stepsSinceRandom = Math.max(0, Number(o.stepsSinceRandom) || 0);
 
       this.seeds = Array.isArray(o.seeds) && o.seeds.length
-        ? o.seeds.map(formatTopicLabel).filter(Boolean).slice(0, 24)
+        ? o.seeds.map(formatTopicLabel).filter(Boolean).slice(0, 32)
         : CURIOSITY_DEFAULT_SEEDS.slice();
-      this.queue = Array.isArray(o.queue)
-        ? o.queue.slice(0, this.queueMax).map(it => ({
-            topic: formatTopicLabel(it.topic),
-            key: normalizeCuriosityKey(it.topic),
+
+      // Restaure visited (string[] canonique jusqu'à 800 entrées, compatible v1.6-v1.9) + visitedMeta
+      this.visited = [];
+      this.visitedMeta = [];
+      this._visitedSet = new Set();
+      const rawMeta = Array.isArray(o.visitedMeta) ? o.visitedMeta : (Array.isArray(o.visited) ? o.visited : []);
+      const metaSlice = rawMeta.slice(-this.visitedMax);
+      for (let i = 0; i < metaSlice.length; i++) {
+        const item = metaSlice[i];
+        const rawTitle = (item && typeof item === 'object') ? (item.title || item.key) : item;
+        const k = canonicalTopicKey(rawTitle);
+        if (!k || this._visitedSet.has(k)) continue;
+        this._visitedSet.add(k);
+        this.visited.push(k);
+        this.visitedMeta.push({
+          key: k,
+          title: formatTopicLabel(rawTitle) || k,
+          domain: (item && typeof item === 'object' && item.domain) ? String(item.domain) : inferTopicDomain(rawTitle),
+          ts: (item && typeof item === 'object' && Number(item.ts)) ? Number(item.ts) : 0
+        });
+      }
+
+      // Empreintes de contenu pour bloquer les redirections/doublons quasi-identiques
+      this.fingerprints = [];
+      this._fingerprintSet = new Set();
+      if (Array.isArray(o.fingerprints)) {
+        const fps = o.fingerprints.slice(-this.visitedMax);
+        for (let i = 0; i < fps.length; i++) {
+          const fp = String(fps[i] || '').trim();
+          if (fp && !this._fingerprintSet.has(fp)) {
+            this._fingerprintSet.add(fp);
+            this.fingerprints.push(fp);
+          }
+        }
+      }
+
+      // Restaure la file en purgeant tout doublon ou sujet déjà visité
+      this.queue = [];
+      if (Array.isArray(o.queue)) {
+        const seenQ = new Set();
+        for (let i = 0; i < o.queue.length && this.queue.length < this.queueMax; i++) {
+          const it = o.queue[i];
+          if (!it || !it.topic) continue;
+          const label = formatTopicLabel(it.topic);
+          const key = canonicalTopicKey(label);
+          if (!key || seenQ.has(key) || this._visitedSet.has(key) || isLowValueWikiTopic(label)) continue;
+          seenQ.add(key);
+          this.queue.push({
+            topic: label,
+            key,
+            domain: it.domain || inferTopicDomain(label),
             reason: String(it.reason || 'Piste en attente').slice(0, 140),
             reasonType: it.reasonType || 'seed',
             priority: Number(it.priority) || 0.5,
             addedAt: Number(it.addedAt) || Date.now()
-          })).filter(it => it.key)
-        : [];
-      this.visited = Array.isArray(o.visited)
-        ? o.visited.map(normalizeCuriosityKey).filter(Boolean).slice(-this.visitedMax)
-        : [];
+          });
+        }
+      }
+
       this.history = Array.isArray(o.history)
         ? o.history.slice(-this.historyMax)
         : [];
@@ -5940,11 +6265,12 @@
       if (patch.cooldownSec !== undefined) this.cooldownSec = clamp(Number(patch.cooldownSec) || 25, 10, 120);
       if (patch.announceVoice !== undefined) this.announceVoice = !!patch.announceVoice;
       if (patch.learnImages !== undefined) this.learnImages = !!patch.learnImages;
+      if (patch.mode !== undefined && CURIOSITY_MODES.includes(patch.mode)) this.mode = patch.mode;
       if (patch.seeds !== undefined) {
         const list = Array.isArray(patch.seeds)
           ? patch.seeds
           : String(patch.seeds || '').split(/[,;\n]+/);
-        const cleaned = list.map(formatTopicLabel).filter(Boolean).slice(0, 24);
+        const cleaned = list.map(formatTopicLabel).filter(Boolean).slice(0, 32);
         this.seeds = cleaned.length ? cleaned : CURIOSITY_DEFAULT_SEEDS.slice();
       }
       this._emitUpdate({ type: 'config', status: this.getStatus() });
@@ -5952,32 +6278,80 @@
     }
 
     isVisited(topic) {
-      const k = normalizeCuriosityKey(topic);
-      return !k || this.visited.includes(k);
+      const k = canonicalTopicKey(topic);
+      return !k || this._visitedSet.has(k);
     }
 
-    _markVisited(topic) {
-      const k = normalizeCuriosityKey(topic);
+    _markVisited(topic, domain) {
+      const k = canonicalTopicKey(topic);
       if (!k) return;
-      if (!this.visited.includes(k)) {
+      if (!this._visitedSet.has(k)) {
+        this._visitedSet.add(k);
         this.visited.push(k);
-        if (this.visited.length > this.visitedMax) this.visited.shift();
+        this.visitedMeta.push({
+          key: k,
+          title: formatTopicLabel(topic) || k,
+          domain: domain || inferTopicDomain(topic),
+          ts: Date.now()
+        });
+        while (this.visited.length > this.visitedMax) {
+          const evictedKey = this.visited.shift();
+          this.visitedMeta.shift();
+          if (evictedKey) this._visitedSet.delete(evictedKey);
+        }
       }
       this.queue = this.queue.filter(it => it.key !== k);
+    }
+
+    _markFingerprint(fp) {
+      if (!fp || this._fingerprintSet.has(fp)) return;
+      this._fingerprintSet.add(fp);
+      this.fingerprints.push(fp);
+      while (this.fingerprints.length > this.visitedMax) {
+        const old = this.fingerprints.shift();
+        if (old) this._fingerprintSet.delete(old);
+      }
+    }
+
+    _getRecentStemSet(windowSize) {
+      const n = windowSize || 12;
+      const set = new Set();
+      const start = Math.max(0, this.visitedMeta.length - n);
+      for (let i = start; i < this.visitedMeta.length; i++) {
+        const stems = extractTopicStems(this.visitedMeta[i].title || this.visitedMeta[i].key);
+        for (let j = 0; j < stems.length; j++) set.add(stems[j]);
+      }
+      return set;
+    }
+
+    _getRecentDomains(windowSize) {
+      const n = windowSize || 6;
+      const out = [];
+      for (let i = this.visitedMeta.length - 1; i >= 0 && out.length < n; i--) {
+        const d = this.visitedMeta[i] && this.visitedMeta[i].domain;
+        if (d) out.push(d);
+      }
+      return out;
     }
 
     enqueue(topic, opts) {
       const o = opts || {};
       const label = formatTopicLabel(topic);
-      const key = normalizeCuriosityKey(label);
-      if (!key || key.length < 3 || key.length > 64) return false;
-      if (/^\d+$/.test(key) || /^https?:/i.test(key)) return false;
-      if (CURIOSITY_BAD_NS_RE.test(label) || /\(homonymie\)/i.test(label)) return false;
-      if (this.isVisited(key)) return false;
+      const key = canonicalTopicKey(label);
+      if (!key || isLowValueWikiTopic(label)) return false;
+      if (this._visitedSet.has(key)) {
+        if (o.countDuplicate) this.skippedDuplicates++;
+        return false;
+      }
 
       const reasonType = o.reasonType || 'seed';
       const reason = String(o.reason || 'Piste d’intérêt').slice(0, 140);
-      const priority = Number(o.priority) || (reasonType === 'chat_surprise' ? 1.4 : reasonType === 'wiki_link' ? 0.9 : 0.5);
+      const domain = o.domain || inferTopicDomain(label);
+      const priority = Number(o.priority) || (
+        reasonType === 'chat_surprise' ? 1.45 :
+        reasonType === 'random' ? 1.15 :
+        reasonType === 'wiki_link' ? 0.88 : 0.55
+      );
 
       const existing = this.queue.find(it => it.key === key);
       if (existing) {
@@ -5993,6 +6367,7 @@
       this.queue.push({
         topic: label,
         key,
+        domain,
         reason,
         reasonType,
         priority,
@@ -6014,11 +6389,11 @@
       const added = [];
       for (let i = 0; i < words.length; i++) {
         let w = words[i];
-        // Supprime les élisions françaises courantes : l'axone -> axone, d'énergie -> énergie
         w = w.replace(/^(?:l|d|j|m|t|s|c|n|qu)['’]/i, '');
-        const key = normalizeCuriosityKey(w);
+        w = w.replace(/-(?:moi|toi|nous|vous|lui|leur|en|y)$/i, '');
+        const key = canonicalTopicKey(w);
         if (key.length < 4) continue;
-        if (CURIOSITY_FR_STOPWORDS.has(key)) continue;
+        if (CURIOSITY_FR_STOPWORDS.has(key) || /^(?:parle|dis|raconte|explique|donne|montre|cherche|trouve)/.test(key)) continue;
         const wasUnknown = preKnown ? !preKnown.has(key) : !this.engine.sequence.tokenToId.has(key);
         const prio = wasUnknown ? 1.55 : 1.05;
         const reason = wasUnknown
@@ -6032,73 +6407,338 @@
       return added;
     }
 
-    scoreItem(item) {
+    scoreItem(item, ctx) {
       if (!item) return -1;
       const seq = this.engine.sequence;
+      const recentStems = (ctx && ctx.recentStems) ? ctx.recentStems : this._getRecentStemSet(12);
+      const recentDomains = (ctx && ctx.recentDomains) ? ctx.recentDomains : this._getRecentDomains(4);
       let score = Number(item.priority) || 0.5;
-      const tokKey = normalizeCuriosityKey(item.topic.split(' ')[0] || item.topic);
-      const id = seq.tokenToId.get(tokKey);
-      if (id === undefined) {
-        score += 1.0; // Totalement inconnu → forte curiosité intrinsèque
-      } else {
-        const entry = seq.idToToken[id];
-        const count = (entry && entry.count) || 1;
-        score += count <= 2 ? 0.55 : 0.10;
+
+      // 1. Forte prime de nouveauté lexicale (mots absents du vocabulaire du Gremlin)
+      const tokens = canonicalTopicKey(item.topic).split(' ').filter(w => w.length >= 3 && !CURIOSITY_FR_STOPWORDS.has(w));
+      if (tokens.length > 0) {
+        let unknownCnt = 0;
+        let rareCnt = 0;
+        for (let i = 0; i < tokens.length; i++) {
+          const id = seq.tokenToId.get(tokens[i]);
+          if (id === undefined) unknownCnt++;
+          else {
+            const entry = seq.idToToken[id];
+            if (!entry || (entry.count || 1) <= 2) rareCnt++;
+          }
+        }
+        score += (unknownCnt / tokens.length) * 1.15 + (rareCnt / tokens.length) * 0.45;
       }
+
+      // 2. Pénalité anti-boucle / anti-cluster sur les radicaux des ~12 derniers sujets lus
+      const itemStems = extractTopicStems(item.topic);
+      let stemOverlap = 0;
+      for (let i = 0; i < itemStems.length; i++) {
+        if (recentStems.has(itemStems[i])) stemOverlap++;
+      }
+      if (stemOverlap > 0) {
+        const stemPenalty = this.mode === 'explorer' ? 1.35 : 0.85;
+        score -= stemPenalty * Math.min(2, stemOverlap);
+      }
+
+      // 3. Pénalité de domaine récent (pousse vers d'autres domaines)
+      const dom = item.domain || inferTopicDomain(item.topic);
+      if (dom && dom !== 'Découverte' && recentDomains.includes(dom)) {
+        score -= (this.mode === 'explorer' ? 0.65 : 0.35);
+      } else if (dom && dom !== 'Découverte' && !recentDomains.includes(dom)) {
+        score += (this.mode === 'explorer' ? 0.35 : 0.15);
+      }
+
+      // 4. Boost image web si le lobe Vision a encore peu d'images
       const webImgs = this.engine.web && Array.isArray(this.engine.web.images) ? this.engine.web.images.length : 0;
-      if (webImgs < 4 && (item.reasonType === 'wiki_link' || item.reasonType === 'chat_surprise')) {
-        score += 0.2;
+      if (webImgs < 4 && (item.reasonType === 'wiki_link' || item.reasonType === 'chat_surprise' || item.reasonType === 'random')) {
+        score += 0.18;
       }
-      // Boost intrinsèque si le sujet est lié à la mémoire de travail active du Gremlin
-      const wm = this.engine.gremlin && Array.isArray(this.engine.gremlin.workingMemory) ? this.engine.gremlin.workingMemory : [];
-      if (wm.length > 0 && item.topic) {
-        const lowTopic = String(item.topic).toLowerCase();
-        for (let i = 0; i < wm.length; i++) {
-          const wLabel = String(wm[i].label || '').toLowerCase();
-          if (wLabel.length >= 3 && (lowTopic.includes(wLabel) || wLabel.includes(lowTopic))) {
-            score += 0.35 * (wm[i].weight || 0.5);
-            break;
+
+      // 5. Lien avec la mémoire de travail active (dialogue/vision/anomalie) tant que le radical n'a pas déjà été lu récemment
+      if (stemOverlap === 0) {
+        if (item.reasonType === 'chat_surprise') score += 0.25;
+        const wm = this.engine.gremlin && Array.isArray(this.engine.gremlin.workingMemory) ? this.engine.gremlin.workingMemory : [];
+        if (wm.length > 0 && item.topic) {
+          const lowTopic = canonicalTopicKey(item.topic);
+          for (let i = 0; i < wm.length; i++) {
+            const wLabel = canonicalTopicKey(wm[i].label || '');
+            if (wLabel.length >= 3 && (lowTopic.includes(wLabel) || wLabel.includes(lowTopic))) {
+              score += 0.35 * (wm[i].weight || 0.5);
+              break;
+            }
           }
         }
       }
       return score;
     }
 
+    _pickDiverseSeed(randFn) {
+      const rnd = typeof randFn === 'function' ? randFn : Math.random;
+      const recentDomains = new Set(this._getRecentDomains(4));
+      const recentStems = this._getRecentStemSet(12);
+
+      // 1. D'abord graines personnalisées par l'utilisateur non visitées
+      const availUser = [];
+      for (let i = 0; i < this.seeds.length; i++) {
+        const s = this.seeds[i];
+        if (!this.isVisited(s) && !isLowValueWikiTopic(s)) {
+          availUser.push({ topic: s, domain: inferTopicDomain(s), source: 'user_seed' });
+        }
+      }
+
+      // 2. Ensuite grand pool multi-domaines (64 sujets) non visités
+      const availPool = [];
+      for (let i = 0; i < CURIOSITY_MULTI_DOMAIN_SEEDS.length; i++) {
+        const entry = CURIOSITY_MULTI_DOMAIN_SEEDS[i];
+        if (!this.isVisited(entry.topic) && !isLowValueWikiTopic(entry.topic)) {
+          availPool.push({ topic: entry.topic, domain: entry.domain, source: 'multi_seed' });
+        }
+      }
+
+      const combined = availUser.length > 0 && (this.mode === 'balanced' || availPool.length === 0)
+        ? availUser.concat(availPool.slice(0, 12))
+        : (availPool.length > 0 ? availPool : availUser);
+      if (!combined.length) return null;
+
+      // Favorise les domaines absents des dernières lectures & sans radical récent
+      const freshDomain = combined.filter(c => {
+        if (recentDomains.has(c.domain)) return false;
+        const st = extractTopicStems(c.topic);
+        return !st.some(x => recentStems.has(x));
+      });
+      const bucket = freshDomain.length > 0 ? freshDomain : combined;
+      const pick = bucket[Math.floor(rnd() * bucket.length) % bucket.length];
+      return {
+        topic: pick.topic,
+        key: canonicalTopicKey(pick.topic),
+        domain: pick.domain,
+        reason: pick.source === 'user_seed'
+          ? 'Centre d’intérêt (' + pick.domain + ')'
+          : 'Exploration multi-domaines (' + pick.domain + ')',
+        reasonType: 'seed',
+        priority: 0.55,
+        score: 1.05
+      };
+    }
+
     peekNext() {
+      // Purge silencieuse d'éventuels sujets visités
+      this.queue = this.queue.filter(it => !this._visitedSet.has(it.key) && !isLowValueWikiTopic(it.topic));
+      if (this.mode === 'random') {
+        return {
+          topic: 'Article aléatoire Wikipédia FR',
+          key: '',
+          domain: 'Aléatoire',
+          reason: 'Mode Aléatoire : découverte surprise sur Wikipédia FR',
+          reasonType: 'random',
+          priority: 1.2,
+          score: 1.8
+        };
+      }
       if (this.queue.length > 0) {
+        const ctx = { recentStems: this._getRecentStemSet(12), recentDomains: this._getRecentDomains(4) };
         let best = this.queue[0];
-        let bestScore = this.scoreItem(best);
+        let bestScore = this.scoreItem(best, ctx);
         for (let i = 1; i < this.queue.length; i++) {
-          const s = this.scoreItem(this.queue[i]);
+          const s = this.scoreItem(this.queue[i], ctx);
           if (s > bestScore) { bestScore = s; best = this.queue[i]; }
         }
         return { ...best, score: Number(bestScore.toFixed(2)) };
       }
-      // Repli sur les graines configurables non visitées
+      // Aperçu déterministe d'une graine multi-domaines non visitée (sans épuiser Math.random au rendu UI)
+      const recentDomains = new Set(this._getRecentDomains(4));
       for (let i = 0; i < this.seeds.length; i++) {
-        const seed = this.seeds[i];
-        if (!this.isVisited(seed)) {
-          return {
-            topic: seed,
-            key: normalizeCuriosityKey(seed),
-            reason: 'Centre d’intérêt configuré',
-            reasonType: 'seed',
-            priority: 0.45,
-            score: 0.95
-          };
+        const s = this.seeds[i];
+        const dom = inferTopicDomain(s);
+        if (!this.isVisited(s) && !isLowValueWikiTopic(s) && !recentDomains.has(dom)) {
+          return { topic: s, key: canonicalTopicKey(s), domain: dom, reason: 'Centre d’intérêt (' + dom + ')', reasonType: 'seed', priority: 0.5, score: 1.0 };
         }
       }
-      return null;
+      for (let i = 0; i < CURIOSITY_MULTI_DOMAIN_SEEDS.length; i++) {
+        const e = CURIOSITY_MULTI_DOMAIN_SEEDS[i];
+        if (!this.isVisited(e.topic) && !recentDomains.has(e.domain)) {
+          return { topic: e.topic, key: canonicalTopicKey(e.topic), domain: e.domain, reason: 'Exploration multi-domaines (' + e.domain + ')', reasonType: 'seed', priority: 0.5, score: 1.0 };
+        }
+      }
+      return {
+        topic: 'Article aléatoire Wikipédia FR',
+        key: '',
+        domain: 'Aléatoire',
+        reason: 'Toutes les pistes connues sont lues → saut aléatoire Wikipédia FR',
+        reasonType: 'random',
+        priority: 1.1,
+        score: 1.5
+      };
+    }
+
+    async _fetchRandomCandidate(opts) {
+      const o = opts || {};
+      const signal = o.signal;
+      let titles = [];
+      try {
+        if (typeof o.fetchRandomTitles === 'function') {
+          titles = await o.fetchRandomTitles({ limit: 6, signal });
+        } else if (this.engine.web && typeof this.engine.web.fetchWikipediaRandomTitles === 'function') {
+          titles = await this.engine.web.fetchWikipediaRandomTitles({ lang: 'fr', limit: 6, signal });
+        }
+      } catch (e) {
+        if (e && e.name === 'AbortError') throw e;
+        titles = [];
+      }
+      const recentStems = this._getRecentStemSet(12);
+      const valid = [];
+      for (let i = 0; i < (titles || []).length; i++) {
+        const t = formatTopicLabel(titles[i]);
+        if (!t || isLowValueWikiTopic(t)) continue;
+        if (this.isVisited(t)) {
+          this.skippedDuplicates++;
+          continue;
+        }
+        const stems = extractTopicStems(t);
+        const overlap = stems.some(st => recentStems.has(st));
+        valid.push({ topic: t, key: canonicalTopicKey(t), domain: inferTopicDomain(t, 'Surprise'), overlap });
+      }
+      const pick = valid.find(v => !v.overlap) || valid[0] || null;
+      if (!pick) return null;
+      return {
+        topic: pick.topic,
+        key: pick.key,
+        domain: pick.domain,
+        reason: o.surprise ? 'Sujet surprise aléatoire Wikipédia FR' : 'Saut de sérendipité Wikipédia FR',
+        reasonType: 'random',
+        priority: 1.2
+      };
+    }
+
+    async _selectNextCandidate(opts) {
+      const o = opts || {};
+      const rnd = typeof o.rng === 'function' ? o.rng : Math.random;
+      if (o.topic) {
+        return {
+          topic: formatTopicLabel(o.topic),
+          key: canonicalTopicKey(o.topic),
+          domain: inferTopicDomain(o.topic),
+          reason: o.reason || 'Recherche demandée',
+          reasonType: o.reasonType || 'manual'
+        };
+      }
+
+      // Purge la file de tout sujet visité ou hors-critère
+      this.queue = this.queue.filter(it => !this._visitedSet.has(it.key) && !isLowValueWikiTopic(it.topic));
+
+      const randomInterval = this.mode === 'explorer' ? 2 : 4;
+      const wantRandom = !!o.surprise || this.mode === 'random' || (this.stepsSinceRandom >= randomInterval);
+
+      if (wantRandom) {
+        const randCand = await this._fetchRandomCandidate(o);
+        if (randCand) {
+          this.stepsSinceRandom = 0;
+          return randCand;
+        }
+        // Fallback si l'API random n'est pas joignable : graine multi-domaines fraîche
+        const seedFallback = this._pickDiverseSeed(rnd);
+        if (seedFallback) {
+          this.stepsSinceRandom = 0;
+          if (o.surprise) seedFallback.reason = 'Sujet surprise (' + seedFallback.domain + ')';
+          return seedFallback;
+        }
+      }
+
+      // Sélection stochastique pondérée parmi les K meilleurs candidats de la file
+      if (this.queue.length > 0) {
+        const ctx = { recentStems: this._getRecentStemSet(12), recentDomains: this._getRecentDomains(4) };
+        const scored = this.queue.map(it => ({ it, s: this.scoreItem(it, ctx) }));
+        scored.sort((a, b) => b.s - a.s);
+        const topScore = scored[0].s;
+        // Si le meilleur lien de la file est fortement pénalisé (boucle/cluster), sauter vers un autre domaine !
+        if (topScore < 0.25) {
+          const freshSeed = this._pickDiverseSeed(rnd);
+          if (freshSeed) return freshSeed;
+        }
+        const pool = scored.filter(x => x.s >= topScore - 0.65).slice(0, 5);
+        let sumW = 0;
+        const weights = pool.map(x => {
+          const w = Math.exp((x.s - topScore) * 1.4);
+          sumW += w;
+          return w;
+        });
+        let r = rnd() * sumW;
+        for (let i = 0; i < pool.length; i++) {
+          r -= weights[i];
+          if (r <= 0) return { ...pool[i].it, score: Number(pool[i].s.toFixed(2)) };
+        }
+        return { ...pool[0].it, score: Number(pool[0].s.toFixed(2)) };
+      }
+
+      // File vide : graine multi-domaines puis découverte aléatoire Wikipédia FR
+      const diverseSeed = this._pickDiverseSeed(rnd);
+      if (diverseSeed) return diverseSeed;
+      return await this._fetchRandomCandidate(o);
+    }
+
+    _enqueueDiverseLinks(art) {
+      if (!art || !Array.isArray(art.links) || art.links.length === 0) return 0;
+      const recentStems = this._getRecentStemSet(12);
+      const artStems = new Set(extractTopicStems(art.title));
+      const candidates = [];
+      const seenLocal = new Set();
+
+      for (let i = 0; i < art.links.length; i++) {
+        const raw = formatTopicLabel(art.links[i]);
+        const key = canonicalTopicKey(raw);
+        if (!key || seenLocal.has(key) || isLowValueWikiTopic(raw)) continue;
+        seenLocal.add(key);
+        if (this._visitedSet.has(key)) continue;
+
+        const stems = extractTopicStems(raw);
+        let overlap = 0;
+        for (let j = 0; j < stems.length; j++) {
+          if (artStems.has(stems[j]) || recentStems.has(stems[j])) overlap++;
+        }
+        // Favorise les liens inconnus du vocabulaire et éloignés du titre courant
+        const toks = key.split(' ').filter(w => w.length >= 4 && !CURIOSITY_FR_STOPWORDS.has(w));
+        let unk = 0;
+        for (let j = 0; j < toks.length; j++) {
+          if (!this.engine.sequence.tokenToId.has(toks[j])) unk++;
+        }
+        const novelty = (toks.length ? unk / toks.length : 0) * 1.2 - overlap * 0.9 + (i >= 4 ? 0.25 : 0);
+        candidates.push({ title: raw, novelty, pos: i });
+      }
+
+      candidates.sort((a, b) => b.novelty - a.novelty);
+      // Mix : 4 meilleurs liens novateurs + 2 liens variés plus loin dans l'article
+      const picked = candidates.slice(0, 4);
+      const rest = candidates.slice(4);
+      for (let k = 0; k < 2 && rest.length > 0; k++) {
+        const idx = Math.floor(Math.random() * rest.length);
+        picked.push(rest.splice(idx, 1)[0]);
+      }
+
+      let linksQueued = 0;
+      for (let i = 0; i < picked.length && linksQueued < 6; i++) {
+        const lnk = picked[i].title;
+        if (this.enqueue(lnk, {
+          reason: 'Concept lié à « ' + art.title + ' »',
+          reasonType: 'wiki_link',
+          priority: 0.90
+        })) {
+          linksQueued++;
+        }
+      }
+      return linksQueued;
     }
 
     _buildAnnouncement(title, reasonType, wordsAdded, imageLearned) {
-      const why = reasonType === 'chat_surprise'
-        ? 'parce que ce mot était nouveau dans notre dialogue'
-        : reasonType === 'wiki_link'
-          ? 'parce qu’il était lié à mes lectures précédentes'
-          : 'pour explorer mes centres d’intérêt';
       const imgPart = imageLearned ? ' et une image' : '';
-      return 'Je suis allé lire ' + title + ' ' + why + '. J’ai appris ' + wordsAdded + ' mots' + imgPart + '.';
+      if (reasonType === 'random') {
+        return 'Sujet surprise : je suis allé lire ' + title + ' (' + wordsAdded + ' mots' + imgPart + ').';
+      }
+      return 'Je suis allé lire ' + title + ' (' + wordsAdded + ' mots' + imgPart + ').';
+    }
+
+    async exploreSurprise(opts) {
+      return this.exploreNext(Object.assign({}, opts || {}, { manual: true, surprise: true }));
     }
 
     async exploreNext(opts) {
@@ -6109,47 +6749,101 @@
         return { ok: false, budgetReached: true, reason: 'budget_reached' };
       }
 
-      const candidate = o.topic
-        ? { topic: formatTopicLabel(o.topic), key: normalizeCuriosityKey(o.topic), reason: o.reason || 'Recherche demandée', reasonType: o.reasonType || 'manual' }
-        : this.peekNext();
-
-      if (!candidate || !candidate.topic) {
-        return { ok: false, reason: 'no_candidates' };
-      }
-
       this.running = true;
       this.lastError = null;
       this._abort = new AbortController();
       const signal = o.signal || this._abort.signal;
-      this._emitUpdate({ type: 'exploring', topic: candidate.topic, reason: candidate.reason, status: this.getStatus() });
+      const maxAttempts = o.topic ? 1 : 4;
 
       const ts = new Date().toISOString();
+      let lastCandidate = null;
       try {
-        // 1. Récupère l'article Wikipédia FR (avec fallback recherche si titre exact pluriel/inexact)
+        let candidate = null;
         let art = null;
-        if (typeof o.fetchArticle === 'function') {
-          art = await o.fetchArticle(candidate.topic, { signal });
-        } else {
-          try {
-            art = await this.engine.web.fetchWikipediaArticle(candidate.topic, { lang: 'fr', signal, maxLinks: 24 });
-          } catch (firstErr) {
-            if (firstErr && firstErr.name === 'AbortError') throw firstErr;
-            const hits = await this.engine.web.searchWikipedia(candidate.topic, { lang: 'fr', limit: 3, signal });
-            const pick = (hits || []).find(t => !/\(homonymie\)/i.test(t) && !this.isVisited(t));
-            if (!pick) throw firstErr;
-            art = await this.engine.web.fetchWikipediaArticle(pick, { lang: 'fr', signal, maxLinks: 24 });
+        let fp = '';
+
+        for (let attempt = 0; attempt < maxAttempts; attempt++) {
+          candidate = await this._selectNextCandidate(Object.assign({}, o, {
+            signal,
+            topic: attempt === 0 ? o.topic : undefined
+          }));
+          if (!candidate || !candidate.topic) {
+            return { ok: false, reason: 'no_candidates' };
           }
+          lastCandidate = candidate;
+
+          // Bloque immédiatement si déjà visité (y compris en appel manuel avec o.topic sauf force)
+          if (!o.force && this.isVisited(candidate.topic)) {
+            this.skippedDuplicates++;
+            this.queue = this.queue.filter(it => it.key !== candidate.key);
+            if (o.topic) {
+              return { ok: false, duplicate: true, reason: 'already_visited' };
+            }
+            continue;
+          }
+
+          this._emitUpdate({ type: 'exploring', topic: candidate.topic, reason: candidate.reason, status: this.getStatus() });
+
+          // 1. Récupère l'article Wikipédia FR (avec fallback recherche si titre inexact)
+          let fetched = null;
+          if (typeof o.fetchArticle === 'function') {
+            fetched = await o.fetchArticle(candidate.topic, { signal });
+          } else {
+            try {
+              fetched = await this.engine.web.fetchWikipediaArticle(candidate.topic, { lang: 'fr', signal, maxLinks: 40 });
+            } catch (firstErr) {
+              if (firstErr && firstErr.name === 'AbortError') throw firstErr;
+              const hits = await this.engine.web.searchWikipedia(candidate.topic, { lang: 'fr', limit: 4, signal });
+              const pick = (hits || []).find(t => !isLowValueWikiTopic(t) && !this.isVisited(t));
+              if (!pick) throw firstErr;
+              fetched = await this.engine.web.fetchWikipediaArticle(pick, { lang: 'fr', signal, maxLinks: 40 });
+            }
+          }
+
+          if (!fetched || !fetched.text || fetched.text.trim().length < 60) {
+            this._markVisited(candidate.topic, candidate.domain);
+            if (attempt + 1 < maxAttempts) continue;
+            throw new Error('Article trop court ou ébauche');
+          }
+          if (isLowValueWikiTopic(fetched.title || '')) {
+            this._markVisited(candidate.topic, candidate.domain);
+            this._markVisited(fetched.title, candidate.domain);
+            if (attempt + 1 < maxAttempts) continue;
+            throw new Error('Page méta ou d’homonymie ignorée');
+          }
+
+          // Vérification anti-répétition POST-REDIRECTION (titre canonique + empreinte d'extrait)
+          const candFp = computeExtractFingerprint(fetched.text);
+          const resolvedDuplicate = !o.force && (
+            this.isVisited(fetched.title) ||
+            (candFp && this._fingerprintSet.has(candFp))
+          );
+          if (resolvedDuplicate) {
+            this.skippedDuplicates++;
+            this._markVisited(candidate.topic, candidate.domain);
+            this._markVisited(fetched.title, candidate.domain);
+            if (fetched.redirectedFrom) this._markVisited(fetched.redirectedFrom, candidate.domain);
+            if (o.topic) {
+              return { ok: false, duplicate: true, reason: 'duplicate_redirect', title: fetched.title };
+            }
+            continue;
+          }
+
+          art = fetched;
+          fp = candFp;
+          break;
         }
 
-        if (!art || !art.text || art.text.trim().length < 40) {
-          throw new Error('Article trop court ou page d’homonymie');
-        }
-        if (/\(homonymie\)/i.test(art.title || '')) {
-          throw new Error('Page d’homonymie ignorée');
+        if (!art || !candidate) {
+          return { ok: false, reason: 'no_fresh_candidates' };
         }
 
-        this._markVisited(candidate.topic);
-        this._markVisited(art.title);
+        const resolvedDomain = inferTopicDomain(art.title, candidate.domain);
+        this._markVisited(candidate.topic, resolvedDomain);
+        this._markVisited(art.title, resolvedDomain);
+        if (art.redirectedFrom) this._markVisited(art.redirectedFrom, resolvedDomain);
+        if (fp) this._markFingerprint(fp);
+        if (candidate.reasonType !== 'random') this.stepsSinceRandom++;
 
         // 2. Apprentissage texte STDP + synchronisation WebLearner & Gremlin
         const vocabBefore = this.engine.sequence.tokenToId.size;
@@ -6177,9 +6871,18 @@
         if (this.engine.web.history.length > this.engine.web.historyMax) this.engine.web.history.shift();
         this.engine.web.totalPages++;
         this.engine.web.totalWords += wordsCount;
-        if (this.engine.gremlin && typeof this.engine.gremlin.onWebPageLearned === 'function') {
-          this.engine.gremlin.onWebPageLearned(webEntry);
-          this.engine.gremlin.pushWorkingMemory(art.title || candidate.topic, 'curiosity', 0.86);
+
+        // 2b. Synthèse Q→R concise dans dialogueMemory (sans écraser les paires utilisateur)
+        const factSentence = extractConciseFactSentence(art);
+        let qaAdded = false;
+        if (this.engine.gremlin) {
+          if (typeof this.engine.gremlin.onWebPageLearned === 'function') {
+            this.engine.gremlin.onWebPageLearned(webEntry);
+            this.engine.gremlin.pushWorkingMemory(art.title || candidate.topic, 'curiosity', 0.86);
+          }
+          if (factSentence && typeof this.engine.gremlin.teachWebKnowledge === 'function') {
+            qaAdded = !!this.engine.gremlin.teachWebKnowledge(art.title, factSentence);
+          }
         }
         const wordsAdded = wordsCount;
 
@@ -6223,16 +6926,8 @@
           }
         }
 
-        // 4. Alimentation de la file avec les nouveaux liens Wikipédia
-        let linksQueued = 0;
-        if (Array.isArray(art.links)) {
-          for (let i = 0; i < art.links.length && linksQueued < 5; i++) {
-            const lnk = art.links[i];
-            if (this.enqueue(lnk, { reason: 'Concept lié à « ' + art.title + ' »', reasonType: 'wiki_link', priority: 0.92 })) {
-              linksQueued++;
-            }
-          }
-        }
+        // 4. Alimentation diversifiée de la file avec les nouveaux liens Wikipédia
+        const linksQueued = this._enqueueDiverseLinks(art);
 
         // 5. Neuromodulation intrinsèque (dopamine proportionnelle à la surprise réduite)
         const sBefore = Number((pageRes.surpriseBefore || 0.7).toFixed(3));
@@ -6241,16 +6936,17 @@
         this.engine.agent.step({ learn: true, manualDopamine: noveltyReward });
         const dopamineAfter = Number(this.engine.agent.lastDopamine.toFixed(3));
 
-        // 6. Annonce vocale honnête & journal du Gremlin
+        // 6. Annonce vocale concise & journal du Gremlin
         const announcement = this._buildAnnouncement(art.title, candidate.reasonType, wordsAdded, imageLearned);
         this.engine.gremlin.speech = announcement;
         this.engine.gremlin._pushSpeechTurn('gremlin', announcement, 0);
         this.engine.gremlin._emit('web', '🧭');
-        this.engine.gremlin._log('web', '🧭', 'Curiosité : « ' + art.title + ' » (+' + wordsAdded + ' mots' + (imageLearned ? ', +1 img 12×12' : '') + ')');
+        this.engine.gremlin._log('web', '🧭', 'Curiosité [' + resolvedDomain + '] : « ' + art.title + ' » (+' + wordsAdded + ' mots' + (imageLearned ? ', +1 img 12×12' : '') + ')');
 
         const record = {
           topic: candidate.topic,
           title: art.title,
+          domain: resolvedDomain,
           url: art.url,
           reason: candidate.reason,
           reasonType: candidate.reasonType,
@@ -6259,6 +6955,8 @@
           imageLearned,
           imageLabel,
           imageGrid144,
+          factSentence,
+          qaAdded,
           linksQueued,
           surpriseBefore: sBefore,
           surpriseAfter: sAfter,
@@ -6282,13 +6980,14 @@
         }
         const msg = String((e && e.message) || e || 'Erreur réseau');
         this.lastError = msg;
-        this._markVisited(candidate.topic);
+        if (lastCandidate && lastCandidate.topic) this._markVisited(lastCandidate.topic, lastCandidate.domain);
         const failRec = {
-          topic: candidate.topic,
-          title: candidate.topic,
+          topic: lastCandidate ? lastCandidate.topic : '',
+          title: lastCandidate ? lastCandidate.topic : '',
+          domain: lastCandidate ? (lastCandidate.domain || 'Découverte') : 'Découverte',
           url: '',
-          reason: candidate.reason,
-          reasonType: candidate.reasonType,
+          reason: lastCandidate ? lastCandidate.reason : '',
+          reasonType: lastCandidate ? lastCandidate.reasonType : 'seed',
           status: 'skipped',
           skipReason: msg.slice(0, 120),
           wordsAdded: 0,
@@ -6386,10 +7085,16 @@
 
     getStatus() {
       const remSec = this.nextRunAt > Date.now() ? Math.ceil((this.nextRunAt - Date.now()) / 1000) : 0;
+      const uniqueDomains = [];
+      for (let i = this.visitedMeta.length - 1; i >= 0 && uniqueDomains.length < 4; i--) {
+        const d = this.visitedMeta[i] && this.visitedMeta[i].domain;
+        if (d && !uniqueDomains.includes(d)) uniqueDomains.push(d);
+      }
       return {
         enabled: this.enabled,
         running: this.running,
         pausedByBackground: this.pausedByBackground,
+        mode: this.mode,
         sessionPages: this.sessionPages,
         maxPagesPerSession: this.maxPagesPerSession,
         cooldownSec: this.cooldownSec,
@@ -6399,6 +7104,9 @@
         remainingSec: remSec,
         queueSize: this.queue.length,
         visitedCount: this.visited.length,
+        uniqueExplored: this.visited.length,
+        skippedDuplicates: this.skippedDuplicates,
+        recentDomains: uniqueDomains,
         historyCount: this.history.length,
         nextCandidate: this.peekNext(),
         lastError: this.lastError
@@ -6407,13 +7115,18 @@
 
     toJSON() {
       return {
+        mode: this.mode,
         maxPagesPerSession: this.maxPagesPerSession,
         cooldownSec: this.cooldownSec,
         announceVoice: this.announceVoice,
         learnImages: this.learnImages,
-        seeds: this.seeds.slice(0, 24),
+        skippedDuplicates: this.skippedDuplicates,
+        stepsSinceRandom: this.stepsSinceRandom,
+        seeds: this.seeds.slice(0, 32),
         queue: this.queue.slice(0, this.queueMax),
         visited: this.visited.slice(-this.visitedMax),
+        visitedMeta: this.visitedMeta.slice(-this.visitedMax),
+        fingerprints: this.fingerprints.slice(-this.visitedMax),
         history: this.history.slice(-this.historyMax)
       };
     }
@@ -6645,6 +7358,9 @@
     NeuroSaveManager,
     computeChecksum,
     CuriosityEngine,
+    canonicalTopicKey,
+    isLowValueWikiTopic,
+    CURIOSITY_MULTI_DOMAIN_SEEDS,
     GremlinTouchController
   };
 }));
