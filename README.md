@@ -1,0 +1,115 @@
+# NeuroCore v1.1 — Moteur neuronal impulsionnel (SNN) auto-apprenant
+
+**NeuroCore** est un véritable système numérique d'auto-apprentissage inspiré des neurones biologiques (**Spiking Neural Network — SNN**), conçu en JavaScript sans aucune dépendance externe et fonctionnant 100 % hors ligne sur ordinateur, serveur Node.js ou téléphone Android.
+
+Contrairement à un simple simulateur visuel passif ou à un réseau de neurones artificiels classique par rétropropagation du gradient, NeuroCore apprend **localement et en ligne** à partir de potentiels d'action discrets et de règles de plasticité biologique.
+
+---
+
+## Fichiers du projet
+
+- `neurocore.js` — Bibliothèque SNN autonome compatible **Node.js** (`module.exports`) et **navigateur / WebView Android** (`window.NeuroCore`).
+- `neurocore-app.html` — Application web autonome en un seul fichier HTML hors ligne (avec `neurocore.js` embarqué, zéro CDN, zéro police distante), adaptée mobile et bureau.
+- `learn-web.js` — Outil en ligne de commande Node.js (v1.1) pour apprendre automatiquement depuis des pages web ou Wikipédia.
+- `bench.js` — Suite de 7 benchmarks reproductibles (graine déterministe) mesurant l'auto-apprentissage avant et après plasticité.
+
+---
+
+## Mécanismes biologiques implémentés
+
+1. **Neurones impulsionnels à fuite (LIF adaptatif)** : potentiel membranaire `v`, constante de fuite `tauM`, période réfractaire absolue et relative.
+2. **Homéostasie intrinsèque (seuil adaptatif `theta`)** : élève le seuil après chaque décharge pour éviter qu'un neurone ne monopolise l'activité et maintenir des taux de décharge physiologiques.
+3. **Loi de Dale stricte** : populations excitatrices (`E`) et interneurones inhibiteurs (`I`) dédiés assurant une inhibition latérale compétitive **Winner-Take-All (WTA)**.
+4. **STDP par paires** : traces exponentielles pré- et post-synaptiques (`A+`, `A-`, `tau+`, `tau-`), poids bornés dans `[0, wMax]`.
+5. **Mise à l'échelle synaptique hétérosynaptique (L1 & L2 d'Oja)** : normalise les poids entrants excitateurs pour préserver la compétition et prévenir l'emballement ou le silence synaptique.
+6. **Plasticité à court terme (STP)** : modèle Tsodyks-Markram simplifié (facilitation `u` et dépression vésiculaire `x`) pour la mémoire de travail transitoire.
+7. **R-STDP modulée par dopamine** : traces d'éligibilité à décroissance lente modulées par récompense/surprise globale.
+8. **Plasticité structurelle réelle** : élagage (`pruning`) des synapses faibles inutilisées et bourgeonnement (`sprouting`) de nouvelles synapses entre neurones co-actifs.
+9. **Délais de conduction axonale** : tampon circulaire (`1..maxDelay` ticks) capturant réellement l'ordre temporel des impulsions.
+
+---
+
+## Les 4 modules d'auto-apprentissage
+
+- **`SequenceLearner` (Texte & Mémoire)** : encode les mots en trains d'impulsions, apprend les transitions temporelles par STDP + délais axonaux, prédit les tokens suivants strictement à partir des décharges post-synaptiques et calcule un score de surprise.
+- **`PatternLearner` (Motifs 2D 12×12)** : 144 neurones sensoriels reliés à une couche compétitive WTA + STDP découvrant des clusters sans étiquettes, généralisant à des variantes bruitées inédites, avec nommage libre et renforcement `✓` / `✗` par R-STDP.
+- **`AnomalyDetector` (Flux & Anomalies)** : codage populationnel par champs récepteurs gaussiens, apprentissage en ligne d'une dynamique normale et détection d'anomalies par seuil adaptatif sur la surprise.
+- **`AutonomousAgent` (Agent R-STDP)** : arène fermée `7×7` avec cible et obstacles où les mouvements `N/S/E/O` sont pilotés exclusivement par les décharges de 4 populations motrices impulsionnelles (zéro pathfinding codé en dur).
+
+---
+
+## Exécuter les benchmarks
+
+```bash
+node --check neurocore.js
+node bench.js
+```
+
+---
+
+## Exemple d'utilisation de l'API (`neurocore.js`)
+
+```js
+const NeuroCore = require('./neurocore.js');
+const brain = new NeuroCore.NeuroCoreEngine({ seed: 2026 });
+
+// Apprentissage séquentiel en ligne
+brain.sequence.learnSequence('le capteur incendie detecte une fumee dense.', { epochs: 5 });
+console.log(brain.sequence.predictNext('le capteur', 3));
+
+// Persistance complète (neurones, seuils, synapses, délais, STP, éligibilité, vocabulaire)
+const etatJson = brain.exportBrain();
+const clone = new NeuroCore.NeuroCoreEngine();
+clone.importBrain(etatJson);
+```
+
+---
+
+## Limites honnêtes par rapport au tissu biologique réel
+
+NeuroCore reproduit de façon **fonctionnelle et mathématique** les règles clés de calcul et d'auto-apprentissage des neurones biologiques (impulsions discrètes, délais axonaux, loi de Dale, STDP, STP, homéostasie, R-STDP et plasticité structurelle), mais reste un programme numérique :
+- Il ne possède pas de membrane lipidique réelle, de flux ioniques physiques (Na⁺/K⁺/Ca²⁺), de métabolisme énergétique ATP ni de neuromodulation biochimique continue.
+- La dynamique est discrétisée en pas de temps (`dt = 1 ms`) et dimensionnée pour rester fluide en temps réel sur un téléphone Android (quelques centaines de neurones et quelques milliers de synapses, contre ~86 milliards de neurones dans un cerveau humain).
+
+---
+
+## Nouveauté v1.1 : apprentissage web automatique (`WebLearner`)
+
+NeuroCore peut désormais **charger des pages internet tout seul et les apprendre** :
+
+- **Extraction de texte brut uniquement** : suppression de `<script>`, `<style>`, `<noscript>`, `<svg>`, `<nav>`, `<header>`, `<footer>`, `<aside>` et des commentaires HTML ; décodage des entités ; conservation des phrases lisibles. Aucun script distant n'est exécuté et le texte n'est jamais injecté comme HTML.
+- **Sécurité des URL** : seuls `http:` et `https:` sont acceptés ; `javascript:`, `mailto:`, `file:`, `data:`, les ancres et les fichiers binaires/médias sont ignorés ; liens relatifs résolus et dédoublonnés.
+- **Apprentissage réel par STDP** : les phrases alimentent `SequenceLearner` ; la surprise de chaque page est mesurée **avant** puis **après** l'apprentissage.
+- **Exploration en largeur (BFS)** : suit les liens (même domaine par défaut en mode URL), avec `maxPages` (défaut 3, plafond 25), `maxDepth`, délai poli, pages déjà vues ignorées et bouton/signal d'arrêt (`AbortSignal`).
+- **Wikipédia sans proxy CORS** : l'API MediaWiki (`origin=*`) fonctionne directement dans le navigateur Android ou bureau, et fournit aussi les liens internes pour continuer l'exploration.
+- **Persistance** : l'historique web (100 dernières pages), les pages visitées et les compteurs sont inclus dans `exportBrain()` / `importBrain()` et `localStorage`. Les cerveaux v1.0 (sans champ `web`) restent importables.
+
+Dans l'application, la carte **« Apprentissage Web automatique »** se trouve dans l'onglet **Texte & Mémoire**. Aucune requête réseau n'est lancée au chargement : tout démarre uniquement avec **Démarrer l'apprentissage**.
+
+### Ligne de commande (`learn-web.js`)
+
+```bash
+node learn-web.js https://philippe015.github.io/calepin-ssiap/presentation/ --max-pages 3 --brain brain.json
+node learn-web.js --wiki "Sécurité incendie" --lang fr --max-pages 3 --brain brain.json
+```
+
+Options : `--max-pages N`, `--max-depth N`, `--delay MS`, `--wiki "Sujet"`, `--lang fr|en`, `--brain chemin.json` (chargé s'il existe, puis sauvegardé de façon atomique), `--allow-external`, `--epochs N`, `--verbose`.
+
+### Limite CORS du navigateur
+
+Un navigateur n'autorise la lecture d'une page d'un autre site que si ce site l'accepte (CORS). Wikipédia et GitHub Pages l'acceptent ; beaucoup d'autres sites non. Dans ce cas, indiquez un proxy CORS dans l'option prévue, ou utilisez `node learn-web.js` sur ordinateur, qui n'a pas cette limite.
+
+### Résultats du Test 7 (serveur HTTP local, 4 pages liées)
+
+- 4/4 pages explorées automatiquement, 4 requêtes seulement : lien `javascript:`, `mailto:`, PDF, lien externe et doublon ignorés.
+- Aucun résidu de script, style ou commentaire dans le vocabulaire.
+- Surprise moyenne des pages : **0,737 → 0,124** après exploration.
+- Historique web et prédictions identiques après `exportBrain()` → `importBrain()` ; cerveau v1.0 toujours importable.
+- Arrêt par `AbortController` propre (1 page apprise puis arrêt).
+
+---
+
+## Version Android / Capacitor (`www/`)
+
+- `www/index.html` et `www/neurocore.js` — fichiers corrigés prêts à remplacer dans le dossier web d'un projet Capacitor (`fr.neurocore.app`).
+- `ANDROID-PATCH.md` — guide d'intégration (`npx cap sync android`), liste complète des correctifs appliqués (14 boutons réactivés, export JSON compatible WebView Android, zones sûres Android / `viewport-fit=cover`, cibles tactiles >= 40 px, favicon intégré, avertissement `http://`, correctif `clearHistory()` en cours de crawl) et recommandations pour le build release.

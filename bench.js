@@ -1,0 +1,503 @@
+#!/usr/bin/env node
+'use strict';
+
+const assert = require('assert');
+const NeuroCore = require('./neurocore.js');
+const { extractTextFromHtml } = NeuroCore;
+
+const {
+  SeededRNG,
+  SpikingNetwork,
+  SequenceLearner,
+  PatternLearner,
+  AnomalyDetector,
+  AutonomousAgent,
+  NeuroCoreEngine,
+  generateShapeGrid,
+  WebLearner
+} = NeuroCore;
+
+function pct(v) { return (v * 100).toFixed(1) + '%'; }
+
+console.log('====================================================================');
+console.log('  NeuroCore v' + NeuroCore.VERSION + ' — Suite de benchmarks d\'auto-apprentissage SNN');
+console.log('  (Graines déterministes · Zéro rétropropagation · Zéro triche)');
+console.log('====================================================================\n');
+
+let allPassed = true;
+function check(name, cond, detail) {
+  const status = cond ? 'PASS' : 'FAIL';
+  if (!cond) allPassed = false;
+  console.log('  [' + status + '] ' + name + (detail ? ' — ' + detail : ''));
+}
+
+/* ---------------------------------------------------------------------------
+ * TEST 1 : Apprentissage séquentiel non supervisé (Texte français par STDP)
+ * --------------------------------------------------------------------------- */
+console.log('TEST 1 — Apprentissage séquentiel non supervisé (SequenceLearner / STDP)');
+{
+  const corpus = [
+    'le capteur incendie detecte une fumee dense dans le couloir nord.',
+    'le poste central declenche une alarme sonore et verrouille les portes.',
+    'la ronde de nuit verifie chaque issue de secours et le tableau electrique.',
+    'le systeme neuronal renforce ses synapses actives par plasticite locale.',
+    'chaque potentiel d action propage un signal electrique vers les neurones voisins.'
+  ].join(' ');
+
+  const unseen = 'un dauphin violet calcule une pyramide galactique sur mars.';
+
+  const seq = new SequenceLearner({ seed: 101 });
+  const before = seq.evaluate(corpus);
+
+  // Apprentissage en ligne purement par STDP + délais axonaux + bourgeonnement
+  seq.learnSequence(corpus, { epochs: 6 });
+
+  const after = seq.evaluate(corpus);
+  const unseenEval = seq.evaluate(unseen);
+
+  console.log('  Avant STDP : Top-1 = ' + pct(before.top1) + ', Top-3 = ' + pct(before.top3) + ', Surprise = ' + before.meanSurprise.toFixed(3));
+  console.log('  Après STDP : Top-1 = ' + pct(after.top1) + ', Top-3 = ' + pct(after.top3) + ', Surprise = ' + after.meanSurprise.toFixed(3));
+  console.log('  Phrase inconnue : Surprise = ' + unseenEval.meanSurprise.toFixed(3) + ' (vs apprise ' + after.meanSurprise.toFixed(3) + ')');
+
+  check('Amélioration Top-1 > +60 pts', after.top1 - before.top1 >= 0.60, pct(before.top1) + ' -> ' + pct(after.top1));
+  check('Top-3 après apprentissage >= 85%', after.top3 >= 0.85, pct(after.top3));
+  check('Surprise apprise nettement inférieure à phrase inconnue', after.meanSurprise < unseenEval.meanSurprise - 0.25);
+}
+console.log('');
+
+/* ---------------------------------------------------------------------------
+ * TEST 2 : Clustering non supervisé de motifs 2D 12x12 (WTA + STDP)
+ * --------------------------------------------------------------------------- */
+console.log('TEST 2 — Clustering non supervisé 2D 12x12 (PatternLearner / WTA + STDP)');
+{
+  const shapes = ['+', 'O', '/', 'T'];
+  const rngData = new SeededRNG(777);
+
+  // Jeu de test bruité JAMAIS vu pendant l'entraînement (10% de pixels inversés)
+  const testSet = [];
+  for (let s = 0; s < shapes.length; s++) {
+    for (let k = 0; k < 15; k++) {
+      testSet.push({ shape: shapes[s], grid: generateShapeGrid(shapes[s], rngData, 0.10) });
+    }
+  }
+
+  function evalPurity(learner, dataset) {
+    const clusterVotes = new Map();
+    for (let i = 0; i < dataset.length; i++) {
+      const pred = learner.classify(dataset[i].grid);
+      const cid = pred.clusterId;
+      if (!clusterVotes.has(cid)) clusterVotes.set(cid, {});
+      const map = clusterVotes.get(cid);
+      map[dataset[i].shape] = (map[dataset[i].shape] || 0) + 1;
+    }
+    let correct = 0;
+    const distinctWinners = new Set();
+    for (const [cid, counts] of clusterVotes.entries()) {
+      let bestShape = '';
+      let bestCount = 0;
+      for (const sh of Object.keys(counts)) {
+        if (counts[sh] > bestCount) { bestCount = counts[sh]; bestShape = sh; }
+      }
+      correct += bestCount;
+      distinctWinners.add(bestShape);
+    }
+    return {
+      purity: correct / dataset.length,
+      clustersUsed: clusterVotes.size,
+      shapesSeparated: distinctWinners.size
+    };
+  }
+
+  const pat = new PatternLearner({ seed: 202, numClusters: 12 });
+  const before = evalPurity(pat, testSet);
+
+  // Entraînement NON SUPERVISÉ (aucune étiquette fournie) sur des variantes bruitées
+  const rngTrain = new SeededRNG(888);
+  for (let epoch = 0; epoch < 12; epoch++) {
+    // Ordre mélangé
+    const order = [0, 1, 2, 3];
+    for (let i = order.length - 1; i > 0; i--) {
+      const j = rngTrain.int(0, i);
+      const tmp = order[i]; order[i] = order[j]; order[j] = tmp;
+    }
+    for (let o = 0; o < order.length; o++) {
+      const grid = generateShapeGrid(shapes[order[o]], rngTrain, 0.08);
+      pat.trainPattern(grid);
+    }
+  }
+
+  const after = evalPurity(pat, testSet);
+
+  console.log('  Avant WTA+STDP : Pureté = ' + pct(before.purity) + ' (' + before.clustersUsed + ' clusters actifs, ' + before.shapesSeparated + '/4 formes séparées)');
+  console.log('  Après WTA+STDP : Pureté = ' + pct(after.purity) + ' (' + after.clustersUsed + ' clusters actifs, ' + after.shapesSeparated + '/4 formes séparées)');
+
+  check('Pureté sur échantillons bruités inédits >= 85%', after.purity >= 0.85, pct(after.purity));
+  check('Amélioration pureté significative', after.purity > before.purity + 0.25, pct(before.purity) + ' -> ' + pct(after.purity));
+  check('4/4 formes distinctement séparées sans étiquettes', after.shapesSeparated === 4, after.shapesSeparated + '/4');
+}
+console.log('');
+
+/* ---------------------------------------------------------------------------
+ * TEST 3 : Détection d'anomalies en ligne (Codage gaussien + STDP)
+ * --------------------------------------------------------------------------- */
+console.log('TEST 3 — Détection d\'anomalies sur flux numérique (AnomalyDetector)');
+{
+  const det = new AnomalyDetector({ seed: 303, minVal: 0, maxVal: 100 });
+  const rng = new SeededRNG(505);
+
+  // Phase de chauffe : flux normal sinusoïdal autour de 50 (+/- 8)
+  for (let i = 0; i < 60; i++) {
+    const v = 50 + 8 * Math.sin(i * 0.35) + rng.gaussian() * 1.5;
+    det.observe(v, { learn: true });
+  }
+
+  // Phase d'évaluation : 80 points normaux + 12 pics d'anomalie injectés
+  const anomalyIndices = new Set([6, 14, 21, 29, 36, 44, 51, 58, 65, 72, 79, 85]);
+  let tp = 0, fp = 0, fn = 0, tn = 0;
+  let normSurpriseSum = 0, normCount = 0;
+  let anomSurpriseSum = 0, anomCount = 0;
+
+  for (let i = 0; i < 92; i++) {
+    const isTrueAnom = anomalyIndices.has(i);
+    let v;
+    if (isTrueAnom) {
+      v = (i % 2 === 0) ? (92 + rng.range(0, 8)) : (3 + rng.range(0, 6));
+    } else {
+      v = 50 + 8 * Math.sin((60 + i) * 0.35) + rng.gaussian() * 1.5;
+    }
+    const res = det.observe(v, { learn: true });
+    if (isTrueAnom) {
+      anomSurpriseSum += res.surprise;
+      anomCount++;
+      if (res.isAnomaly) tp++; else fn++;
+    } else {
+      normSurpriseSum += res.surprise;
+      normCount++;
+      if (res.isAnomaly) fp++; else tn++;
+    }
+  }
+
+  const precision = (tp + fp) > 0 ? tp / (tp + fp) : 0;
+  const recall = (tp + fn) > 0 ? tp / (tp + fn) : 0;
+  const normMean = normSurpriseSum / normCount;
+  const anomMean = anomSurpriseSum / anomCount;
+
+  console.log('  Surprise moyenne normale : ' + normMean.toFixed(3) + ' | Surprise anomalies : ' + anomMean.toFixed(3));
+  console.log('  TP=' + tp + ' FP=' + fp + ' FN=' + fn + ' TN=' + tn + ' | Précision = ' + pct(precision) + ', Rappel = ' + pct(recall));
+
+  check('Surprise anomalies >> surprise normale', anomMean > normMean + 0.35, normMean.toFixed(3) + ' vs ' + anomMean.toFixed(3));
+  check('Précision >= 85% et Rappel >= 85%', precision >= 0.85 && recall >= 0.85, 'P=' + pct(precision) + ' R=' + pct(recall));
+}
+console.log('');
+
+/* ---------------------------------------------------------------------------
+ * TEST 4 : Agent autonome R-STDP en boucle fermée (Zéro pathfinding)
+ * --------------------------------------------------------------------------- */
+console.log('TEST 4 — Agent autonome R-STDP en boucle fermée (AutonomousAgent)');
+{
+  // Phase 1 : 250 pas sur réseau naïf (AVANT apprentissage R-STDP)
+  const naiveAgent = new AutonomousAgent({ seed: 404 });
+  let earlyGoals = 0, earlyWalls = 0;
+  for (let i = 0; i < 250; i++) {
+    const r = naiveAgent.step({ learn: false });
+    if (r.reachedGoal) earlyGoals++;
+    if (r.hitWall) earlyWalls++;
+  }
+
+  // Phase 2 : apprentissage continu R-STDP en boucle fermée (1500 pas)
+  const agent = new AutonomousAgent({ seed: 404 });
+  for (let i = 0; i < 1500; i++) {
+    agent.step({ learn: true });
+  }
+
+  // Phase 3 : 250 pas d'évaluation APRÈS apprentissage R-STDP
+  let lateGoals = 0, lateWalls = 0;
+  for (let i = 0; i < 250; i++) {
+    const r = agent.step({ learn: true });
+    if (r.reachedGoal) lateGoals++;
+    if (r.hitWall) lateWalls++;
+  }
+
+  console.log('  Avant R-STDP (250 pas naïfs) : Cibles atteintes = ' + earlyGoals + ', Collisions mur = ' + earlyWalls);
+  console.log('  Après R-STDP (250 pas)       : Cibles atteintes = ' + lateGoals + ', Collisions mur = ' + lateWalls);
+
+  check('Cibles atteintes nettement en hausse', lateGoals >= earlyGoals + 15 && lateGoals >= 20, earlyGoals + ' -> ' + lateGoals);
+  check('Collisions mur nettement réduites', lateWalls <= earlyWalls * 0.45, earlyWalls + ' -> ' + lateWalls);
+}
+console.log('');
+
+/* ---------------------------------------------------------------------------
+ * TEST 5 : Stabilité biologique & plasticité structurelle sur 5 000+ ticks
+ * --------------------------------------------------------------------------- */
+console.log('TEST 5 — Stabilité biologique & plasticité structurelle (5 000+ ticks)');
+{
+  const net = new SpikingNetwork({
+    seed: 505,
+    tauM: 8.0,
+    vBase: 1.0,
+    thetaPlus: 0.10,
+    tauTheta: 60.0,
+    aPlus: 0.03,
+    aMinus: 0.025,
+    wMax: 1.5,
+    maxDelay: 5,
+    maxSynapses: 500,
+    pruneThreshold: 0.05,
+    pruneMinAge: 80,
+    sproutThreshold: 0.18,
+    sproutWeight: 0.12,
+    structuralInterval: 50
+  });
+
+  // 20 neurones excitateurs + 4 inhibiteurs (Loi de Dale)
+  for (let i = 0; i < 20; i++) net.addNeuron({ type: 'E', group: 'exc', homeostatic: true });
+  for (let i = 0; i < 4; i++) net.addNeuron({ type: 'I', group: 'inh', homeostatic: false });
+
+  // Connectivité initiale sparse incluant des synapses faibles (candidates à l'élagage)
+  for (let i = 0; i < 20; i++) {
+    for (let j = 0; j < 20; j++) {
+      if (i === j) continue;
+      const r = net.rng.next();
+      if (r < 0.25) {
+        net.addSynapse(i, j, {
+          w: r < 0.10 ? 0.015 : net.rng.range(0.15, 0.45),
+          delay: net.rng.int(1, 5),
+          plastic: true
+        });
+      }
+    }
+    // Boucle E <-> I
+    const inhIdx = 20 + (i % 4);
+    net.addSynapse(i, inhIdx, { w: 0.45, delay: 1, plastic: false });
+    net.addSynapse(inhIdx, i, { w: 0.55, delay: 1, plastic: false });
+  }
+
+  net.sproutRules.push({ preGroup: 'exc', postGroup: 'exc', delayMin: 1, delayMax: 5, modulatory: false, wMax: 1.5 });
+
+  let badNum = false;
+  let maxWSeen = 0;
+  for (let t = 0; t < 5500; t++) {
+    const ext = new Float64Array(24);
+    // Stimulation en rafales sur un sous-ensemble tournant de neurones
+    const base = Math.floor(t / 40) % 20;
+    ext[base] = 1.3;
+    ext[(base + 1) % 20] = 1.1;
+    ext[(base + 2) % 20] = 0.8;
+    net.step(ext, { learn: true, structural: true });
+
+    if (t % 250 === 0) {
+      for (let i = 0; i < net.neurons.length; i++) {
+        const n = net.neurons[i];
+        if (!Number.isFinite(n.v) || !Number.isFinite(n.theta)) badNum = true;
+      }
+      for (let i = 0; i < net.synapses.length; i++) {
+        const s = net.synapses[i];
+        if (!s.alive) continue;
+        if (!Number.isFinite(s.w) || s.w < 0 || s.w > s.wMax + 1e-6) badNum = true;
+        if (s.w > maxWSeen) maxWSeen = s.w;
+      }
+    }
+  }
+
+  const tel = net.getTelemetry();
+  console.log('  Ticks = ' + tel.ticks + ' | Taux moyen = ' + tel.firingRateHz.toFixed(1) + ' Hz | Poids max = ' + maxWSeen.toFixed(3));
+  console.log('  Synapses vivantes = ' + tel.synapsesAlive + ' | Élaguées (pruned) = ' + tel.synapsesPruned + ' | Créées (sprouted) = ' + tel.synapsesSprouted);
+
+  check('Zéro NaN / Infinity et poids strictement bornés', !badNum && maxWSeen <= 1.5 + 1e-6);
+  check('Taux de décharge borné et physiologique (1..250 Hz)', tel.firingRateHz >= 1 && tel.firingRateHz <= 250, tel.firingRateHz.toFixed(1) + ' Hz');
+  check('Plasticité structurelle réelle (pruned > 0 et sprouted > 0)', tel.synapsesPruned > 0 && tel.synapsesSprouted > 0, 'pruned=' + tel.synapsesPruned + ', sprouted=' + tel.synapsesSprouted);
+}
+console.log('');
+
+/* ---------------------------------------------------------------------------
+ * TEST 6 : Persistance exacte aller-retour JSON (exportBrain -> importBrain)
+ * --------------------------------------------------------------------------- */
+console.log('TEST 6 — Persistance JSON complète aller-retour (exportBrain / importBrain)');
+{
+  const engineA = new NeuroCoreEngine({ seed: 2026 });
+  engineA.sequence.learnSequence('le reseau neuronal apprend vite et retient les sequences.', { epochs: 4 });
+  const rng = new SeededRNG(99);
+  engineA.pattern.trainPattern(generateShapeGrid('+', rng, 0.05));
+  engineA.pattern.setClusterLabel(engineA.pattern.lastWinner, 'Croix');
+  for (let i = 0; i < 20; i++) engineA.anomaly.observe(50 + Math.sin(i * 0.4) * 5, { learn: true });
+  for (let i = 0; i < 40; i++) engineA.agent.step({ learn: true });
+
+  const json = engineA.exportBrain();
+  const engineB = new NeuroCoreEngine({ seed: 9999 });
+  engineB.importBrain(json);
+
+  // Vérifie prédictions identiques
+  const predSeqA = engineA.sequence.predictNext('le reseau', 3);
+  const predSeqB = engineB.sequence.predictNext('le reseau', 3);
+
+  const probeGrid = generateShapeGrid('+', new SeededRNG(12), 0.05);
+  const predPatA = engineA.pattern.classify(probeGrid);
+  const predPatB = engineB.pattern.classify(probeGrid);
+
+  const predAnoA = engineA.anomaly.observe(95, { learn: false });
+  const predAnoB = engineB.anomaly.observe(95, { learn: false });
+
+  const stepAgA = engineA.agent.step({ learn: false });
+  const stepAgB = engineB.agent.step({ learn: false });
+
+  const eqSeq = JSON.stringify(predSeqA) === JSON.stringify(predSeqB);
+  const eqPat = JSON.stringify(predPatA) === JSON.stringify(predPatB);
+  const eqAno = JSON.stringify(predAnoA) === JSON.stringify(predAnoB);
+  const eqAg  = JSON.stringify(stepAgA) === JSON.stringify(stepAgB);
+
+  console.log('  Taille JSON exporté : ' + (json.length / 1024).toFixed(1) + ' Ko');
+  console.log('  Égalité exacte : Sequence=' + eqSeq + ', Pattern=' + eqPat + ', Anomaly=' + eqAno + ', Agent=' + eqAg);
+
+  check('Prédictions 100% identiques après exportBrain -> importBrain', eqSeq && eqPat && eqAno && eqAg);
+}
+
+
+/* ---------------------------------------------------------------------------
+ * TEST 7 : Apprentissage web automatique (WebLearner) sur serveur local
+ * --------------------------------------------------------------------------- */
+async function test7() {
+  console.log('TEST 7 — Apprentissage web automatique (WebLearner, serveur HTTP local)');
+  const http = require('http');
+  const pages = {
+    '/': {
+      title: 'Poste de sécurité &amp; incendie',
+      body: '<p>Le poste de sécurité surveille les alarmes incendie pendant toute la nuit.</p>' +
+        '<p>L\'agent de sécurité vérifie chaque issue de secours avant la fermeture du bâtiment.</p>' +
+        '<p>La ronde de nuit contrôle le tableau électrique et le désenfumage de l\'entrepôt.</p>',
+      links: '<a href="page2.html">Rondes</a> <a href="/page2.html#section">Doublon</a> <a href="javascript:alert(\'piege\')">Piège</a> <a href="mailto:test@exemple.fr">Courriel</a> <a href="doc.pdf">PDF</a> <a href="https://externe.example.org/">Externe</a>'
+    },
+    '/page2.html': {
+      title: 'Rondes de nuit',
+      body: '<p>La ronde de nuit contrôle le tableau électrique et le désenfumage de l\'entrepôt.</p>' +
+        '<p>Le chef de poste répartit les agents de sécurité entre le jour et la nuit.</p>' +
+        '<p>Chaque anomalie est notée dans la main courante du poste de sécurité.</p>',
+      links: '<a href="/">Accueil</a> <a href="page3.html">Alarme</a>'
+    },
+    '/page3.html': {
+      title: 'Alarme incendie',
+      body: '<p>Quand une alarme incendie se déclenche, l\'agent lève le doute immédiatement.</p>' +
+        '<p>Le poste de sécurité prévient les secours si la fumée est confirmée dans le bâtiment.</p>' +
+        '<p>L\'évacuation des occupants commence dès que l\'alarme générale retentit.</p>',
+      links: '<a href="sous/page4.html">Évacuation</a> <a href="../page2.html">Rondes</a>'
+    },
+    '/sous/page4.html': {
+      title: 'Évacuation',
+      body: '<p>L\'évacuation des occupants commence dès que l\'alarme générale retentit.</p>' +
+        '<p>Les issues de secours doivent rester dégagées pendant toute l\'évacuation du bâtiment.</p>' +
+        '<p>Le point de rassemblement accueille les occupants évacués loin du bâtiment.</p>',
+      links: '<a href="/page3.html">Alarme</a>'
+    }
+  };
+  const hits = [];
+  const server = http.createServer((req, res) => {
+    const p = req.url.split('?')[0];
+    hits.push(p);
+    const pg = pages[p];
+    if (!pg) { res.writeHead(404, { 'Content-Type': 'text/html; charset=utf-8' }); res.end('<p>Page introuvable sur ce serveur de test.</p>'); return; }
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+    res.end('<!DOCTYPE html><html lang="fr"><head><title>' + pg.title + '</title>' +
+      '<style>.menu { color: stylegarbage; } body { font-size: 14px; }</style>' +
+      '<script>var scriptgarbage = "alertesecrete"; function piege(){ window.location = "javascript:void(0)"; }</script>' +
+      '</head><body><header><a href="/">En-tête du site</a></header><nav><a href="/">Accueil</a> <a href="/page2.html">Menu</a> | <a href="#">Contact</a></nav>' +
+      '<!-- commentaire caché : commentairegarbage -->' +
+      '<main><h1>' + pg.title + '</h1>' + pg.body + '<p>' + pg.links + '</p></main>' +
+      '<aside>Barre latérale&nbsp;: liens divers</aside><footer>Pied de page &copy; 2026</footer></body></html>');
+  });
+
+  try {
+    await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const port = server.address().port;
+    const base = 'http://127.0.0.1:' + port + '/';
+
+    const engine = new NeuroCoreEngine({ seed: 2026 });
+    const events = [];
+    const t0 = Date.now();
+    const summary = await engine.web.crawlAndLearn(base, {
+      maxPages: 4, maxDepth: 3, delayMs: 0,
+      onProgress: (ev) => events.push(ev)
+    });
+    const elapsed = Date.now() - t0;
+
+    const learnedUrls = summary.learned.map(p => p.displayUrl.replace(base, '/'));
+    const vocab = engine.sequence.idToToken.map(e => e.token);
+    const garbage = ['scriptgarbage', 'stylegarbage', 'alertesecrete', 'commentairegarbage', 'javascript', 'piege'].filter(g => vocab.includes(g));
+    const trapVisited = engine.web.visitedUrls.some(u => /javascript:|mailto:|\.pdf|externe\.example/.test(u));
+    const uniqueHits = new Set(hits);
+    const crawlHits = hits.length;
+
+    console.log('  Pages apprises : ' + summary.pagesLearned + ' (' + learnedUrls.join(', ') + ') en ' + elapsed + ' ms');
+    console.log('  Requêtes serveur : ' + hits.length + ' (' + [...uniqueHits].join(', ') + ') | Liens piégés/externes visités : ' + trapVisited);
+    console.log('  Vocabulaire : ' + vocab.length + ' mots | Résidus script/style/piège : ' + (garbage.length ? garbage.join(', ') : 'aucun'));
+    for (const p of summary.learned) {
+      console.log('    - ' + (p.title || p.displayUrl) + ' : ' + p.words + ' mots, surprise ' + p.surpriseBefore.toFixed(3) + ' → ' + p.surpriseAfter.toFixed(3));
+    }
+
+    // Réévaluation APRÈS exploration de toutes les pages (mémoire consolidée)
+    const reBefore = summary.surpriseBeforeMean;
+    let reAfterSum = 0;
+    for (const p of Object.keys(pages)) {
+      const html = '<p>' + pages[p].body.replace(/<[^>]+>/g, ' ') + '</p>';
+      const txt = NeuroCore.extractTextFromHtml(html).text;
+      reAfterSum += engine.sequence.evaluate(txt).meanSurprise;
+    }
+    const reAfter = reAfterSum / 4;
+    console.log('  Surprise moyenne des pages avant apprentissage : ' + reBefore.toFixed(3) + ' → après exploration : ' + reAfter.toFixed(3) +
+      ' (moyenne après chaque page : ' + summary.surpriseAfterMean.toFixed(3) + ')');
+
+    // Persistance de l'historique web
+    const json = engine.exportBrain();
+    const clone = new NeuroCoreEngine({ seed: 1 });
+    clone.importBrain(json);
+    const histEq = JSON.stringify(clone.web.history) === JSON.stringify(engine.web.history) &&
+      clone.web.totalPages === engine.web.totalPages && clone.web.totalWords === engine.web.totalWords &&
+      JSON.stringify(clone.web.visitedUrls) === JSON.stringify(engine.web.visitedUrls);
+    const probe = 'le poste de sécurité';
+    const predEq = JSON.stringify(engine.sequence.predictNext(probe, 5)) === JSON.stringify(clone.sequence.predictNext(probe, 5));
+
+    // Compatibilité ascendante : un cerveau v1.0 (sans champ web) se charge toujours
+    const legacy = JSON.parse(engine.exportBrain());
+    delete legacy.web;
+    legacy.version = '1.0.0';
+    const legacyEngine = new NeuroCoreEngine({ seed: 5 });
+    legacyEngine.importBrain(JSON.stringify(legacy));
+    const legacyOk = legacyEngine.web.totalPages === 0 &&
+      JSON.stringify(legacyEngine.sequence.predictNext(probe, 5)) === JSON.stringify(engine.sequence.predictNext(probe, 5));
+
+    // Arrêt immédiat par AbortController
+    const engine2 = new NeuroCoreEngine({ seed: 77 });
+    const ac = new AbortController();
+    const s2 = await engine2.web.crawlAndLearn(base, {
+      maxPages: 4, maxDepth: 3, delayMs: 150, skipVisited: false, signal: ac.signal,
+      onProgress: (ev) => { if (ev.type === 'learned' && ev.learned === 1) ac.abort(); }
+    });
+    console.log('  Arrêt AbortController : ' + s2.pagesLearned + ' page apprise, aborted=' + s2.aborted);
+
+    // Refus des URL non http(s)
+    let refused = false;
+    try { await engine2.web.fetchPage('file:///etc/passwd'); } catch (e) { refused = /refusée/.test(e.message); }
+    let refusedJs = false;
+    try { await engine2.web.fetchPage('javascript:alert(1)'); } catch (e) { refusedJs = /refusée/.test(e.message); }
+
+    check('4 pages apprises automatiquement', summary.pagesLearned === 4 && uniqueHits.size === 4, summary.pagesLearned + ' pages');
+    check('Aucun résidu script/style/commentaire dans le vocabulaire', garbage.length === 0);
+    check('Liens javascript:/mailto:/PDF/externes et doublons ignorés', !trapVisited && crawlHits === 4, crawlHits + ' requêtes');
+    check('Surprise nettement réduite après exploration', reAfter <= reBefore - 0.25, reBefore.toFixed(3) + ' → ' + reAfter.toFixed(3));
+    check('Historique web + prédictions identiques après exportBrain -> importBrain', histEq && predEq, 'historique=' + histEq + ', prédictions=' + predEq);
+    check('Cerveau v1.0 (sans champ web) toujours importable', legacyOk);
+    check('AbortController arrête proprement l\'exploration', s2.aborted && s2.pagesLearned === 1);
+    check('URL non http(s) refusées (file:, javascript:)', refused && refusedJs);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+  console.log('');
+}
+
+test7().then(() => {
+  console.log('====================================================================');
+  console.log('  RÉSULTAT GLOBAL : ' + (allPassed ? 'TOUS LES BENCHMARKS RÉUSSIS (7/7)' : 'CERTAINS TESTS ONT ÉCHOUÉ'));
+  console.log('====================================================================');
+  process.exit(allPassed ? 0 : 1);
+}).catch((e) => {
+  console.error('TEST 7 — erreur :', e);
+  process.exit(1);
+});

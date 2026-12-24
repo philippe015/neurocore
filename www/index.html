@@ -1,0 +1,1804 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 64 64%27%3E%3Crect width=%2764%27 height=%2764%27 rx=%2714%27 fill=%27%230b0f14%27/%3E%3Crect x=%273%27 y=%273%27 width=%2758%27 height=%2758%27 rx=%2712%27 fill=%27none%27 stroke=%27%2338bdf8%27 stroke-width=%274%27/%3E%3Ctext x=%2732%27 y=%2741%27 font-family=%27monospace%27 font-size=%2724%27 font-weight=%27bold%27 fill=%27%2338bdf8%27 text-anchor=%27middle%27%3ENC%3C/text%3E%3C/svg%3E">
+<title>NeuroCore — Banc d'auto-apprentissage SNN</title>
+<style>
+  :root {
+    --bg: #0b0f14;
+    --panel: #121821;
+    --panel-alt: #171f2b;
+    --border: #243041;
+    --border-strong: #32435b;
+    --text: #e6edf5;
+    --muted: #8b9bb0;
+    --accent: #38bdf8;
+    --accent-dim: rgba(56, 189, 248, 0.14);
+    --good: #22c55e;
+    --good-dim: rgba(34, 197, 94, 0.15);
+    --warn: #f59e0b;
+    --bad: #ef4444;
+    --bad-dim: rgba(239, 68, 68, 0.16);
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+    --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Ubuntu, Cantarell, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--sans);
+    font-size: 14px;
+    line-height: 1.45;
+    overflow-x: hidden;
+    -webkit-font-smoothing: antialiased;
+  }
+  button, input, textarea, select {
+    font-family: inherit;
+    font-size: 13px;
+    color: var(--text);
+  }
+  .app {
+    max-width: 1240px;
+    margin: 0 auto;
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  /* Header & top actions */
+  .topbar {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .topbar-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+  }
+  .brand-mark {
+    width: 30px;
+    height: 30px;
+    border-radius: 7px;
+    background: var(--accent-dim);
+    border: 1px solid var(--accent);
+    display: grid;
+    place-items: center;
+    font-family: var(--mono);
+    font-weight: 700;
+    color: var(--accent);
+    flex-shrink: 0;
+  }
+  .brand h1 {
+    margin: 0;
+    font-size: 16px;
+    font-weight: 700;
+    letter-spacing: 0.01em;
+  }
+  .brand-sub {
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    align-items: center;
+  }
+  .btn {
+    background: var(--panel-alt);
+    border: 1px solid var(--border-strong);
+    color: var(--text);
+    padding: 7px 11px;
+    border-radius: 7px;
+    cursor: pointer;
+    font-weight: 500;
+    transition: background 0.12s, border-color 0.12s;
+    white-space: nowrap;
+  }
+  .btn:hover { background: #1e2938; border-color: #4b6384; }
+  .btn:active { transform: translateY(1px); }
+  .btn-primary {
+    background: #0ea5e9;
+    border-color: #38bdf8;
+    color: #06121b;
+    font-weight: 700;
+  }
+  .btn-primary:hover { background: #38bdf8; }
+  .btn-good {
+    background: var(--good-dim);
+    border-color: var(--good);
+    color: #86efac;
+  }
+  .btn-good:hover { background: rgba(34, 197, 94, 0.25); }
+  .btn-bad {
+    background: var(--bad-dim);
+    border-color: var(--bad);
+    color: #fca5a5;
+  }
+  .btn-bad:hover { background: rgba(239, 68, 68, 0.26); }
+  .btn-sm { padding: 5px 9px; font-size: 12px; }
+
+  /* Telemetry strip */
+  .telemetry {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .metric {
+    background: var(--panel-alt);
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    padding: 7px 9px;
+    min-width: 0;
+  }
+  .metric-label {
+    font-size: 11px;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .metric-val {
+    font-family: var(--mono);
+    font-size: 14px;
+    font-weight: 700;
+    margin-top: 2px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .autosave-note {
+    font-size: 11px;
+    color: var(--muted);
+    font-family: var(--mono);
+  }
+
+  /* Tabs */
+  .tabs {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 6px;
+  }
+  .tab-btn {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 10px 8px;
+    cursor: pointer;
+    font-weight: 600;
+    color: var(--muted);
+    text-align: center;
+    transition: all 0.12s;
+  }
+  .tab-btn:hover { color: var(--text); border-color: var(--border-strong); }
+  .tab-btn.active {
+    background: var(--accent-dim);
+    border-color: var(--accent);
+    color: var(--text);
+  }
+
+  /* Main layout */
+  .tab-panel { display: none; }
+  .tab-panel.active { display: block; }
+  .grid-2 {
+    display: grid;
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+    gap: 12px;
+  }
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    min-width: 0;
+  }
+  .card-title {
+    margin: 0;
+    font-size: 14px;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .hint { font-size: 12px; color: var(--muted); margin: 0; }
+  textarea, input[type="text"], input[type="number"], select {
+    width: 100%;
+    background: var(--bg);
+    border: 1px solid var(--border-strong);
+    border-radius: 7px;
+    padding: 8px 10px;
+    outline: none;
+  }
+  textarea:focus, input:focus, select:focus { border-color: var(--accent); }
+  textarea { resize: vertical; min-height: 92px; }
+  .row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+  }
+  .row-nowrap {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+  }
+  .row-nowrap > input { flex: 1; min-width: 0; }
+
+  /* Bars & lists */
+  .pred-list, .trans-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .pred-item {
+    display: grid;
+    grid-template-columns: minmax(70px, 110px) 1fr 70px;
+    gap: 8px;
+    align-items: center;
+    font-family: var(--mono);
+    font-size: 12px;
+  }
+  .bar-track {
+    height: 10px;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 99px;
+    overflow: hidden;
+  }
+  .bar-fill {
+    height: 100%;
+    background: var(--accent);
+    border-radius: 99px;
+    transition: width 0.15s;
+  }
+  .bar-fill.good { background: var(--good); }
+  .bar-fill.warn { background: var(--warn); }
+  .bar-fill.bad { background: var(--bad); }
+
+  .trans-chip {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    background: var(--panel-alt);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 5px 8px;
+    font-family: var(--mono);
+    font-size: 12px;
+  }
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 7px;
+    border-radius: 99px;
+    font-size: 11px;
+    font-family: var(--mono);
+    background: var(--panel-alt);
+    border: 1px solid var(--border-strong);
+    color: var(--muted);
+  }
+  .badge.good { background: var(--good-dim); border-color: var(--good); color: #86efac; }
+  .badge.bad { background: var(--bad-dim); border-color: var(--bad); color: #fca5a5; }
+  .badge.accent { background: var(--accent-dim); border-color: var(--accent); color: #7dd3fc; }
+
+  /* Pattern 12x12 pad */
+  .pad-wrap {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+  }
+  #patternPad {
+    width: 264px;
+    height: 264px;
+    max-width: 100%;
+    aspect-ratio: 1 / 1;
+    background: var(--bg);
+    border: 1px solid var(--border-strong);
+    border-radius: 8px;
+    touch-action: none;
+    cursor: crosshair;
+    display: block;
+  }
+  .clusters-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+    gap: 8px;
+  }
+  .cluster-card {
+    background: var(--panel-alt);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .cluster-card.winner { border-color: var(--accent); background: rgba(56, 189, 248, 0.08); }
+  .cluster-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 12px;
+    font-family: var(--mono);
+  }
+  .rf-canvas {
+    width: 72px;
+    height: 72px;
+    image-rendering: pixelated;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    align-self: center;
+    background: var(--bg);
+  }
+
+  /* Canvases */
+  .viz-canvas {
+    width: 100%;
+    height: 190px;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    display: block;
+  }
+  .arena-wrap {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+  }
+  #arenaCanvas {
+    width: 294px;
+    height: 294px;
+    max-width: 100%;
+    aspect-ratio: 1 / 1;
+    background: var(--bg);
+    border: 1px solid var(--border-strong);
+    border-radius: 8px;
+    display: block;
+  }
+  .motor-bars {
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 6px;
+  }
+  .motor-cell {
+    background: var(--panel-alt);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 6px;
+    text-align: center;
+    font-family: var(--mono);
+    font-size: 12px;
+  }
+  .motor-cell.active { border-color: var(--accent); color: var(--accent); }
+
+  /* Diagnostics footer */
+  .diag-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+  .diag-canvas {
+    width: 100%;
+    height: 110px;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    display: block;
+  }
+
+  /* Log & Modal */
+  .log-box {
+    max-height: 140px;
+    overflow-y: auto;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    padding: 6px 8px;
+    font-family: var(--mono);
+    font-size: 11px;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
+  .modal-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(3, 7, 12, 0.78);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding: 14px;
+    z-index: 100;
+  }
+  .modal-backdrop.open { display: flex; }
+  .modal {
+    background: var(--panel);
+    border: 1px solid var(--border-strong);
+    border-radius: 10px;
+    max-width: 680px;
+    width: 100%;
+    max-height: 88vh;
+    overflow-y: auto;
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  pre {
+    margin: 0;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    padding: 10px;
+    font-family: var(--mono);
+    font-size: 12px;
+    overflow-x: auto;
+    white-space: pre;
+  }
+  .toast {
+    position: fixed;
+    bottom: 14px;
+    right: 14px;
+    background: #172130;
+    border: 1px solid var(--accent);
+    color: var(--text);
+    padding: 8px 12px;
+    border-radius: 8px;
+    font-size: 12px;
+    font-family: var(--mono);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.18s;
+    z-index: 120;
+    max-width: calc(100vw - 28px);
+  }
+  .toast.show { opacity: 1; }
+  .sr-file { display: none; }
+
+  @media (max-width: 860px) {
+    .telemetry { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .grid-2, .diag-grid { grid-template-columns: minmax(0, 1fr); }
+  }
+  @media (max-width: 520px) {
+    .app { padding: 8px; gap: 8px; }
+    .telemetry { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .btn { padding: 7px 9px; font-size: 12px; }
+  }
+
+  .web-history { display:flex; flex-direction:column; gap:6px; max-height:220px; overflow:auto; }
+  .web-history-item { background:var(--panel-alt); border:1px solid var(--border); border-radius:7px; padding:7px 9px; font-size:12px; overflow-wrap:anywhere; }
+  .btn:disabled { opacity:.45; cursor:not-allowed; }
+  .web-status { min-height:24px; color:var(--muted); font-size:12px; }
+  .web-options { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+  @media (max-width:520px) { .web-options { grid-template-columns:1fr; } }
+
+
+  .web-live-pre { max-height:240px; overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere; background:var(--bg); border:1px solid var(--border); border-radius:7px; padding:9px; color:var(--text); font:12px/1.5 var(--sans); }
+  .chat-messages { display:flex; flex-direction:column; gap:8px; max-height:320px; overflow:auto; }
+  .chat-bubble { max-width:95%; white-space:pre-wrap; overflow-wrap:anywhere; padding:8px 10px; border-radius:9px; border:1px solid var(--border); background:var(--panel-alt); }
+  .chat-bubble.user { align-self:flex-end; border-color:var(--accent); background:var(--accent-dim); }
+  .chat-bubble.bot { align-self:flex-start; }
+
+  /* ===== Correctifs Android (audit APK) ===== */
+  :root {
+    --sat: env(safe-area-inset-top, 0px);
+    --sar: env(safe-area-inset-right, 0px);
+    --sab: env(safe-area-inset-bottom, 0px);
+    --sal: env(safe-area-inset-left, 0px);
+  }
+  .app {
+    padding-top: calc(12px + var(--sat));
+    padding-right: calc(12px + var(--sar));
+    padding-bottom: calc(12px + var(--sab));
+    padding-left: calc(12px + var(--sal));
+  }
+  .modal-backdrop {
+    padding-top: calc(14px + var(--sat));
+    padding-right: calc(14px + var(--sar));
+    padding-bottom: calc(14px + var(--sab));
+    padding-left: calc(14px + var(--sal));
+  }
+  .modal { max-height: calc(100vh - 28px - var(--sat) - var(--sab)); max-height: calc(100dvh - 28px - var(--sat) - var(--sab)); }
+  .toast {
+    bottom: calc(14px + var(--sab));
+    right: calc(14px + var(--sar));
+    left: auto;
+    max-width: calc(100vw - 28px - var(--sar) - var(--sal));
+  }
+  .check-tap { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 6px 2px; cursor: pointer; }
+  .check-tap input[type="checkbox"] { width: 20px; height: 20px; min-width: 20px; margin: 0; accent-color: var(--accent); flex-shrink: 0; }
+  .web-warning { border: 1px solid var(--warn); background: rgba(245, 158, 11, 0.12); color: #fcd34d; border-radius: 7px; padding: 7px 9px; font-size: 12px; overflow-wrap: anywhere; }
+  .web-warning[hidden] { display: none; }
+  .export-summary { display: flex; flex-wrap: wrap; gap: 6px; }
+  .export-json { width: 100%; min-height: 180px; max-height: 40vh; resize: vertical; font-family: var(--mono); font-size: 11px; background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 7px; padding: 8px; white-space: pre; overflow: auto; }
+  .export-status { min-height: 20px; font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
+  .export-status.ok { color: #86efac; }
+  .export-status.bad { color: #fca5a5; }
+  .export-note { font-size: 11.5px; color: var(--muted); }
+  @media (pointer: coarse), (max-width: 640px) {
+    .btn, .tab-btn, select, input[type="text"], input[type="url"], input[type="number"] { min-height: 40px; }
+    .btn { padding-top: 9px; padding-bottom: 9px; }
+    .check-tap { min-height: 44px; }
+  }
+  @media (max-width: 520px) {
+    .app {
+      padding-top: calc(8px + var(--sat));
+      padding-right: calc(8px + var(--sar));
+      padding-bottom: calc(8px + var(--sab));
+      padding-left: calc(8px + var(--sal));
+    }
+  }
+
+</style>
+</head>
+<body>
+<div class="app">
+  <!-- Barre supérieure + télémétrie -->
+  <header class="topbar">
+    <div class="topbar-row">
+      <div class="brand">
+        <div class="brand-mark">NC</div>
+        <div>
+          <h1>NeuroCore <span class="badge accent">SNN v1.1</span></h1>
+          <div class="brand-sub">SNN v1.1 · Hors ligne + Web auto</div>
+        </div>
+      </div>
+      <div class="actions">
+        <button class="btn btn-sm" id="btnSave" type="button">Sauvegarder</button>
+        <button class="btn btn-sm" id="btnExport" type="button">Exporter JSON</button>
+        <button class="btn btn-sm" id="btnImport" type="button">Importer JSON</button>
+        <input class="sr-file" id="fileImportJson" type="file" accept=".json,application/json">
+        <button class="btn btn-sm btn-bad" id="btnReset" type="button">Réinitialiser</button>
+        <button class="btn btn-sm" id="btnApi" type="button">API</button>
+      </div>
+    </div>
+
+    <div class="telemetry" aria-label="Télémétrie du cerveau">
+      <div class="metric">
+        <div class="metric-label">Neurones actifs</div>
+        <div class="metric-val" id="telNeurons">0 / 0</div>
+      </div>
+      <div class="metric">
+        <div class="metric-label">Synapses vivantes</div>
+        <div class="metric-val" id="telSynAlive">0</div>
+      </div>
+      <div class="metric">
+        <div class="metric-label">Élaguées / Créées</div>
+        <div class="metric-val" id="telSynStruct">0 / 0</div>
+      </div>
+      <div class="metric">
+        <div class="metric-label">Taux décharge</div>
+        <div class="metric-val" id="telRate">0.0 Hz</div>
+      </div>
+      <div class="metric">
+        <div class="metric-label">Dopamine</div>
+        <div class="metric-val" id="telDopa">0.000</div>
+      </div>
+      <div class="metric">
+        <div class="metric-label">Surprise moy.</div>
+        <div class="metric-val" id="telSurprise">0.000</div>
+      </div>
+    </div>
+    <div class="autosave-note" id="autosaveStatus">Auto-sauvegarde locale active (localStorage).</div>
+  </header>
+
+  <!-- Onglets fonctionnels -->
+  <nav class="tabs" role="tablist">
+    <button class="tab-btn active" role="tab" aria-selected="true" data-tab="text" id="tabBtnText">1. Texte &amp; Mémoire</button>
+    <button class="tab-btn" role="tab" aria-selected="false" data-tab="patterns" id="tabBtnPatterns">2. Motifs 2D</button>
+    <button class="tab-btn" role="tab" aria-selected="false" data-tab="anomaly" id="tabBtnAnomaly">3. Flux &amp; Anomalies</button>
+    <button class="tab-btn" role="tab" aria-selected="false" data-tab="agent" id="tabBtnAgent">4. Agent R-STDP</button>
+  </nav>
+
+  <!-- ONGLET 1 : TEXTE & MEMOIRE -->
+  <section class="tab-panel active" id="panel-text">
+    <div class="grid-2">
+      <div class="card">
+        <h2 class="card-title">Apprentissage séquentiel en ligne (STDP + délais axonaux) <span class="badge" id="seqVocabBadge">0 mots</span></h2>
+        <p class="hint">Saisissez ou importez un texte français : les synapses temporelles se créent et se renforcent localement par STDP, sans rétropropagation. Vous pouvez aussi apprendre automatiquement depuis le Web avec la carte ci-dessous.</p>
+        <textarea id="seqInput" placeholder="Ex : le capteur incendie détecte une fumée dense dans le couloir nord..."></textarea>
+        <div class="row">
+          <button class="btn btn-primary" id="btnSeqLearn" type="button">Apprendre (STDP)</button>
+          <select id="seqEpochs" style="width:auto;">
+            <option value="1">1 passe</option>
+            <option value="4" selected>4 passes</option>
+            <option value="8">8 passes</option>
+          </select>
+          <button class="btn" id="btnSeqSample" type="button">Charger corpus FR</button>
+          <button class="btn" id="btnSeqUpload" type="button">Importer .txt</button>
+          <input class="sr-file" id="fileSeqTxt" type="file" accept=".txt,text/plain">
+        </div>
+        <div class="row-nowrap">
+          <input type="text" id="seqProbeInput" placeholder="Tester la surprise d'une phrase connue ou inconnue…">
+          <button class="btn" id="btnSeqEval" type="button">Mesurer surprise</button>
+        </div>
+        <div>
+          <div class="row" style="justify-content:space-between;margin-bottom:4px;">
+            <span class="hint">Score de surprise post-synaptique</span>
+            <span class="badge" id="seqSurpriseVal">—</span>
+          </div>
+          <div class="bar-track"><div class="bar-fill" id="seqSurpriseBar" style="width:0%;"></div></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2 class="card-title">Prédiction impulsionnelle du mot suivant</h2>
+        <div class="row-nowrap">
+          <input type="text" id="seqCtxInput" placeholder="Contexte (ex : le capteur ou une fumée)">
+          <button class="btn btn-primary" id="btnSeqPredict" type="button">Prédire</button>
+        </div>
+        <div class="pred-list" id="seqPredList">
+          <p class="hint">Entraînez un texte puis saisissez un contexte pour lire les décharges post-synaptiques.</p>
+        </div>
+        <h3 class="card-title" style="margin-top:6px;">Transitions synaptiques les plus fortes</h3>
+        <div class="trans-list" id="seqTransList"></div>
+      </div>
+    </div>
+    <div class="card" style="margin-top:12px;">
+      <h2 class="card-title">Apprentissage Web automatique <span class="badge accent" id="webVersionBadge">WebLearner</span></h2>
+      <p class="hint">Chargez une page à la demande, extrayez son texte lisible et suivez des liens pour apprendre progressivement. Wikipédia utilise son API ; une URL arbitraire peut nécessiter un proxy CORS.</p>
+      <div class="web-options">
+        <label class="hint">Source<select id="webMode"><option value="wikipedia">Wikipédia (API, sans proxy)</option><option value="url">URL directe</option></select></label>
+        <label class="hint">Langue Wikipédia<select id="webLang"><option value="fr">Français (fr)</option><option value="en">Anglais (en)</option></select></label>
+      </div>
+      <label class="hint" id="webSeedLabel">Sujet ou titre Wikipédia<input type="text" id="webSeed" placeholder="Ex. Sécurité incendie" autocomplete="off"></label>
+      <label class="hint">Préfixe proxy CORS (facultatif, URL directe)<input type="url" id="webProxy" placeholder="https://mon-proxy.example/?url=" autocomplete="url"></label>
+      <div class="web-options">
+        <label class="hint">Nombre maximal de pages (1–25)<input type="number" id="webMaxPages" min="1" max="25" value="3"></label>
+        <label class="hint">Profondeur maximale (0–6)<input type="number" id="webMaxDepth" min="0" max="6" value="2"></label>
+        <label class="hint">Passes d’apprentissage<input type="number" id="webEpochs" min="1" max="8" value="2"></label>
+        <label class="hint">Pause entre les pages (ms)<input type="number" id="webDelay" min="0" max="10000" value="400"></label>
+      </div>
+      <label class="hint check-tap" for="webSameDomain"><input type="checkbox" id="webSameDomain" checked> Limiter les liens du crawl au même domaine (URL directe)</label>
+      <div class="web-warning" id="webHttpWarning" role="note" hidden>⚠ Android bloque les URL <code>http://</code> non chiffrées par défaut (privilégier <code>https://</code>). Le chargement reste tenté pour les tests sur ordinateur ou en local.</div>
+      <div class="row"><button class="btn btn-primary" id="btnWebStart" type="button">Lancer le crawl automatique</button><button class="btn btn-bad" id="btnWebStop" type="button" disabled>Arrêter</button><button class="btn" id="btnWebClear" type="button">Effacer l’historique web</button></div>
+      <div class="web-status" id="webStatus" role="status" aria-live="polite">Aucun chargement réseau à l’ouverture. Le module travaille uniquement après votre demande.</div>
+      <div class="card" id="webLiveWindow" style="padding:10px;gap:7px;">
+        <h3 class="card-title">Données Web en cours d’apprentissage <span class="badge" id="webLiveBadge">En attente</span></h3>
+        <div class="hint" id="webLiveTitle">La page courante apparaîtra ici quand le crawl commencera.</div>
+        <div class="hint" id="webLiveUrl" style="overflow-wrap:anywhere;"></div>
+        <pre class="web-live-pre" id="webLiveText">Aucune donnée chargée.</pre>
+      </div>
+      <div class="web-history" id="webHistory"><p class="hint">Aucune page web apprise.</p></div>
+    </div>
+    <div class="card" style="margin-top:12px;">
+      <h2 class="card-title">Chat de test du réseau appris <span class="badge accent">Prédiction SNN</span></h2>
+      <p class="hint">Posez un contexte lié aux pages apprises. Le réseau propose une continuation mot par mot à partir de ses synapses ; ce n’est pas un assistant génératif ni un modèle de connaissances général. Le chat ne modifie pas le cerveau.</p>
+      <div class="chat-messages" id="chatMessages" aria-live="polite"><div class="chat-bubble bot">Apprenez d’abord une ou plusieurs pages Web, puis testez ici les associations et suites de mots acquises.</div></div>
+      <div class="row-nowrap"><input type="text" id="chatInput" placeholder="Ex. les neurones apprennent…" autocomplete="off"><button class="btn btn-primary" id="btnChatSend" type="button">Tester</button></div>
+      <div class="row"><label class="hint">Longueur de la continuation <select id="chatLength" style="width:auto;"><option value="5">5 mots</option><option value="10" selected>10 mots</option><option value="20">20 mots</option></select></label><button class="btn btn-sm" id="btnChatClear" type="button">Effacer le chat</button></div>
+      <div class="hint" id="chatStatus">Les réponses reflètent uniquement les transitions apprises dans les pages Web.</div>
+    </div>
+  </section>
+
+  <!-- ONGLET 2 : MOTIFS 2D -->
+  <section class="tab-panel" id="panel-patterns">
+    <div class="grid-2">
+      <div class="card">
+        <h2 class="card-title">Grille sensorielle 12×12 (144 neurones) <span class="badge" id="patCountBadge">0 motifs</span></h2>
+        <p class="hint">Dessinez au doigt ou à la souris, ou importez une image. L'inhibition latérale WTA et la STDP regroupent les motifs sans étiquettes.</p>
+        <div class="pad-wrap">
+          <canvas id="patternPad" width="264" height="264"></canvas>
+          <div class="row" style="justify-content:center;">
+            <button class="btn btn-sm" id="btnPadMode" type="button">Mode : Dessiner</button>
+            <button class="btn btn-sm" id="btnPadClear" type="button">Effacer</button>
+            <button class="btn btn-sm" id="btnPatImg" type="button">Image → 12×12</button>
+            <input class="sr-file" id="filePatImg" type="file" accept="image/*">
+          </div>
+          <div class="row" style="justify-content:center;">
+            <button class="btn btn-primary" id="btnPatTrain" type="button">Apprendre ce motif</button>
+            <button class="btn" id="btnPatClassify" type="button">Classifier</button>
+            <button class="btn" id="btnPatSample" type="button">Lot bruité (+, O, /, T)</button>
+          </div>
+        </div>
+        <div class="row" style="justify-content:space-between;background:var(--panel-alt);padding:8px 10px;border-radius:8px;border:1px solid var(--border);">
+          <div>
+            <div class="hint">Classification actuelle</div>
+            <div id="patResultText" style="font-weight:700;font-family:var(--mono);">Aucune</div>
+          </div>
+          <div class="row">
+            <button class="btn btn-sm btn-good" id="btnPatGood" type="button" title="Renforcer par dopamine +1">✓ +Dopa</button>
+            <button class="btn btn-sm btn-bad" id="btnPatBad" type="button" title="Corriger par dopamine -1">✗ −Dopa</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2 class="card-title">Clusters auto-organisés &amp; champs récepteurs appris</h2>
+        <p class="hint">Chaque miniature affiche les vrais poids synaptiques entrants (12×12) du neurone gagnant. Vous pouvez nommer chaque cluster librement.</p>
+        <div class="clusters-grid" id="clustersGrid"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ONGLET 3 : FLUX & ANOMALIES -->
+  <section class="tab-panel" id="panel-anomaly">
+    <div class="grid-2">
+      <div class="card">
+        <h2 class="card-title">Flux numérique en ligne (Codage gaussien + STDP) <span class="badge" id="anoStatsBadge">0 pts</span></h2>
+        <p class="hint">Le réseau apprend la dynamique normale d'un flux (0–100) et signale une anomalie dès que la surprise dépasse son seuil adaptatif.</p>
+        <div class="row">
+          <button class="btn btn-primary" id="btnAnoBaseline" type="button">Générer flux normal (60 pts)</button>
+          <button class="btn btn-bad" id="btnAnoSpike" type="button">Injecter pic anomalie</button>
+        </div>
+        <div class="row-nowrap">
+          <input type="number" id="anoSingleVal" value="52" step="0.5" placeholder="Valeur (ex: 52)">
+          <button class="btn" id="btnAnoPush" type="button">Injecter valeur</button>
+        </div>
+        <textarea id="anoCsvInput" style="min-height:66px;" placeholder="Coller une série de nombres séparés par virgules ou retours à la ligne (ex: 48, 51, 53, 49, 96, 50)"></textarea>
+        <div class="row">
+          <button class="btn" id="btnAnoCsvRun" type="button">Traiter série</button>
+          <button class="btn" id="btnAnoCsvFile" type="button">Importer CSV</button>
+          <input class="sr-file" id="fileAnoCsv" type="file" accept=".csv,.txt,text/csv,text/plain">
+        </div>
+      </div>
+
+      <div class="card">
+        <h2 class="card-title">Courbe en direct, attente apprise &amp; anomalies</h2>
+        <canvas class="viz-canvas" id="anoCanvas" width="540" height="190"></canvas>
+        <div class="row" style="justify-content:space-between;">
+          <span class="badge accent">Bleu : Valeur réelle</span>
+          <span class="badge good">Vert : Attente SNN</span>
+          <span class="badge bad">Rouge : Anomalie</span>
+        </div>
+        <div class="log-box" id="anoLog"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ONGLET 4 : AGENT R-STDP -->
+  <section class="tab-panel" id="panel-agent">
+    <div class="grid-2">
+      <div class="card">
+        <h2 class="card-title">Arène 7×7 en boucle fermée (R-STDP pure) <span class="badge" id="agentStepBadge">0 pas</span></h2>
+        <p class="hint">Les déplacements N/S/E/O dépendent exclusivement des décharges de 4 populations motrices impulsionnelles. Zéro pathfinding codé en dur.</p>
+        <div class="arena-wrap">
+          <canvas id="arenaCanvas" width="294" height="294"></canvas>
+          <div class="motor-bars" id="motorBars">
+            <div class="motor-cell" data-dir="0">N : <span>0</span></div>
+            <div class="motor-cell" data-dir="1">S : <span>0</span></div>
+            <div class="motor-cell" data-dir="2">E : <span>0</span></div>
+            <div class="motor-cell" data-dir="3">O : <span>0</span></div>
+          </div>
+          <div class="row" style="justify-content:center;">
+            <button class="btn btn-primary" id="btnAgentToggle" type="button">Démarrer</button>
+            <button class="btn" id="btnAgentStep" type="button">Pas +1</button>
+            <button class="btn" id="btnAgentFast" type="button">Avance ×100</button>
+            <button class="btn btn-good" id="btnAgentDopaPlus" type="button">Dopa +1</button>
+            <button class="btn btn-bad" id="btnAgentDopaMinus" type="button">Dopa −1</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2 class="card-title">Courbe d'apprentissage (Cibles vs Collisions)</h2>
+        <div class="row" style="justify-content:space-between;">
+          <span class="badge good" id="agentGoalsBadge">Cibles : 0</span>
+          <span class="badge bad" id="agentWallsBadge">Collisions : 0</span>
+          <span class="badge" id="agentLastDopa">Dernière dopa : 0.00</span>
+        </div>
+        <canvas class="viz-canvas" id="agentCurveCanvas" width="540" height="190"></canvas>
+        <p class="hint">Vert : taux de cibles atteintes (% sur fenêtre de 100 pas). Rouge : taux de collisions murales (% sur 100 pas).</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- Diagnostics temps réel du moteur SNN actif -->
+  <section class="diag-grid" aria-label="Diagnostics neuronaux en direct">
+    <div class="card">
+      <h2 class="card-title">Raster des potentiels d'action <span class="badge" id="diagModuleLabel">Module : Texte</span></h2>
+      <canvas class="diag-canvas" id="rasterCanvas" width="540" height="110"></canvas>
+    </div>
+    <div class="card">
+      <h2 class="card-title">Distribution des poids synaptiques plastiques <span class="badge" id="diagWeightRange">0.00 — 1.00</span></h2>
+      <canvas class="diag-canvas" id="histCanvas" width="540" height="110"></canvas>
+    </div>
+  </section>
+</div>
+
+<!-- Modale API -->
+<div class="modal-backdrop" id="apiModal" role="dialog" aria-modal="true" aria-labelledby="apiModalTitle">
+  <div class="modal">
+    <div class="topbar-row">
+      <h2 id="apiModalTitle" style="margin:0;font-size:16px;">Intégrer neurocore.js dans vos projets</h2>
+      <button class="btn btn-sm" id="btnCloseApi" type="button">Fermer (Échap)</button>
+    </div>
+    <p class="hint">Le moteur <code>neurocore.js</code> est autonome (zéro dépendance) et fonctionne en Node.js, dans tout navigateur hors ligne ou dans une WebView Android.</p>
+    <pre id="apiSnippet">const NeuroCore = require('./neurocore.js'); // ou window.NeuroCore en WebView/navigateur
+
+const brain = new NeuroCore.NeuroCoreEngine({ seed: 2026 });
+
+// 1. Apprentissage séquentiel (STDP)
+brain.sequence.learnSequence('le capteur incendie detecte une fumee dense.', { epochs: 5 });
+console.log(brain.sequence.predictNext('le capteur', 3));
+
+// 2. Motifs 2D 12x12 (WTA + STDP)
+const grille = NeuroCore.generateShapeGrid('+', new NeuroCore.SeededRNG(1), 0.05);
+brain.pattern.trainPattern(grille);
+console.log(brain.pattern.classify(grille));
+
+// 3. Flux & anomalies
+for (let i = 0; i &lt; 40; i++) brain.anomaly.observe(50 + Math.sin(i * 0.3) * 6);
+console.log(brain.anomaly.observe(96)); // { isAnomaly: true, surprise: ... }
+
+// 4. Agent autonome R-STDP + persistance JSON
+for (let i = 0; i &lt; 500; i++) brain.agent.step({ learn: true });
+const sauvegarde = brain.exportBrain();
+brain.importBrain(sauvegarde);</pre>
+    <div class="row" style="justify-content:flex-end;">
+      <button class="btn btn-primary btn-sm" id="btnCopyApi" type="button">Copier l'extrait</button>
+    </div>
+  </div>
+</div>
+
+<!-- Modale Export JSON (compatible Android WebView) -->
+<div class="modal-backdrop" id="modalExport" role="dialog" aria-modal="true" aria-labelledby="exportModalTitle">
+  <div class="modal">
+    <div class="topbar-row">
+      <h2 id="exportModalTitle" style="margin:0;font-size:16px;">Exporter le cerveau (JSON)</h2>
+      <button class="btn btn-sm" id="btnCloseExport" type="button">Fermer (Échap)</button>
+    </div>
+    <div class="export-summary" id="exportSummary" aria-live="polite"></div>
+    <div class="row">
+      <button class="btn btn-primary" id="btnExportShare" type="button">Partager le fichier (.json)</button>
+      <button class="btn" id="btnExportCopy" type="button">Copier le JSON</button>
+      <button class="btn" id="btnExportDownload" type="button">Télécharger (.json)</button>
+    </div>
+    <div class="export-status" id="exportStatus" role="status" aria-live="polite"></div>
+    <p class="export-note" id="exportDownloadNote">« Télécharger » utilise le téléchargement standard du navigateur. La WebView Android peut l’ignorer sans plugin natif : sur téléphone, utilisez « Partager le fichier » ou « Copier le JSON ». Le texte ci-dessous reste toujours récupérable (appui long → Tout sélectionner → Copier).</p>
+    <label class="hint" for="exportText">Contenu JSON (lecture seule, sélectionnable)</label>
+    <textarea class="export-json" id="exportText" readonly spellcheck="false" aria-label="Contenu JSON du cerveau"></textarea>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<!-- Moteur NeuroCore embarqué pour fonctionnement 100% hors ligne -->
+<script src="neurocore.js"></script>
+
+<!-- Contrôleur d'interface -->
+<script>
+(function () {
+  'use strict';
+
+  const STORAGE_KEY = 'neurocore_brain_v1';
+  const engine = new window.NeuroCore.NeuroCoreEngine({ seed: 2026 });
+  let activeTab = 'text';
+  let saveTimer = null;
+  let agentTimer = null;
+  let agentRngPhase = 0;
+
+  // Helpers DOM & sécurité XSS
+  const $ = (id) => document.getElementById(id);
+  function esc(str) {
+    return String(str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+  function toast(msg) {
+    const el = $('toast');
+    el.textContent = msg;
+    el.classList.add('show');
+    clearTimeout(toast._t);
+    toast._t = setTimeout(() => el.classList.remove('show'), 2600);
+  }
+  function scheduleAutoSave() {
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(() => {
+      const ok = engine.saveToLocalStorage(STORAGE_KEY);
+      if (ok) {
+        const now = new Date().toLocaleTimeString('fr-FR');
+        $('autosaveStatus').textContent = 'Auto-sauvegarde effectuée à ' + now + ' (localStorage).';
+      }
+    }, 650);
+  }
+
+  // Restauration initiale éventuelle
+  if (engine.loadFromLocalStorage(STORAGE_KEY)) {
+    $('autosaveStatus').textContent = 'Cerveau restauré depuis la mémoire locale (localStorage).';
+  }
+
+  /* ===================== Navigation par onglets ===================== */
+  const tabLabels = {
+    text: 'Module : Texte',
+    patterns: 'Module : Motifs 2D',
+    anomaly: 'Module : Anomalies',
+    agent: 'Module : Agent R-STDP'
+  };
+  document.querySelectorAll('.tab-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      activeTab = btn.dataset.tab;
+      document.querySelectorAll('.tab-btn').forEach(b => {
+        const on = b === btn;
+        b.classList.toggle('active', on);
+        b.setAttribute('aria-selected', on ? 'true' : 'false');
+      });
+      document.querySelectorAll('.tab-panel').forEach(p => {
+        p.classList.toggle('active', p.id === 'panel-' + activeTab);
+      });
+      $('diagModuleLabel').textContent = tabLabels[activeTab] || '';
+      refreshAll();
+    });
+  });
+
+  /* ===================== Barre supérieure & Persistance ===================== */
+  $('btnSave').addEventListener('click', () => {
+    const ok = engine.saveToLocalStorage(STORAGE_KEY);
+    if (ok) {
+      const now = new Date().toLocaleTimeString('fr-FR');
+      $('autosaveStatus').textContent = 'Sauvegarde manuelle à ' + now + '.';
+      toast('Cerveau sauvegardé localement.');
+    } else {
+      toast('Sauvegarde localStorage indisponible.');
+    }
+  });
+
+  /* ===== Export JSON compatible Android WebView (modale multi-chemins) ===== */
+  let exportPayload = null; // { json, filename, blob }
+  function localDateStamp() {
+    const d = new Date();
+    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  }
+  function setExportStatus(msg, kind) {
+    const el = $('exportStatus');
+    el.textContent = msg;
+    el.className = 'export-status' + (kind ? ' ' + kind : '');
+  }
+  function canShareJsonFile(file) {
+    try { return !!(navigator.share && navigator.canShare && navigator.canShare({ files: [file] })); }
+    catch (e) { return false; }
+  }
+  function openExportModal() {
+    const json = engine.exportBrain();
+    const filename = 'neurocore-cerveau-' + localDateStamp() + '.json';
+    const blob = new Blob([json], { type: 'application/json' });
+    exportPayload = { json, filename, blob };
+    $('exportText').value = json;
+    const bytes = blob.size;
+    const vocab = engine.sequence && engine.sequence.idToToken ? engine.sequence.idToToken.length : 0;
+    const pages = engine.web ? (engine.web.totalPages || 0) : 0;
+    const steps = engine.agent ? (engine.agent.steps || 0) : 0;
+    const box = $('exportSummary');
+    box.replaceChildren();
+    [['Fichier', filename], ['Taille', (bytes / 1024).toFixed(1) + ' Ko (' + bytes + ' octets)'], ['Vocabulaire', vocab + ' mots'], ['Pages web apprises', String(pages)], ['Pas agent', String(steps)]].forEach(([k, v]) => {
+      const bdg = document.createElement('span');
+      bdg.className = 'badge' + (k === 'Fichier' ? ' accent' : '');
+      bdg.textContent = k + ' : ' + v;
+      bdg.dataset.exportStat = k;
+      box.appendChild(bdg);
+    });
+    let shareOk = false;
+    try { shareOk = canShareJsonFile(new File([blob], filename, { type: 'application/json' })); } catch (e) { shareOk = false; }
+    $('btnExportShare').hidden = !shareOk;
+    $('btnExportShare').disabled = !shareOk;
+    setExportStatus(shareOk ? 'Choisissez : partager le fichier, copier le JSON ou télécharger.' : 'Partage de fichier indisponible ici : utilisez « Copier le JSON » ou « Télécharger ».');
+    $('modalExport').classList.add('open');
+    $('btnCloseExport').focus();
+  }
+  function closeExportModal() { $('modalExport').classList.remove('open'); }
+  $('btnExport').addEventListener('click', openExportModal);
+  $('btnCloseExport').addEventListener('click', closeExportModal);
+  $('modalExport').addEventListener('click', (e) => { if (e.target === $('modalExport')) closeExportModal(); });
+
+  $('btnExportShare').addEventListener('click', async () => {
+    if (!exportPayload) return;
+    try {
+      const file = new File([exportPayload.blob], exportPayload.filename, { type: 'application/json' });
+      if (!canShareJsonFile(file)) { setExportStatus('Partage de fichier indisponible : utilisez « Copier le JSON ».', 'bad'); return; }
+      await navigator.share({ files: [file], title: exportPayload.filename });
+      setExportStatus('Fichier transmis au menu de partage : ' + exportPayload.filename, 'ok');
+    } catch (err) {
+      if (err && err.name === 'AbortError') setExportStatus('Partage annulé. Le JSON reste disponible ci-dessous.');
+      else setExportStatus('Échec du partage : ' + ((err && err.message) || err) + '. Utilisez « Copier le JSON ».', 'bad');
+    }
+  });
+
+  $('btnExportCopy').addEventListener('click', async () => {
+    if (!exportPayload) return;
+    const ta = $('exportText');
+    if (navigator.clipboard && navigator.clipboard.writeText && window.isSecureContext !== false) {
+      try {
+        await navigator.clipboard.writeText(exportPayload.json);
+        setExportStatus('JSON copié dans le presse-papiers (' + exportPayload.json.length + ' caractères).', 'ok');
+        return;
+      } catch (e) { /* repli ci-dessous */ }
+    }
+    let ok = false;
+    try {
+      ta.focus();
+      ta.select();
+      ta.setSelectionRange(0, ta.value.length);
+      ok = document.execCommand('copy');
+    } catch (e) { ok = false; }
+    if (ok) setExportStatus('JSON copié dans le presse-papiers (' + exportPayload.json.length + ' caractères).', 'ok');
+    else setExportStatus('Copie automatique impossible : le JSON est sélectionné ci-dessous, copiez-le manuellement (appui long → Copier).', 'bad');
+  });
+
+  $('btnExportDownload').addEventListener('click', () => {
+    if (!exportPayload) return;
+    try {
+      const url = URL.createObjectURL(exportPayload.blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = exportPayload.filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 4000);
+      setExportStatus('Téléchargement demandé : ' + exportPayload.filename + '. Si rien n’apparaît (WebView Android), utilisez « Partager le fichier » ou « Copier le JSON ».');
+    } catch (err) {
+      setExportStatus('Téléchargement impossible : ' + ((err && err.message) || err) + '. Utilisez « Copier le JSON ».', 'bad');
+    }
+  });
+
+  $('btnImport').addEventListener('click', () => $('fileImportJson').click());
+  $('fileImportJson').addEventListener('change', (e) => {
+    const file = e.target.files && e.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        engine.importBrain(String(reader.result));
+        scheduleAutoSave();
+        refreshAll();
+        toast('Cerveau importé avec succès.');
+      } catch (err) {
+        toast('Erreur import JSON : ' + err.message);
+      }
+    };
+    reader.readAsText(file);
+    e.target.value = '';
+  });
+
+  $('btnReset').addEventListener('click', () => {
+    if (agentTimer) { clearInterval(agentTimer); agentTimer = null; $('btnAgentToggle').textContent = 'Démarrer'; }
+    const fresh = new window.NeuroCore.NeuroCoreEngine({ seed: 2026 });
+    engine.importBrain(fresh.exportBrain());
+    try { localStorage.removeItem(STORAGE_KEY); } catch (_) {}
+    $('autosaveStatus').textContent = 'Cerveau réinitialisé à zéro.';
+    refreshAll();
+    toast('Tous les réseaux ont été réinitialisés.');
+  });
+
+  // Modale API
+  function openModal() { $('apiModal').classList.add('open'); }
+  function closeModal() { $('apiModal').classList.remove('open'); }
+  $('btnApi').addEventListener('click', openModal);
+  $('btnCloseApi').addEventListener('click', closeModal);
+  $('apiModal').addEventListener('click', (e) => { if (e.target === $('apiModal')) closeModal(); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { closeModal(); closeExportModal(); } });
+  $('btnCopyApi').addEventListener('click', () => {
+    const txt = $('apiSnippet').textContent;
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(txt).then(() => toast('Extrait API copié.')).catch(() => toast('Copie non autorisée.'));
+    } else {
+      toast('Sélectionnez le code pour copier.');
+    }
+  });
+
+  /* ===================== ONGLET 1 : TEXTE & MEMOIRE ===================== */
+  const SAMPLE_CORPUS = [
+    'le capteur incendie detecte une fumee dense dans le couloir nord.',
+    'le poste central declenche une alarme sonore et verrouille les portes.',
+    'la ronde de nuit verifie chaque issue de secours et le tableau electrique.',
+    'le systeme neuronal renforce ses synapses actives par plasticite locale.',
+    'chaque potentiel d action propage un signal electrique vers les neurones voisins.'
+  ].join('\n');
+
+  $('btnSeqSample').addEventListener('click', () => {
+    $('seqInput').value = SAMPLE_CORPUS;
+    $('seqCtxInput').value = 'le capteur';
+    $('seqProbeInput').value = 'le capteur incendie detecte une fumee dense';
+    toast('Corpus français chargé.');
+  });
+
+  $('btnSeqUpload').addEventListener('click', () => $('fileSeqTxt').click());
+  $('fileSeqTxt').addEventListener('change', (e) => {
+    const f = e.target.files && e.target.files[0];
+    if (!f) return;
+    const r = new FileReader();
+    r.onload = () => { $('seqInput').value = String(r.result).slice(0, 12000); toast('Fichier texte chargé.'); };
+    r.readAsText(f);
+    e.target.value = '';
+  });
+
+  $('btnSeqLearn').addEventListener('click', () => {
+    const txt = $('seqInput').value.trim();
+    if (!txt) { toast('Saisissez un texte à apprendre.'); return; }
+    const epochs = Number($('seqEpochs').value) || 4;
+    const res = engine.sequence.learnSequence(txt, { epochs });
+    scheduleAutoSave();
+    renderSequence();
+    if ($('seqCtxInput').value.trim()) runSeqPredict();
+    refreshTelemetryAndDiag();
+    toast('STDP : ' + res.tokensProcessed + ' tokens traités (' + res.vocabSize + ' mots).');
+  });
+
+  function runSeqPredict() {
+    const ctx = $('seqCtxInput').value.trim();
+    const list = $('seqPredList');
+    if (!ctx) {
+      list.innerHTML = '<p class="hint">Saisissez 1 ou 2 mots de contexte.</p>';
+      return;
+    }
+    const preds = engine.sequence.predictNext(ctx, 5);
+    if (preds.length === 0) {
+      list.innerHTML = '<p class="hint">Aucune décharge post-synaptique évoquée pour ce contexte.</p>';
+      return;
+    }
+    list.innerHTML = preds.map(p => {
+      const pct = Math.round(p.probability * 100);
+      return '<div class="pred-item">' +
+        '<span>' + esc(p.token) + '</span>' +
+        '<div class="bar-track"><div class="bar-fill good" style="width:' + pct + '%;"></div></div>' +
+        '<span style="text-align:right;">' + pct + '% (' + p.spikes + ' sp)</span>' +
+      '</div>';
+    }).join('');
+    refreshTelemetryAndDiag();
+  }
+  $('btnSeqPredict').addEventListener('click', runSeqPredict);
+  $('seqCtxInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') runSeqPredict(); });
+
+  $('btnSeqEval').addEventListener('click', () => {
+    const txt = $('seqProbeInput').value.trim();
+    if (!txt) return;
+    const ev = engine.sequence.evaluate(txt);
+    const pct = Math.round(ev.meanSurprise * 100);
+    $('seqSurpriseVal').textContent = ev.meanSurprise.toFixed(3) + ' (Top-1 : ' + Math.round(ev.top1 * 100) + '%)';
+    const bar = $('seqSurpriseBar');
+    bar.style.width = pct + '%';
+    bar.className = 'bar-fill ' + (ev.meanSurprise > 0.65 ? 'bad' : (ev.meanSurprise > 0.35 ? 'warn' : 'good'));
+    refreshTelemetryAndDiag();
+  });
+
+  function renderSequence() {
+    $('seqVocabBadge').textContent = engine.sequence.idToToken.length + ' mots';
+    const trans = engine.sequence.getTopTransitions(8);
+    const el = $('seqTransList');
+    if (trans.length === 0) {
+      el.innerHTML = '<p class="hint">Aucune synapse apprise pour le moment.</p>';
+      return;
+    }
+    el.innerHTML = trans.map(t =>
+      '<div class="trans-chip">' +
+        '<span>' + esc(t.from) + ' → ' + esc(t.to) + '</span>' +
+        '<span style="color:var(--accent);">w=' + t.weight.toFixed(2) + ' · d=' + t.delay + 'ms</span>' +
+      '</div>'
+    ).join('');
+  }
+
+  /* ===================== ONGLET 2 : MOTIFS 2D 12x12 ===================== */
+  const padCanvas = $('patternPad');
+  const padCtx = padCanvas.getContext('2d');
+  const padGrid = new Float64Array(144);
+  let padErase = false;
+  let padDrawing = false;
+
+  function drawPad() {
+    const cell = padCanvas.width / 12;
+    padCtx.fillStyle = '#0b0f14';
+    padCtx.fillRect(0, 0, padCanvas.width, padCanvas.height);
+    for (let y = 0; y < 12; y++) {
+      for (let x = 0; x < 12; x++) {
+        const v = padGrid[y * 12 + x];
+        if (v > 0.02) {
+          const alpha = Math.min(1, v);
+          padCtx.fillStyle = 'rgba(56, 189, 248, ' + alpha.toFixed(2) + ')';
+          padCtx.fillRect(x * cell + 1, y * cell + 1, cell - 2, cell - 2);
+        }
+        padCtx.strokeStyle = '#1d2736';
+        padCtx.lineWidth = 1;
+        padCtx.strokeRect(x * cell, y * cell, cell, cell);
+      }
+    }
+  }
+  function paintPadEvent(e) {
+    const rect = padCanvas.getBoundingClientRect();
+    const cx = (e.clientX - rect.left) * (padCanvas.width / rect.width);
+    const cy = (e.clientY - rect.top) * (padCanvas.height / rect.height);
+    const gx = Math.floor(cx / (padCanvas.width / 12));
+    const gy = Math.floor(cy / (padCanvas.height / 12));
+    if (gx >= 0 && gx < 12 && gy >= 0 && gy < 12) {
+      padGrid[gy * 12 + gx] = padErase ? 0.0 : 1.0;
+      drawPad();
+    }
+  }
+  padCanvas.addEventListener('pointerdown', (e) => {
+    padDrawing = true;
+    padCanvas.setPointerCapture(e.pointerId);
+    paintPadEvent(e);
+  });
+  padCanvas.addEventListener('pointermove', (e) => { if (padDrawing) paintPadEvent(e); });
+  padCanvas.addEventListener('pointerup', () => { padDrawing = false; });
+  padCanvas.addEventListener('pointercancel', () => { padDrawing = false; });
+
+  $('btnPadMode').addEventListener('click', () => {
+    padErase = !padErase;
+    $('btnPadMode').textContent = padErase ? 'Mode : Gommer' : 'Mode : Dessiner';
+  });
+  $('btnPadClear').addEventListener('click', () => { padGrid.fill(0); drawPad(); });
+
+  $('btnPatImg').addEventListener('click', () => $('filePatImg').click());
+  $('filePatImg').addEventListener('change', (e) => {
+    const f = e.target.files && e.target.files[0];
+    if (!f) return;
+    const img = new Image();
+    const url = URL.createObjectURL(f);
+    img.onload = () => {
+      const tmp = document.createElement('canvas');
+      tmp.width = 12; tmp.height = 12;
+      const tctx = tmp.getContext('2d');
+      tctx.drawImage(img, 0, 0, 12, 12);
+      const data = tctx.getImageData(0, 0, 12, 12).data;
+      for (let i = 0; i < 144; i++) {
+        const lum = (0.299 * data[i * 4] + 0.587 * data[i * 4 + 1] + 0.114 * data[i * 4 + 2]) / 255;
+        padGrid[i] = lum > 0.2 ? lum : 0;
+      }
+      URL.revokeObjectURL(url);
+      drawPad();
+      toast('Image échantillonnée en 12×12.');
+    };
+    img.src = url;
+    e.target.value = '';
+  });
+
+  function showPatResult(res) {
+    $('patResultText').textContent = res.label + ' (confiance ' + Math.round(res.confidence * 100) + '%, ' + res.totalSpikes + ' sp)';
+  }
+
+  $('btnPatTrain').addEventListener('click', () => {
+    const res = engine.pattern.trainPattern(padGrid);
+    showPatResult(res);
+    scheduleAutoSave();
+    renderPatterns();
+    refreshTelemetryAndDiag();
+    toast('Motif appris → ' + res.label);
+  });
+
+  $('btnPatClassify').addEventListener('click', () => {
+    const res = engine.pattern.classify(padGrid);
+    showPatResult(res);
+    renderPatterns();
+    refreshTelemetryAndDiag();
+  });
+
+  $('btnPatSample').addEventListener('click', () => {
+    const shapes = ['+', 'O', '/', 'T'];
+    const rng = new window.NeuroCore.SeededRNG(888 + engine.pattern.patternsSeen);
+    for (let ep = 0; ep < 8; ep++) {
+      for (let s = 0; s < shapes.length; s++) {
+        const g = window.NeuroCore.generateShapeGrid(shapes[s], rng, 0.07);
+        engine.pattern.trainPattern(g);
+      }
+    }
+    // Affiche un échantillon + sur le pad et le classifie
+    const demo = window.NeuroCore.generateShapeGrid('+', rng, 0.06);
+    padGrid.set(demo);
+    drawPad();
+    const res = engine.pattern.classify(padGrid);
+    showPatResult(res);
+    scheduleAutoSave();
+    renderPatterns();
+    refreshTelemetryAndDiag();
+    toast('32 motifs bruités (+, O, /, T) appris sans étiquettes.');
+  });
+
+  $('btnPatGood').addEventListener('click', () => {
+    if (engine.pattern.reinforce(engine.pattern.lastWinner, 1.0)) {
+      scheduleAutoSave();
+      renderPatterns();
+      refreshTelemetryAndDiag();
+      toast('Renforcement R-STDP (+1 dopamine) appliqué.');
+    }
+  });
+  $('btnPatBad').addEventListener('click', () => {
+    if (engine.pattern.reinforce(engine.pattern.lastWinner, -1.0)) {
+      scheduleAutoSave();
+      renderPatterns();
+      refreshTelemetryAndDiag();
+      toast('Correction R-STDP (−1 dopamine) appliquée.');
+    }
+  });
+
+  function renderPatterns() {
+    $('patCountBadge').textContent = engine.pattern.patternsSeen + ' motifs';
+    const grid = $('clustersGrid');
+    grid.innerHTML = '';
+    for (let c = 0; c < engine.pattern.numClusters; c++) {
+      const wins = engine.pattern.clusterWins[c];
+      if (wins === 0 && c !== engine.pattern.lastWinner && c >= 4) continue;
+      const card = document.createElement('div');
+      card.className = 'cluster-card' + (c === engine.pattern.lastWinner ? ' winner' : '');
+
+      const head = document.createElement('div');
+      head.className = 'cluster-head';
+      head.innerHTML = '<span>#' + (c + 1) + '</span><span>' + wins + ' victoires</span>';
+      card.appendChild(head);
+
+      const cv = document.createElement('canvas');
+      cv.className = 'rf-canvas';
+      cv.width = 12; cv.height = 12;
+      const ctx = cv.getContext('2d');
+      const rf = engine.pattern.getClusterReceptiveField(c);
+      for (let y = 0; y < 12; y++) {
+        for (let x = 0; x < 12; x++) {
+          const val = Math.round(rf[y * 12 + x] * 255);
+          ctx.fillStyle = 'rgb(' + Math.round(val * 0.25) + ',' + Math.round(val * 0.78) + ',' + val + ')';
+          ctx.fillRect(x, y, 1, 1);
+        }
+      }
+      card.appendChild(cv);
+
+      const inp = document.createElement('input');
+      inp.type = 'text';
+      inp.placeholder = 'Nommer cluster…';
+      inp.value = engine.pattern.clusterLabels[c] || '';
+      inp.addEventListener('change', () => {
+        engine.pattern.setClusterLabel(c, inp.value);
+        scheduleAutoSave();
+      });
+      card.appendChild(inp);
+      grid.appendChild(card);
+    }
+  }
+
+  /* ===================== ONGLET 3 : FLUX & ANOMALIES ===================== */
+  const anoRng = new window.NeuroCore.SeededRNG(505);
+  let anoStep = 0;
+
+  $('btnAnoBaseline').addEventListener('click', () => {
+    for (let i = 0; i < 60; i++) {
+      const v = 50 + 8 * Math.sin(anoStep * 0.35) + anoRng.gaussian() * 1.4;
+      engine.anomaly.observe(v, { learn: true });
+      anoStep++;
+    }
+    scheduleAutoSave();
+    renderAnomaly();
+    refreshTelemetryAndDiag();
+    toast('60 points normaux appris en ligne.');
+  });
+
+  $('btnAnoSpike').addEventListener('click', () => {
+    const spikeVal = (anoStep % 2 === 0) ? 95.5 : 4.5;
+    const rec = engine.anomaly.observe(spikeVal, { learn: true });
+    anoStep++;
+    scheduleAutoSave();
+    renderAnomaly();
+    refreshTelemetryAndDiag();
+    toast('Pic ' + spikeVal + ' → surprise ' + rec.surprise.toFixed(2) + (rec.isAnomaly ? ' [ANOMALIE]' : ' [normal]'));
+  });
+
+  $('btnAnoPush').addEventListener('click', () => {
+    const v = Number($('anoSingleVal').value);
+    if (!Number.isFinite(v)) return;
+    const rec = engine.anomaly.observe(v, { learn: true });
+    anoStep++;
+    scheduleAutoSave();
+    renderAnomaly();
+    refreshTelemetryAndDiag();
+    if (rec.isAnomaly) toast('Anomalie détectée sur ' + v + ' !');
+  });
+
+  function processCsvString(raw) {
+    const nums = raw.split(/[\s,;]+/).map(Number).filter(Number.isFinite);
+    if (nums.length === 0) { toast('Aucun nombre valide détecté.'); return; }
+    let flags = 0;
+    for (let i = 0; i < nums.length; i++) {
+      const r = engine.anomaly.observe(nums[i], { learn: true });
+      if (r && r.isAnomaly) flags++;
+      anoStep++;
+    }
+    scheduleAutoSave();
+    renderAnomaly();
+    refreshTelemetryAndDiag();
+    toast(nums.length + ' valeurs traitées (' + flags + ' anomalies).');
+  }
+  $('btnAnoCsvRun').addEventListener('click', () => processCsvString($('anoCsvInput').value));
+  $('btnAnoCsvFile').addEventListener('click', () => $('fileAnoCsv').click());
+  $('fileAnoCsv').addEventListener('change', (e) => {
+    const f = e.target.files && e.target.files[0];
+    if (!f) return;
+    const r = new FileReader();
+    r.onload = () => { $('anoCsvInput').value = String(r.result).slice(0, 8000); processCsvString(String(r.result)); };
+    r.readAsText(f);
+    e.target.value = '';
+  });
+
+  function renderAnomaly() {
+    const hist = engine.anomaly.history;
+    const anomCount = hist.filter(h => h.isAnomaly).length;
+    $('anoStatsBadge').textContent = engine.anomaly.samplesSeen + ' pts · ' + anomCount + ' anom.';
+
+    const cv = $('anoCanvas');
+    const ctx = cv.getContext('2d');
+    const W = cv.width, H = cv.height;
+    ctx.fillStyle = '#0b0f14';
+    ctx.fillRect(0, 0, W, H);
+
+    // Grille horizontale
+    ctx.strokeStyle = '#1b2432';
+    ctx.lineWidth = 1;
+    for (let y = 0; y <= 4; y++) {
+      const py = 12 + (H - 24) * (y / 4);
+      ctx.beginPath(); ctx.moveTo(0, py); ctx.lineTo(W, py); ctx.stroke();
+    }
+
+    if (hist.length < 2) {
+      ctx.fillStyle = '#8b9bb0';
+      ctx.font = '12px monospace';
+      ctx.fillText('Générez un flux normal ou injectez des valeurs…', 16, H / 2);
+    } else {
+      const mapX = (i) => 10 + (W - 20) * (i / Math.max(1, hist.length - 1));
+      const mapY = (v) => (H - 14) - ((Math.max(0, Math.min(100, v)) / 100) * (H - 28));
+
+      // Courbe attente apprise (vert)
+      ctx.strokeStyle = '#22c55e';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      hist.forEach((h, i) => {
+        const x = mapX(i), y = mapY(h.expected);
+        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      });
+      ctx.stroke();
+
+      // Courbe valeur réelle (bleu)
+      ctx.strokeStyle = '#38bdf8';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      hist.forEach((h, i) => {
+        const x = mapX(i), y = mapY(h.value);
+        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      });
+      ctx.stroke();
+
+      // Marqueurs anomalies (rouge)
+      hist.forEach((h, i) => {
+        if (!h.isAnomaly) return;
+        const x = mapX(i), y = mapY(h.value);
+        ctx.fillStyle = '#ef4444';
+        ctx.beginPath();
+        ctx.arc(x, y, 4.5, 0, Math.PI * 2);
+        ctx.fill();
+      });
+    }
+
+    const logEl = $('anoLog');
+    const recent = hist.slice(-10).reverse();
+    logEl.innerHTML = recent.length === 0
+      ? '<span style="color:var(--muted);">Aucun point observé.</span>'
+      : recent.map(h =>
+        '<div style="color:' + (h.isAnomaly ? '#fca5a5' : '#cbd5e1') + ';">' +
+          '#' + h.index + ' val=' + h.value.toFixed(1) + ' | att=' + h.expected.toFixed(1) +
+          ' | surp=' + h.surprise.toFixed(2) + ' (seuil ' + h.threshold.toFixed(2) + ')' +
+          (h.isAnomaly ? ' <strong>[ANOMALIE]</strong>' : '') +
+        '</div>'
+      ).join('');
+  }
+
+  /* ===================== ONGLET 4 : AGENT R-STDP ===================== */
+  function stepAgentUI(manualDopa) {
+    engine.agent.step({ learn: true, manualDopamine: manualDopa || 0 });
+    renderAgent();
+    refreshTelemetryAndDiag();
+  }
+
+  $('btnAgentStep').addEventListener('click', () => { stepAgentUI(0); scheduleAutoSave(); });
+  $('btnAgentFast').addEventListener('click', () => {
+    for (let i = 0; i < 100; i++) engine.agent.step({ learn: true });
+    scheduleAutoSave();
+    renderAgent();
+    refreshTelemetryAndDiag();
+    toast('Agent avancé de 100 pas R-STDP.');
+  });
+  $('btnAgentDopaPlus').addEventListener('click', () => { stepAgentUI(1.0); scheduleAutoSave(); toast('Dopamine manuelle +1 appliquée.'); });
+  $('btnAgentDopaMinus').addEventListener('click', () => { stepAgentUI(-1.0); scheduleAutoSave(); toast('Dopamine manuelle −1 appliquée.'); });
+
+  $('btnAgentToggle').addEventListener('click', () => {
+    if (agentTimer) {
+      clearInterval(agentTimer);
+      agentTimer = null;
+      $('btnAgentToggle').textContent = 'Démarrer';
+      scheduleAutoSave();
+    } else {
+      $('btnAgentToggle').textContent = 'Pause';
+      agentTimer = setInterval(() => {
+        stepAgentUI(0);
+        agentRngPhase++;
+        if (agentRngPhase % 25 === 0) scheduleAutoSave();
+      }, 110);
+    }
+  });
+
+  function renderAgent() {
+    const st = engine.agent.getState();
+    $('agentStepBadge').textContent = st.steps + ' pas';
+    $('agentGoalsBadge').textContent = 'Cibles : ' + st.goalsReached + ' (' + st.recentGoalRate + '%)';
+    $('agentWallsBadge').textContent = 'Collisions : ' + st.wallHits + ' (' + st.recentWallRate + '%)';
+    $('agentLastDopa').textContent = 'Dernière dopa : ' + st.lastDopamine.toFixed(2);
+
+    // Barres motrices
+    const dirNames = ['N', 'S', 'E', 'O'];
+    document.querySelectorAll('#motorBars .motor-cell').forEach((el, idx) => {
+      el.classList.toggle('active', dirNames[idx] === st.lastAction);
+      el.querySelector('span').textContent = st.lastMotorSpikes[idx] + ' sp';
+    });
+
+    // Arène 7x7
+    const cv = $('arenaCanvas');
+    const ctx = cv.getContext('2d');
+    const cell = cv.width / st.gridSize;
+    const wallSet = new Set(st.walls);
+    ctx.fillStyle = '#0b0f14';
+    ctx.fillRect(0, 0, cv.width, cv.height);
+
+    for (let y = 0; y < st.gridSize; y++) {
+      for (let x = 0; x < st.gridSize; x++) {
+        if (wallSet.has(x + ',' + y)) {
+          ctx.fillStyle = '#253244';
+          ctx.fillRect(x * cell + 1, y * cell + 1, cell - 2, cell - 2);
+        } else {
+          ctx.strokeStyle = '#18212e';
+          ctx.strokeRect(x * cell, y * cell, cell, cell);
+        }
+      }
+    }
+    // Cible (vert)
+    ctx.fillStyle = '#22c55e';
+    ctx.beginPath();
+    ctx.arc((st.goalPos.x + 0.5) * cell, (st.goalPos.y + 0.5) * cell, cell * 0.3, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Agent (bleu)
+    ctx.fillStyle = '#38bdf8';
+    ctx.beginPath();
+    ctx.arc((st.agentPos.x + 0.5) * cell, (st.agentPos.y + 0.5) * cell, cell * 0.34, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#06121b';
+    ctx.font = 'bold 12px monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(st.lastAction, (st.agentPos.x + 0.5) * cell, (st.agentPos.y + 0.5) * cell);
+
+    // Courbe d'apprentissage
+    const ccv = $('agentCurveCanvas');
+    const cctx = ccv.getContext('2d');
+    const W = ccv.width, H = ccv.height;
+    cctx.fillStyle = '#0b0f14';
+    cctx.fillRect(0, 0, W, H);
+    cctx.strokeStyle = '#1b2432';
+    for (let i = 0; i <= 4; i++) {
+      const py = 12 + (H - 24) * (i / 4);
+      cctx.beginPath(); cctx.moveTo(0, py); cctx.lineTo(W, py); cctx.stroke();
+    }
+    const curve = st.learningCurve;
+    if (curve.length < 2) {
+      cctx.fillStyle = '#8b9bb0';
+      cctx.font = '12px monospace';
+      cctx.fillText('Cliquez sur Démarrer ou Avance ×100 pour tracer la courbe…', 14, H / 2);
+      return;
+    }
+    const maxRate = Math.max(30, ...curve.map(p => Math.max(p.goalRate, p.wallRate)));
+    const mx = (i) => 10 + (W - 20) * (i / (curve.length - 1));
+    const my = (v) => (H - 14) - ((v / maxRate) * (H - 28));
+
+    // Collisions (rouge)
+    cctx.strokeStyle = '#ef4444';
+    cctx.lineWidth = 2;
+    cctx.beginPath();
+    curve.forEach((p, i) => { if (i === 0) cctx.moveTo(mx(i), my(p.wallRate)); else cctx.lineTo(mx(i), my(p.wallRate)); });
+    cctx.stroke();
+
+    // Cibles (vert)
+    cctx.strokeStyle = '#22c55e';
+    cctx.lineWidth = 2.2;
+    cctx.beginPath();
+    curve.forEach((p, i) => { if (i === 0) cctx.moveTo(mx(i), my(p.goalRate)); else cctx.lineTo(mx(i), my(p.goalRate)); });
+    cctx.stroke();
+  }
+
+  /* ===================== Télémétrie & Diagnostics temps réel ===================== */
+  function getActiveNet() {
+    if (activeTab === 'patterns') return engine.pattern.net;
+    if (activeTab === 'anomaly') return engine.anomaly.net;
+    if (activeTab === 'agent') return engine.agent.net;
+    return engine.sequence.net;
+  }
+
+  function refreshTelemetryAndDiag() {
+    const tel = engine.getTelemetry();
+    $('telNeurons').textContent = tel.activeNeurons + ' / ' + tel.neurons;
+    $('telSynAlive').textContent = String(tel.synapsesAlive);
+    $('telSynStruct').textContent = tel.synapsesPruned + ' / ' + tel.synapsesSprouted;
+    $('telRate').textContent = tel.firingRateHz.toFixed(1) + ' Hz';
+    $('telDopa').textContent = (tel.dopamine >= 0 ? '+' : '') + tel.dopamine.toFixed(3);
+    $('telSurprise').textContent = tel.avgSurprise.toFixed(3);
+
+    const net = getActiveNet();
+
+    // Raster des potentiels d'action
+    const rcv = $('rasterCanvas');
+    const rctx = rcv.getContext('2d');
+    const RW = rcv.width, RH = rcv.height;
+    rctx.fillStyle = '#0b0f14';
+    rctx.fillRect(0, 0, RW, RH);
+    const hist = net.rasterHistory;
+    const N = Math.max(1, net.neurons.length);
+    if (hist.length === 0) {
+      rctx.fillStyle = '#64748b';
+      rctx.font = '11px monospace';
+      rctx.fillText('En attente de décharges neuronales…', 12, RH / 2);
+    } else {
+      const dx = RW / Math.max(1, net.rasterWindow);
+      for (let t = 0; t < hist.length; t++) {
+        const sp = hist[t].spikes;
+        const x = t * dx;
+        for (let k = 0; k < sp.length; k++) {
+          const nid = sp[k];
+          const isInh = net.neurons[nid] && net.neurons[nid].type === 'I';
+          rctx.fillStyle = isInh ? '#f59e0b' : '#38bdf8';
+          const y = 4 + ((nid / N) * (RH - 8));
+          rctx.fillRect(x, y, Math.max(2, dx * 0.8), 2.5);
+        }
+      }
+    }
+
+    // Histogramme des poids synaptiques
+    const hcv = $('histCanvas');
+    const hctx = hcv.getContext('2d');
+    const HW = hcv.width, HH = hcv.height;
+    hctx.fillStyle = '#0b0f14';
+    hctx.fillRect(0, 0, HW, HH);
+    const hData = net.getWeightHistogram(12);
+    $('diagWeightRange').textContent = '0.00 — ' + hData.maxW.toFixed(2);
+    const maxC = Math.max(1, ...hData.bins);
+    const bw = (HW - 20) / hData.bins.length;
+    for (let i = 0; i < hData.bins.length; i++) {
+      const bh = (hData.bins[i] / maxC) * (HH - 22);
+      hctx.fillStyle = '#38bdf8';
+      hctx.fillRect(10 + i * bw + 2, HH - 10 - bh, Math.max(4, bw - 4), bh);
+    }
+  }
+
+  function refreshAll() {
+    drawPad();
+    renderSequence();
+    renderPatterns();
+    renderAnomaly();
+    renderAgent();
+    refreshTelemetryAndDiag();
+  }
+
+  // Correctif : les 14 boutons d’apprentissage/contrôle des 4 onglets sont réactivés (apprentissage hors ligne + Web).
+
+  refreshAll();
+
+  /* WebLearner : aucune requête tant que l’utilisateur ne démarre pas */
+  let webAbortController = null;
+  function renderWebHistory() {
+    const box = $('webHistory'); box.replaceChildren();
+    const rows = engine.web && Array.isArray(engine.web.history) ? engine.web.history.slice().reverse().slice(0, 20) : [];
+    if (!rows.length) { const p = document.createElement('p'); p.className = 'hint'; p.textContent = 'Aucune page web apprise.'; box.appendChild(p); return; }
+    rows.forEach((item) => {
+      const row = document.createElement('div'); row.className = 'web-history-item';
+      const title = document.createElement('strong'); title.textContent = item.title || item.displayUrl || item.url || 'Page web';
+      const meta = document.createElement('div'); meta.className = 'hint';
+      meta.textContent = (item.words || 0) + ' mots · surprise ' + Number(item.surpriseBefore || 0).toFixed(3) + ' → ' + Number(item.surpriseAfter || 0).toFixed(3) + ' · vocabulaire ' + (item.vocabSize || 0);
+      const link = document.createElement('div'); link.className = 'hint'; link.textContent = item.displayUrl || item.url || '';
+      row.append(title, meta, link); box.appendChild(row);
+    });
+  }
+  function updateHttpWarning() {
+    const warn = $('webHttpWarning');
+    if (!warn) return;
+    const seed = $('webSeed').value.trim();
+    let show = false;
+    if ($('webMode').value === 'url' && /^http:\/\//i.test(seed)) {
+      try {
+        const h = new URL(seed).hostname.toLowerCase();
+        show = !(h === 'localhost' || h === '127.0.0.1' || h === '[::1]' || h === '::1');
+      } catch (e) { show = true; }
+    }
+    warn.hidden = !show;
+  }
+  $('webSeed').addEventListener('input', updateHttpWarning);
+  $('webMode').addEventListener('change', () => {
+    const wiki = $('webMode').value === 'wikipedia';
+    $('webSeedLabel').firstChild.textContent = wiki ? 'Sujet ou titre Wikipédia' : 'URL de départ';
+    $('webSeed').placeholder = wiki ? 'Ex. Sécurité incendie' : 'https://exemple.org/article';
+    $('webLang').disabled = !wiki; $('webProxy').disabled = wiki; $('webSameDomain').disabled = wiki;
+    updateHttpWarning();
+  });
+  $('btnWebStart').addEventListener('click', async () => {
+    const seed = $('webSeed').value.trim();
+    if (!seed) { toast('Indiquez un sujet Wikipédia ou une URL.'); $('webSeed').focus(); return; }
+    if (!engine.web || typeof engine.web.crawlAndLearn !== 'function') { toast('WebLearner est indisponible dans ce moteur.'); return; }
+    const mode = $('webMode').value;
+    if (mode === 'url' && !/^https?:\/\//i.test(seed)) { toast('Seules les URL http:// et https:// sont acceptées.'); return; }
+    webAbortController = new AbortController();
+    $('btnWebStart').disabled = true; $('btnWebStop').disabled = false;
+    $('webStatus').textContent = 'Préparation du chargement…';
+    const options = { mode, lang:$('webLang').value, maxPages:Math.max(1,Math.min(25,Number($('webMaxPages').value)||3)), maxDepth:Math.max(0,Math.min(6,Number($('webMaxDepth').value)||0)), epochs:Math.max(1,Math.min(8,Number($('webEpochs').value)||2)), delayMs:Math.max(0,Math.min(10000,Number($('webDelay').value)||0)), sameDomainOnly:$('webSameDomain').checked, proxyPrefix:$('webProxy').value.trim()||undefined, signal:webAbortController.signal, onProgress:(ev)=>{
+      if(ev.type==='fetching') { $('webStatus').textContent='Chargement : '+ev.url+' ('+ev.learned+'/'+ev.maxPages+')'; $('webLiveBadge').textContent='Téléchargement'; $('webLiveTitle').textContent='Lecture de la page…'; $('webLiveUrl').textContent=ev.url; $('webLiveText').textContent='En attente du contenu de la page…'; }
+      else if(ev.type==='content') { $('webLiveBadge').textContent='Apprentissage en cours'; $('webLiveTitle').textContent=(ev.title||'Page sans titre')+' · '+ev.characters+' caractères extraits'; $('webLiveUrl').textContent=ev.url; $('webLiveText').textContent=ev.text||'Aucun texte lisible extrait de cette page.'; $('webStatus').textContent='Texte extrait affiché ci-dessus ; entraînement STDP en cours…'; }
+      else if(ev.type==='learned') { $('webStatus').textContent='Appris : '+(ev.title||ev.url)+' — '+ev.page.words+' mots ('+ev.learned+'/'+ev.maxPages+')'; $('webLiveBadge').textContent='Page apprise'; }
+      else if(ev.type==='error') $('webStatus').textContent='Erreur : '+ev.error;
+      else if(ev.type==='skipped') $('webStatus').textContent='Ignoré : '+(ev.reason||ev.url);
+    }};
+    try {
+      const result=await engine.web.crawlAndLearn(seed,options);
+      scheduleAutoSave(); renderSequence(); renderWebHistory(); refreshTelemetryAndDiag();
+      if(result.aborted) { $('webStatus').textContent='Apprentissage interrompu. '+result.pagesLearned+' page(s) conservée(s).'; $('webLiveBadge').textContent='Interrompu'; }
+      else if(result.errors.length&&!result.pagesLearned) $('webStatus').textContent=result.errors.map(x=>x.error).join(' · ');
+      else { $('webStatus').textContent=result.pagesLearned+' page(s), '+result.wordsLearned+' mots ; surprise moyenne '+(result.surpriseBeforeMean??'—')+' → '+(result.surpriseAfterMean??'—')+' ; vocabulaire '+result.vocabSize+'.'; if(result.pagesLearned) $('webLiveBadge').textContent='Crawl terminé'; }
+    } catch(err) { $('webStatus').textContent='Erreur : '+(err.message||err); }
+    finally { webAbortController=null; $('btnWebStart').disabled=false; $('btnWebStop').disabled=true; }
+  });
+  $('btnWebStop').addEventListener('click',()=>{ if(webAbortController) webAbortController.abort(); $('webStatus').textContent='Arrêt demandé…'; });
+  $('btnWebClear').addEventListener('click',()=>{ if(engine.web) engine.web.clearHistory(); renderWebHistory(); scheduleAutoSave(); $('webStatus').textContent='Historique web effacé. Le vocabulaire neuronal appris est conservé.'; });
+
+  function appendChatBubble(kind, text) {
+    const box=$('chatMessages'), bubble=document.createElement('div'); bubble.className='chat-bubble '+kind; bubble.textContent=text; box.appendChild(bubble); box.scrollTop=box.scrollHeight;
+  }
+  function answerWithLearnedNetwork(prompt) {
+    const tokens=window.NeuroCore.SequenceLearner.tokenize(prompt);
+    if(!tokens.length) return { text:'Écrivez quelques mots pour tester le réseau.', confidence:0, generated:0 };
+    const original=tokens.slice(); let context=tokens.slice(-2); const out=[]; const confidences=[];
+    const limit=Number($('chatLength').value)||10;
+    for(let i=0;i<limit;i++) {
+      const predictions=engine.sequence.predictNext(context,5);
+      if(!predictions.length) break;
+      const next=predictions[0];
+      if(!next||!next.token) break;
+      out.push(next.token); confidences.push(next.probability); context=context.concat(next.token).slice(-2);
+      if(/^[.!?]$/.test(next.token)) break;
+    }
+    const assembled=out.reduce((text,word)=>/^[,.;:!?]$/.test(word)?text+word:(text?text+' ':'')+word,'');
+    return { text:assembled, confidence:confidences.length?confidences.reduce((a,b)=>a+b,0)/confidences.length:0, generated:out.length, seed:original.slice(-2).join(' ') };
+  }
+  function runLearnedChat() {
+    const input=$('chatInput'), prompt=input.value.trim(); if(!prompt) return;
+    appendChatBubble('user',prompt); input.value='';
+    const result=answerWithLearnedNetwork(prompt);
+    if(!result.generated) { appendChatBubble('bot','Je n’ai pas encore de suite prédictive pour ce contexte. Apprenez d’abord des pages Web qui contiennent des associations pertinentes.'); $('chatStatus').textContent='Aucune continuation prédite pour « '+result.seed+' ».'; return; }
+    appendChatBubble('bot','Continuation prédite : '+result.text+'\n\nConfiance moyenne des mots : '+Math.round(result.confidence*100)+' % · '+result.generated+' mot(s) généré(s).');
+    $('chatStatus').textContent='Test terminé sans modifier le cerveau. Les résultats reflètent uniquement les transitions apprises dans les pages Web.';
+  }
+  $('btnChatSend').addEventListener('click',runLearnedChat);
+  $('chatInput').addEventListener('keydown',(event)=>{ if(event.key==='Enter'){event.preventDefault();runLearnedChat();} });
+  $('btnChatClear').addEventListener('click',()=>{ $('chatMessages').replaceChildren(); appendChatBubble('bot','Historique du chat effacé. Le cerveau appris reste inchangé.'); $('chatStatus').textContent='Le chat est prêt à tester les connaissances séquentielles du réseau.'; });
+  renderWebHistory();
+})();
+</script>
+</body>
+</html>
