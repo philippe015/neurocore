@@ -54,7 +54,7 @@ jobs:
       - name: Version de Capacitor
         run: npx cap --version
 
-      - name: Benchmarks NeuroCore (14/14 requis)
+      - name: Benchmarks NeuroCore (15/15 requis)
         run: node bench.js
 
       - name: Générer le projet Android
@@ -93,7 +93,7 @@ jobs:
           BT="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)"
           echo "--- aapt dump badging ($BT) ---"
           "$BT/aapt" dump badging "dist/$APK_NAME" | grep -E "^package:|sdkVersion|targetSdkVersion|uses-permission|launchable-activity|application-debuggable" || true
-          "$BT/aapt" dump badging "dist/$APK_NAME" | grep -q "package: name='fr.neurocore.app' versionCode='8' versionName='1.8.0'"
+          "$BT/aapt" dump badging "dist/$APK_NAME" | grep -q "package: name='fr.neurocore.app' versionCode='9' versionName='1.8.0'"
           "$BT/aapt" dump badging "dist/$APK_NAME" | grep -q "sdkVersion:'23'"
           "$BT/aapt" dump badging "dist/$APK_NAME" | grep -q "targetSdkVersion:'35'"
           "$BT/aapt" dump xmltree "dist/$APK_NAME" AndroidManifest.xml | grep -q "TTS_SERVICE"
@@ -119,7 +119,7 @@ jobs:
           set -euo pipefail
           SHA="$(cut -d' ' -f1 "dist/$APK_NAME.sha256")"
           {
-            echo "APK Android de **NeuroCore v1.8.0** (versionCode 8), compilé automatiquement par GitHub Actions."
+            echo "APK Android de **NeuroCore v1.8.0** (versionCode 9), compilé automatiquement par GitHub Actions."
             echo
             echo "**Téléchargement sur téléphone :** touchez \`neurocore-v1.8.0-debug.apk\` ci-dessous, puis ouvrez le fichier pour l'installer (autorisez « Installer des applications inconnues » si Android le demande)."
             echo

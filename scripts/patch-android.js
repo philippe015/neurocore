@@ -20,7 +20,7 @@ const path = require('path');
 
 const ROOT = path.resolve(__dirname, '..');
 const APP_ID = 'fr.neurocore.app';
-const VERSION_CODE = 8;
+const VERSION_CODE = 9;
 const VERSION_NAME = '1.8.0';
 const SDK = { minSdkVersion: 23, compileSdkVersion: 35, targetSdkVersion: 35 };
 
@@ -198,33 +198,3 @@ function verify() {
     ['permission INTERNET', m.includes('android.permission.INTERNET')],
     ['allowBackup=false', /android:allowBackup="false"/.test(m)],
     ['queries TTS_SERVICE', m.includes('android.intent.action.TTS_SERVICE')],
-    ['GremlinNativePlugin.java présent', pl.includes('@CapacitorPlugin(name = "GremlinNative")')],
-    ['MainActivity.java enregistre GremlinNativePlugin', ma.includes('registerPlugin(GremlinNativePlugin.class)')],
-  ];
-  for (const [label, ok] of checks) {
-    console.log((ok ? '  OK   ' : '  FAIL ') + label);
-    if (!ok) errors.push('Vérification échouée : ' + label);
-  }
-}
-
-checkWeb();
-if (!fs.existsSync(path.join(ROOT, 'android'))) {
-  errors.push('Dossier android/ introuvable : lancez d\'abord « npx cap add android »');
-} else {
-  patchAppGradle();
-  patchVariables();
-  patchManifest();
-  patchNativePlugin();
-}
-
-if (errors.length === 0) {
-  console.log(changes.length ? 'Fichiers modifiés : ' + changes.join(', ') : 'Aucune modification nécessaire (déjà à jour)');
-  verify();
-}
-
-if (errors.length) {
-  console.error('patch-android : ' + errors.length + ' erreur(s)');
-  errors.forEach((e) => console.error('  - ' + e));
-  process.exit(1);
-}
-console.log('patch-android : terminé');
