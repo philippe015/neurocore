@@ -769,6 +769,17 @@
   #gremlinEegCanvas { width: 100%; height: 54px; display: block; border-radius: 6px; background: rgba(15, 23, 42, 0.65); }
   .homeo-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; font-size: 11px; color: #cbd5e1; }
   .homeo-pill { padding: 2px 7px; border-radius: 999px; background: rgba(30, 41, 59, 0.8); border: 1px solid rgba(148, 163, 184, 0.16); }
+  .syn-health-box { margin-top: 8px; padding-top: 7px; border-top: 1px solid rgba(148, 163, 184, 0.14); }
+  .syn-health-head { display: flex; justify-content: space-between; align-items: center; gap: 6px; font-size: 11px; color: #94a3b8; margin-bottom: 5px; flex-wrap: wrap; }
+  .syn-health-head strong { color: #34d399; font-family: var(--mono); font-weight: 600; }
+  .syn-stack-bar { display: flex; width: 100%; height: 7px; border-radius: 999px; overflow: hidden; background: rgba(15, 23, 42, 0.85); border: 1px solid rgba(148, 163, 184, 0.14); }
+  .syn-seg { height: 100%; transition: width 0.25s ease; }
+  .syn-seg-consol { background: #34d399; }
+  .syn-seg-tagged { background: #fbbf24; }
+  .syn-seg-labile { background: #38bdf8; }
+  .syn-seg-silent { background: #475569; }
+  .syn-pills { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 5px; font-size: 10.5px; color: #cbd5e1; font-family: var(--mono); }
+  .syn-pill { padding: 1px 6px; border-radius: 999px; background: rgba(15, 23, 42, 0.78); border: 1px solid rgba(148, 163, 184, 0.14); }
   .bio-stats-grid {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1192,6 +1203,24 @@
             <span class="homeo-pill" id="gHomeoDrift">Dérive : 0.000</span>
             <span class="homeo-pill" id="gHomeoNeurons">Silencieux : 0 · Sat. : 0</span>
             <span class="homeo-pill" id="gSleepSummary">Sommeil : —</span>
+          </div>
+          <div class="syn-health-box" aria-label="Santé et plasticité des synapses SNN">
+            <div class="syn-health-head">
+              <span>⚡ Synapses SNN (STC · BCM)</span>
+              <strong id="gSynHealthScore">Santé 100 %</strong>
+            </div>
+            <div class="syn-stack-bar" role="img" aria-label="Répartition consolidées, taguées, labiles et silencieuses">
+              <div class="syn-seg syn-seg-consol" id="gSynBarConsol" style="width:0%"></div>
+              <div class="syn-seg syn-seg-tagged" id="gSynBarTagged" style="width:0%"></div>
+              <div class="syn-seg syn-seg-labile" id="gSynBarLabile" style="width:100%"></div>
+              <div class="syn-seg syn-seg-silent" id="gSynBarSilent" style="width:0%"></div>
+            </div>
+            <div class="syn-pills">
+              <span class="syn-pill" id="gSynConsol" style="color:#34d399;">Consolidées : 0</span>
+              <span class="syn-pill" id="gSynTagged" style="color:#fbbf24;">Taguées : 0</span>
+              <span class="syn-pill" id="gSynSat">Sat. : 0</span>
+              <span class="syn-pill" id="gSynMeta">Méta : 1.00</span>
+            </div>
           </div>
         </div>
         <p class="hint" style="margin-top:4px;">Astuce : touche ou caresse directement le Gremlin dans son habitat ! Il suit ton doigt du regard et renforce ses synapses en temps réel.</p>
@@ -2837,6 +2866,23 @@ brain.importBrain(sauvegarde);</pre>
     if (g.lastSleepReport) {
       const sr = g.lastSleepReport;
       setTextIfChanged($('gSleepSummary'), 'Sommeil : ' + (sr.episodesReplayed || 0) + ' rejeux · -' + (sr.synapsesPruned || 0) + ' syn.');
+    }
+    const sh = g.synapticHealth;
+    if (sh && sh.totalPlastic > 0) {
+      setTextIfChanged($('gSynHealthScore'), 'Santé ' + sh.healthScore + ' %');
+      setTextIfChanged($('gSynConsol'), 'Consolidées : ' + sh.consolidatedCount);
+      setTextIfChanged($('gSynTagged'), 'Taguées : ' + sh.taggedCount);
+      setTextIfChanged($('gSynSat'), 'Sat. : ' + sh.saturatedCount);
+      setTextIfChanged($('gSynMeta'), 'Méta : ' + (sh.meanMetaplasticity || 0).toFixed(2));
+      const tot = sh.totalPlastic;
+      const pC = ((sh.consolidatedCount / tot) * 100).toFixed(1) + '%';
+      const pT = ((sh.taggedCount / tot) * 100).toFixed(1) + '%';
+      const pL = ((sh.labileCount / tot) * 100).toFixed(1) + '%';
+      const pS = ((sh.silentCount / tot) * 100).toFixed(1) + '%';
+      if ($('gSynBarConsol') && $('gSynBarConsol').style.width !== pC) $('gSynBarConsol').style.width = pC;
+      if ($('gSynBarTagged') && $('gSynBarTagged').style.width !== pT) $('gSynBarTagged').style.width = pT;
+      if ($('gSynBarLabile') && $('gSynBarLabile').style.width !== pL) $('gSynBarLabile').style.width = pL;
+      if ($('gSynBarSilent') && $('gSynBarSilent').style.width !== pS) $('gSynBarSilent').style.width = pS;
     }
 
     // Cortex 5 lobes + Journal

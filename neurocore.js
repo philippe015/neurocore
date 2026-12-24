@@ -22,7 +22,7 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
 
-  const VERSION = '1.10.0';
+  const VERSION = '1.11.0';
   function round4(v) { return typeof v === 'number' && Number.isFinite(v) ? Math.round(v * 10000) / 10000 : 0; }
 
   function clamp(v, lo, hi) {
@@ -95,13 +95,29 @@
       this.postDecay = Math.exp(-this.dt / this.tauMinus);
       this.wMax = cfg.wMax !== undefined ? cfg.wMax : 2.0;
 
-      // R-STDP traces d'éligibilité
+      // R-STDP traces d'éligibilité double échelle (rapide + contextuelle lente)
       this.tauElig = cfg.tauElig || 35.0;
       this.eligDecay = Math.exp(-this.dt / this.tauElig);
+      this.tauEligSlow = cfg.tauEligSlow || 55.0;
+      this.eligSlowDecay = Math.exp(-this.dt / this.tauEligSlow);
+      this.eligSlowMix = cfg.eligSlowMix !== undefined ? cfg.eligSlowMix : 0.25;
       this.eligMax = cfg.eligMax !== undefined ? cfg.eligMax : 5.0;
       this.lrMod = cfg.lrMod !== undefined ? cfg.lrMod : 0.18;
       this.dopamine = 0.0;
       this.dopamineDecay = cfg.dopamineDecay !== undefined ? cfg.dopamineDecay : 0.7;
+
+      // Synaptic Tagging & Capture (STC — double échelle labile/consolidée) + Métaplasticité BCM + STDP triplet (v1.11)
+      this.useSTC = cfg.useSTC !== undefined ? cfg.useSTC : true;
+      this.tauTag = cfg.tauTag || 260.0;
+      this.tagDecay = Math.exp(-this.dt / this.tauTag);
+      this.anchorDrift = cfg.anchorDrift !== undefined ? cfg.anchorDrift : 0.0012;
+      this.consolLr = cfg.consolLr !== undefined ? cfg.consolLr : 0.38;
+      this.metaStrength = cfg.metaStrength !== undefined ? cfg.metaStrength : 0.65;
+      this.useBCM = cfg.useBCM !== undefined ? cfg.useBCM : true;
+      this.bcmLr = cfg.bcmLr !== undefined ? cfg.bcmLr : 0.004;
+      this.tauPostSlow = cfg.tauPostSlow || 45.0;
+      this.postSlowDecay = Math.exp(-this.dt / this.tauPostSlow);
+      this.aTriplet = cfg.aTriplet !== undefined ? cfg.aTriplet : 0.35;
 
       // STP (Tsodyks-Markram simplifié)
       this.useSTP = cfg.useSTP !== undefined ? cfg.useSTP : true;
@@ -175,6 +191,8 @@
         refrac: 0,
         xPre: 0.0,
         xPost: 0.0,
+        xPostSlow: o.xPostSlow !== undefined ? o.xPostSlow : 0.0,
+        bcmTheta: o.bcmTheta !== undefined ? o.bcmTheta : this.targetRate,
         avgRate: 0.0,
         lastSpikeTick: -9999,
         homeostatic: o.homeostatic !== undefined ? o.homeostatic : (o.type !== 'I')
@@ -193,17 +211,23 @@
       if (this._synMap.has(key)) {
         return this._synMap.get(key);
       }
+      const wMaxVal = o.wMax !== undefined ? o.wMax : this.wMax;
+      const wInit = clamp(o.w !== undefined ? o.w : 0.2, 0, wMaxVal);
       const syn = {
         pre,
         post,
-        w: clamp(o.w !== undefined ? o.w : 0.2, 0, o.wMax !== undefined ? o.wMax : this.wMax),
-        wMax: o.wMax !== undefined ? o.wMax : this.wMax,
+        w: wInit,
+        wBase: o.wBase !== undefined ? clamp(o.wBase, 0, wMaxVal) : wInit,
+        consol: o.consol !== undefined ? clamp(o.consol, 0, 1) : 0.0,
+        tag: o.tag !== undefined ? clamp(o.tag, 0, 1) : 0.0,
+        wMax: wMaxVal,
         delay,
         plastic: o.plastic !== undefined ? o.plastic : true,
         modulatory: o.modulatory !== undefined ? o.modulatory : false,
         u: this.stpU0,
         x: 1.0,
         e: 0.0,
+        eSlow: o.eSlow !== undefined ? o.eSlow : 0.0,
         activity: 0.0,
         age: 0,
         alive: true
@@ -236,6 +260,7 @@
         n.refrac = 0;
         n.xPre = 0.0;
         n.xPost = 0.0;
+        n.xPostSlow = 0.0;
         this._delayBuffer[i].fill(0.0);
       }
       for (let i = 0; i < this.synapses.length; i++) {
@@ -246,9 +271,12 @@
       }
     }
 
-    clearEligibility() {
+    clearEligibility(keepSlow) {
       for (let i = 0; i < this.synapses.length; i++) {
-        if (this.synapses[i].alive) this.synapses[i].e = 0.0;
+        const s = this.synapses[i];
+        if (!s.alive) continue;
+        s.e = 0.0;
+        if (!keepSlow) s.eSlow = 0.0;
       }
     }
 
@@ -277,6 +305,10 @@
       const fired = [];
       const preDecay = this.preDecay;
       const postDecay = this.postDecay;
+      const postSlowDecay = this.postSlowDecay;
+      const useBCM = this.useBCM;
+      const bcmLr = this.bcmLr;
+      const targetRateInv = 1.0 / Math.max(0.01, this.targetRate);
       const thetaDecay = this.thetaDecay;
       const sfaDecay = this.sfaDecay;
       const sfaPlus = this.sfaPlus;
@@ -300,6 +332,7 @@
 
         if (n.xPre > 1e-6) n.xPre *= preDecay; else n.xPre = 0;
         if (n.xPost > 1e-6) n.xPost *= postDecay; else n.xPost = 0;
+        if (n.xPostSlow > 1e-6) n.xPostSlow *= postSlowDecay; else n.xPostSlow = 0;
         if (n.sfa > 1e-5) n.sfa *= sfaDecay; else n.sfa = 0;
 
         if (n.homeostatic) {
@@ -327,14 +360,27 @@
           n.refrac = refracAbs;
           n.xPre = n.xPre + 1.0 > 3.0 ? 3.0 : n.xPre + 1.0;
           n.xPost = n.xPost + 1.0 > 3.0 ? 3.0 : n.xPost + 1.0;
+          n.xPostSlow = n.xPostSlow + 1.0 > 3.0 ? 3.0 : n.xPostSlow + 1.0;
           n.lastSpikeTick = tick;
           n.avgRate = n.avgRate * 0.985 + 0.015;
+          if (useBCM && n.homeostatic) {
+            const curB = n.bcmTheta || 0.05;
+            let nb = curB + (n.avgRate * n.avgRate * targetRateInv - curB) * bcmLr;
+            if (nb < 0.005) nb = 0.005; else if (nb > 0.25) nb = 0.25;
+            n.bcmTheta = nb;
+          }
           if (n.homeostatic) {
             n.sfa = n.sfa + sfaPlus > sfaMax ? sfaMax : n.sfa + sfaPlus;
             n.theta = n.theta + thetaPlus > thetaMax ? thetaMax : n.theta + thetaPlus;
           }
         } else {
           n.avgRate *= 0.985;
+          if (useBCM && n.homeostatic && (tick & 1) === 0) {
+            const curB = n.bcmTheta || 0.05;
+            let nb = curB + (n.avgRate * n.avgRate * targetRateInv - curB) * (bcmLr * 0.70);
+            if (nb < 0.005) nb = 0.005; else if (nb > 0.25) nb = 0.25;
+            n.bcmTheta = nb;
+          }
           if (n.homeostatic) {
             if (n.avgRate < targetLow && n.theta > thetaMin) {
               n.theta -= 0.0008;
@@ -365,24 +411,56 @@
       const stpU0 = this.stpU0;
       const lrDop = this.lrMod * this.dopamine;
       const eligDecay = this.eligDecay;
+      const eligSlowDecay = this.eligSlowDecay;
+      const eligSlowMix = this.eligSlowMix;
+      const useSTC = this.useSTC;
+      const tagDecay = this.tagDecay;
+      const anchorDrift = this.anchorDrift;
+      const metaStrength = this.metaStrength;
+      const posDopamine = this.dopamine > 0.15;
 
       for (let sIdx = 0; sIdx < S; sIdx++) {
         const s = aliveSyns[sIdx];
         s.age++;
         if (s.activity > 1e-5) s.activity *= 0.992; else s.activity = 0;
+        if (useSTC) {
+          if (s.tag > 1e-4) s.tag *= tagDecay; else s.tag = 0;
+          if (learn && s.plastic && !s.modulatory && s.consol > 0.15 && s.tag < 0.08) {
+            s.w += (s.wBase - s.w) * (anchorDrift * s.consol);
+          }
+        }
         if (useSTP) {
           s.x += (1.0 - s.x) * stpRecD;
           s.u += (stpU0 - s.u) * stpRecF;
         }
-        if (s.modulatory && s.e !== 0) {
-          if (hasDopamine && (s.e > 1e-6 || s.e < -1e-6)) {
-            let nw = s.w + lrDop * s.e;
+        if (s.modulatory && (s.e !== 0 || s.eSlow !== 0)) {
+          const effE = (this.dopamine > 0 && s.e > 1e-6)
+            ? s.e * (1.0 + eligSlowMix * Math.min(1.5, s.eSlow || 0))
+            : s.e;
+          if (hasDopamine && (effE > 1e-6 || effE < -1e-6)) {
+            const meta = useSTC ? (1.0 - 0.25 * (s.consol || 0)) : 1.0;
+            const ratio = s.w / (s.wMax + 1e-9);
+            const softTop = (lrDop * effE > 0 && ratio > 0.80) ? Math.max(0.15, 1.0 - (ratio - 0.80) * 4.0) : 1.0;
+            const delta = lrDop * effE * meta * softTop;
+            let nw = s.w + delta;
             if (nw < 0) nw = 0;
             else if (nw > s.wMax) nw = s.wMax;
             s.w = nw;
+            if (useSTC) {
+              const tagBump = Math.min(0.45, Math.abs(delta) * 2.5);
+              s.tag = s.tag + tagBump > 1.0 ? 1.0 : s.tag + tagBump;
+              if (posDopamine && s.tag > 0.08) {
+                s.wBase += (s.w - s.wBase) * (0.15 * s.tag);
+                s.consol = s.consol + 0.06 * s.tag > 1.0 ? 1.0 : s.consol + 0.06 * s.tag;
+              }
+            }
           }
           s.e *= eligDecay;
           if (s.e < 1e-7 && s.e > -1e-7) s.e = 0;
+          if (s.eSlow) {
+            s.eSlow *= eligSlowDecay;
+            if (s.eSlow < 1e-7 && s.eSlow > -1e-7) s.eSlow = 0;
+          }
         }
       }
 
@@ -417,11 +495,25 @@
           if (learn && s.plastic && preNeuron.type === 'E') {
             const postNeuron = this.neurons[s.post];
             if (postNeuron.xPost > 1e-4) {
-              const dw = -this.aMinus * postNeuron.xPost;
+              const meta = useSTC ? (1.0 - metaStrength * (s.consol || 0)) : 1.0;
+              const softLow = Math.max(0.15, s.w / (s.wMax + 1e-9));
+              const bcmLtd = useBCM && postNeuron.homeostatic
+                ? (postNeuron.avgRate > (postNeuron.bcmTheta || 0.05) * 1.3 ? 1.15 : 0.85)
+                : 1.0;
+              const dw = -this.aMinus * postNeuron.xPost * meta * softLow * bcmLtd;
               if (s.modulatory) {
                 s.e = Math.max(0, s.e + dw * 0.25);
               } else {
-                s.w = clamp(s.w + dw, 0.0, s.wMax);
+                let nwLtd = clamp(s.w + dw, 0.0, s.wMax);
+                if (useSTC && (s.consol || 0) > 0.25 && s.wBase > 0) {
+                  const floor = s.wBase * (0.70 + 0.22 * s.consol);
+                  if (nwLtd < floor && s.w >= floor * 0.95) nwLtd = floor;
+                }
+                s.w = nwLtd;
+                if (useSTC) {
+                  const tb = Math.min(0.25, Math.abs(dw) * 3.0);
+                  s.tag = s.tag + tb > 1.0 ? 1.0 : s.tag + tb;
+                }
               }
             }
           }
@@ -443,14 +535,32 @@
             const dtSpike = this.tickCount - preNeuron.lastSpikeTick;
             if (dtSpike >= 1 && dtSpike <= this.maxDelay + 12) {
               // Bonus causal maximal quand dtSpike est proche du délai axonal
+              const postNeuron = this.neurons[post];
               const causalDt = Math.max(0, Math.abs(dtSpike - s.delay));
               const causalTrace = causalDt < this._causalExpTable.length ? this._causalExpTable[causalDt] : Math.exp(-causalDt / this.tauPlus);
-              const dw = this.aPlus * causalTrace;
+              const tripletBoost = 1.0 + this.aTriplet * Math.min(1.5, postNeuron.xPostSlow || 0);
               s.activity = Math.min(5.0, s.activity + 0.5);
               if (s.modulatory) {
-                s.e = clamp(s.e + dw, -this.eligMax, this.eligMax);
+                const dwMod = this.aPlus * causalTrace * (1.0 + 0.20 * Math.min(1.5, postNeuron.xPostSlow || 0));
+                s.e = clamp(s.e + dwMod, -this.eligMax, this.eligMax);
+                s.eSlow = clamp((s.eSlow || 0) + dwMod * 0.45, -this.eligMax, this.eligMax);
+                if (useSTC) {
+                  const tb = Math.min(0.25, Math.abs(dwMod) * 3.0);
+                  s.tag = s.tag + tb > 1.0 ? 1.0 : s.tag + tb;
+                }
               } else {
+                const meta = useSTC ? (1.0 - metaStrength * (s.consol || 0) * 0.75) : 1.0;
+                const rW = s.w / (s.wMax + 1e-9);
+                const headroom = rW >= 0.93 ? 0.0 : Math.max(0.05, 1.0 - 0.95 * rW * rW);
+                const bcmLtp = useBCM && postNeuron.homeostatic
+                  ? (postNeuron.avgRate > (postNeuron.bcmTheta || 0.05) * 2.2 ? 0.70 : 1.08)
+                  : 1.0;
+                const dw = this.aPlus * causalTrace * tripletBoost * headroom * bcmLtp * meta;
                 s.w = clamp(s.w + dw, 0.0, s.wMax);
+                if (useSTC) {
+                  const tb = Math.min(0.45, Math.abs(dw) * 4.5);
+                  s.tag = s.tag + tb > 1.0 ? 1.0 : s.tag + tb;
+                }
               }
             }
           }
@@ -488,10 +598,79 @@
       for (let i = 0; i < this.synapses.length; i++) {
         const s = this.synapses[i];
         if (!s.alive || !s.modulatory) continue;
-        if (Math.abs(s.e) > 1e-6) {
-          s.w = clamp(s.w + this.lrMod * reward * s.e, 0.0, s.wMax);
+        const effE = s.e + this.eligSlowMix * (s.eSlow || 0);
+        if (Math.abs(effE) > 1e-6) {
+          const meta = this.useSTC ? (1.0 - this.metaStrength * (s.consol || 0) * 0.5) : 1.0;
+          const softTop = reward * effE > 0 ? Math.max(0.12, 1.0 - 0.85 * (s.w / (s.wMax + 1e-9))) : 1.0;
+          const delta = this.lrMod * reward * effE * meta * softTop;
+          s.w = clamp(s.w + delta, 0.0, s.wMax);
+          if (this.useSTC) {
+            s.tag = clamp((s.tag || 0) + Math.min(0.45, Math.abs(delta) * 2.5), 0, 1);
+          }
         }
       }
+      if (this.useSTC && reward > 0.15) {
+        this.captureTaggedSynapses(Math.min(1.0, reward));
+      }
+    }
+
+    /**
+     * Synaptic Tagging & Capture (STC — PRP) : consolide les synapses taguées vers leur ancre lente wBase.
+     */
+    captureTaggedSynapses(prpStrength) {
+      const prp = clamp(prpStrength !== undefined ? prpStrength : 0.8, 0.05, 1.5);
+      let captured = 0;
+      let consolSum = 0;
+      let plasticCount = 0;
+      for (let i = 0; i < this.synapses.length; i++) {
+        const s = this.synapses[i];
+        if (!s.alive || !s.plastic) continue;
+        plasticCount++;
+        if ((s.tag || 0) >= 0.05) {
+          const alpha = clamp(this.consolLr * prp * s.tag, 0.05, 0.85);
+          const effAlpha = (s.consol || 0) < 0.05 ? Math.max(0.75, alpha) : alpha;
+          s.wBase = clamp((s.wBase !== undefined ? s.wBase : s.w) + (s.w - (s.wBase !== undefined ? s.wBase : s.w)) * effAlpha, 0.0, s.wMax);
+          s.consol = clamp((s.consol || 0) + alpha * 0.85, 0.0, 1.0);
+          s.tag *= 0.5;
+          captured++;
+        }
+        consolSum += (s.consol || 0);
+      }
+      return {
+        captured,
+        meanConsolidation: plasticCount > 0 ? round4(consolSum / plasticCount) : 0
+      };
+    }
+
+    /**
+     * Consolidation synaptique de sommeil (STC) : capture les tags, recentre les poids consolidés
+     * et réduit doucement le bruit non tagué (downscaling homéostatique).
+     */
+    consolidateSynapses(opts) {
+      const o = opts || {};
+      const cap = this.captureTaggedSynapses(o.prpStrength !== undefined ? o.prpStrength : 0.9);
+      let relaxed = 0;
+      let downscaled = 0;
+      const noiseFloor = Math.max(0.02, this.pruneThreshold * 2.5);
+      for (let i = 0; i < this.synapses.length; i++) {
+        const s = this.synapses[i];
+        if (!s.alive || !s.plastic) continue;
+        if ((s.tag || 0) < 0.05) {
+          if ((s.consol || 0) > 0.1) {
+            s.w = clamp(s.w + ((s.wBase !== undefined ? s.wBase : s.w) - s.w) * 0.25, 0.0, s.wMax);
+            relaxed++;
+          } else if (s.w < noiseFloor && s.activity < 0.05) {
+            s.w *= 0.92;
+            downscaled++;
+          }
+        }
+      }
+      return {
+        captured: cap.captured,
+        relaxed,
+        downscaled,
+        meanConsolidation: cap.meanConsolidation
+      };
     }
 
     /**
@@ -511,8 +690,17 @@
       if (activeSyns.length === 0 || sum <= 1e-9) return;
       if (onlyDown && sum <= targetSum) return;
       const factor = targetSum / sum;
-      for (let i = 0; i < activeSyns.length; i++) {
-        activeSyns[i].w = clamp(activeSyns[i].w * factor, 0.0, activeSyns[i].wMax);
+      if (factor < 1.0 && this.useSTC) {
+        for (let i = 0; i < activeSyns.length; i++) {
+          const s = activeSyns[i];
+          const protect = 0.78 * (s.consol || 0);
+          const effFactor = factor + (1.0 - factor) * protect;
+          s.w = clamp(s.w * effFactor, 0.0, s.wMax);
+        }
+      } else {
+        for (let i = 0; i < activeSyns.length; i++) {
+          activeSyns[i].w = clamp(activeSyns[i].w * factor, 0.0, activeSyns[i].wMax);
+        }
       }
     }
 
@@ -547,7 +735,7 @@
       for (let i = 0; i < this.synapses.length; i++) {
         const s = this.synapses[i];
         if (!s.alive) continue;
-        if (s.plastic && s.age >= this.pruneMinAge && s.w < this.pruneThreshold && s.activity < 0.08) {
+        if (s.plastic && s.age >= this.pruneMinAge && s.w < this.pruneThreshold && s.activity < 0.08 && (s.consol || 0) < 0.25 && (s.tag || 0) < 0.15) {
           s.alive = false; this._aliveDirty = true;
           this._synMap.delete(s.pre + ':' + s.post + ':' + s.delay);
           this.stats.pruned++;
@@ -598,6 +786,36 @@
             this.stats.sprouted++;
             aliveCount++;
             created++;
+          }
+        }
+        // Sauvetage des neurones affamés (< 2 synapses entrantes plastiques vivantes)
+        if (created < maxNewPerCycle && aliveCount < this.maxSynapses && preCands.length > 0) {
+          for (let i = 0; i < this.neurons.length && created < maxNewPerCycle && aliveCount < this.maxSynapses; i++) {
+            const n = this.neurons[i];
+            if (n.group !== rule.postGroup || n.type !== 'E') continue;
+            const ins = this._inSyn[i];
+            let aliveIn = 0;
+            for (let k = 0; k < ins.length; k++) {
+              const s = this.synapses[ins[k]];
+              if (s && s.alive && s.plastic) aliveIn++;
+            }
+            if (aliveIn === 0) {
+              const pre = preCands[this.rng.int(0, preCands.length - 1)];
+              if (pre === i) continue;
+              const delay = this.rng.int(rule.delayMin || 1, rule.delayMax || 3);
+              if (!this._synMap.has(pre + ':' + i + ':' + delay)) {
+                this.addSynapse(pre, i, {
+                  w: this.sproutWeight,
+                  delay,
+                  plastic: true,
+                  modulatory: !!rule.modulatory,
+                  wMax: rule.wMax !== undefined ? rule.wMax : this.wMax
+                });
+                this.stats.sprouted++;
+                aliveCount++;
+                created++;
+              }
+            }
           }
         }
       }
@@ -730,8 +948,9 @@
         aliveList.sort((a, b) => b.w - a.w);
         for (let idx = keepMin; idx < aliveList.length && pruned < maxPrune; idx++) {
           const s = aliveList[idx];
-          if (s.plastic && s.w < minWeight && s.activity < 0.15) {
+          if (s.plastic && s.w < minWeight && s.activity < 0.15 && (s.consol || 0) < 0.25 && (s.tag || 0) < 0.35) {
             s.alive = false;
+            this._synMap.delete(s.pre + ':' + s.post + ':' + s.delay);
             this.stats.pruned++;
             this._aliveDirty = true;
             pruned++;
@@ -763,16 +982,95 @@
       return { bins: counts, maxW };
     }
 
+    /** Diagnostics complets de santé synaptique SNN (STC, saturation, entropie, métaplasticité). */
+    getSynapticHealth() {
+      let totalPlastic = 0;
+      let consolidatedCount = 0;
+      let taggedCount = 0;
+      let labileCount = 0;
+      let silentCount = 0;
+      let saturatedCount = 0;
+      let consolSum = 0;
+      let metaSum = 0;
+      const bins = [0, 0, 0, 0, 0, 0, 0, 0];
+      const entBins = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+
+      for (let i = 0; i < this.synapses.length; i++) {
+        const s = this.synapses[i];
+        if (!s.alive || !s.plastic) continue;
+        totalPlastic++;
+        const ratio = clamp(s.w / (s.wMax + 1e-9), 0, 1);
+        const consol = s.consol || 0;
+        const tag = s.tag || 0;
+        consolSum += consol;
+        metaSum += (1.0 - this.metaStrength * consol);
+        if (ratio >= 0.95) saturatedCount++;
+        if (s.w < 0.008) silentCount++;
+        else if (consol >= 0.20) consolidatedCount++;
+        else if (tag >= 0.10) taggedCount++;
+        else labileCount++;
+        bins[Math.min(7, Math.floor(ratio * 8))]++;
+        entBins[Math.min(9, Math.floor(ratio * 10))]++;
+      }
+
+      let weightEntropy = 0;
+      if (totalPlastic > 0) {
+        for (let b = 0; b < 10; b++) {
+          if (entBins[b] > 0) {
+            const p = entBins[b] / totalPlastic;
+            weightEntropy -= p * Math.log2(p);
+          }
+        }
+      }
+      const satFrac = totalPlastic > 0 ? saturatedCount / totalPlastic : 0;
+      const silentFrac = totalPlastic > 0 ? silentCount / totalPlastic : 0;
+      const meanConsolidation = totalPlastic > 0 ? consolSum / totalPlastic : 0;
+      const meanMetaplasticity = totalPlastic > 0 ? metaSum / totalPlastic : 1;
+      // Score composite [0..100] : pénalise saturation & silence excessif, valorise entropie & consolidation
+      const entScore = clamp(weightEntropy / 2.6, 0, 1);
+      const healthScore = totalPlastic === 0 ? 100 : Math.round(clamp(
+        100 * (0.40 * (1 - satFrac) + 0.25 * (1 - Math.min(1, silentFrac * 1.2)) + 0.20 * entScore + 0.15 * Math.min(1, meanConsolidation * 1.8 + 0.25)),
+        0, 100
+      ));
+      return {
+        totalPlastic,
+        consolidatedCount,
+        taggedCount,
+        labileCount,
+        silentCount,
+        saturatedCount,
+        meanConsolidation: round4(meanConsolidation),
+        meanMetaplasticity: round4(meanMetaplasticity),
+        weightEntropy: round4(weightEntropy),
+        healthScore,
+        bins
+      };
+    }
+
     toJSON() {
       const aliveSyns = [];
       for (let i = 0; i < this.synapses.length; i++) {
         const s = this.synapses[i];
         if (!s.alive) continue;
-        aliveSyns.push([
-          s.pre, s.post, s.w, s.wMax, s.delay,
-          s.plastic ? 1 : 0, s.modulatory ? 1 : 0,
-          round4(s.u), round4(s.x), round4(s.e), round4(s.activity), s.age
-        ]);
+        const hasSTC = (s.consol || 0) >= 0.12 || (s.tag || 0) >= 0.30 || Math.abs(s.eSlow || 0) >= 0.12;
+        const r3 = v => Math.round(v * 1000) / 1000;
+        if (hasSTC) {
+          aliveSyns.push([
+            s.pre, s.post, s.w, s.wMax, s.delay,
+            s.plastic ? 1 : 0, s.modulatory ? 1 : 0,
+            r3(s.u), r3(s.x), r3(s.e), r3(s.activity), s.age,
+            r3(s.wBase !== undefined ? s.wBase : s.w),
+            Math.round((s.consol || 0) * 100) / 100,
+            Math.round((s.tag || 0) * 100) / 100,
+            Math.round((s.eSlow || 0) * 100) / 100
+          ]);
+        } else {
+          aliveSyns.push([
+            s.pre, s.post, s.w, s.wMax, s.delay,
+            s.plastic ? 1 : 0, s.modulatory ? 1 : 0,
+            r3(s.u), r3(s.x), r3(s.e), r3(s.activity), s.age
+          ]);
+        }
       }
       return {
         rng: this.rng.toJSON(),
@@ -787,21 +1085,32 @@
           maxSynapses: this.maxSynapses, pruneThreshold: this.pruneThreshold,
           pruneMinAge: this.pruneMinAge, sproutThreshold: this.sproutThreshold,
           sproutWeight: this.sproutWeight, structuralInterval: this.structuralInterval,
-          rasterWindow: this.rasterWindow
+          rasterWindow: this.rasterWindow,
+          useSTC: this.useSTC, tauTag: this.tauTag, anchorDrift: this.anchorDrift,
+          consolLr: this.consolLr, metaStrength: this.metaStrength,
+          useBCM: this.useBCM, bcmLr: this.bcmLr, tauPostSlow: this.tauPostSlow,
+          aTriplet: this.aTriplet, tauEligSlow: this.tauEligSlow, eligSlowMix: this.eligSlowMix
         },
         tickCount: this.tickCount,
         dopamine: this.dopamine,
         stats: { ...this.stats },
         sproutRules: this.sproutRules.map(r => ({ ...r })),
         neuronsFormat: 'tuple-v18',
-        neurons: this.neurons.map(n => [
-          n.id, n.type, n.group,
-          round4(n.v), round4(n.vPeak), n.vBase,
-          round4(n.theta), round4(n.sfa || 0),
-          n.refrac, round4(n.xPre), round4(n.xPost),
-          n.lastSpikeTick, round4(n.avgRate),
-          n.homeostatic ? 1 : 0
-        ]),
+        neurons: this.neurons.map(n => {
+          const base = [
+            n.id, n.type, n.group,
+            round4(n.v), round4(n.vPeak), n.vBase,
+            round4(n.theta), round4(n.sfa || 0),
+            n.refrac, round4(n.xPre), round4(n.xPost),
+            n.lastSpikeTick, round4(n.avgRate),
+            n.homeostatic ? 1 : 0
+          ];
+          const bcm = n.bcmTheta !== undefined ? n.bcmTheta : this.targetRate;
+          if (Math.abs(bcm - this.targetRate) > 0.002 || (n.xPostSlow || 0) > 0.002) {
+            base.push(round4(bcm), round4(n.xPostSlow || 0));
+          }
+          return base;
+        }),
         delayBuffer: this._delayBuffer.map(arr => {
           let nonZero = false;
           for (let k = 0; k < arr.length; k++) { if (arr[k] !== 0) { nonZero = true; break; } }
@@ -826,7 +1135,12 @@
       for (let i = 0; i < data.neurons.length; i++) {
         const raw = data.neurons[i];
         if (Array.isArray(raw)) {
-          net.addNeuron({ type: raw[1], group: raw[2], vBase: raw[5], theta: raw[6], sfa: raw[7] || 0, homeostatic: !!raw[13] });
+          net.addNeuron({
+            type: raw[1], group: raw[2], vBase: raw[5], theta: raw[6], sfa: raw[7] || 0,
+            homeostatic: !!raw[13],
+            bcmTheta: raw.length > 14 ? raw[14] : net.targetRate,
+            xPostSlow: raw.length > 15 ? raw[15] : 0
+          });
           const nn = net.neurons[i];
           nn.id = raw[0]; nn.v = raw[3]; nn.vPeak = raw[4]; nn.refrac = raw[8];
           nn.xPre = raw[9]; nn.xPost = raw[10]; nn.lastSpikeTick = raw[11]; nn.avgRate = raw[12];
@@ -843,7 +1157,11 @@
         const a = data.synapses[i];
         const idx = net.addSynapse(a[0], a[1], {
           w: a[2], wMax: a[3], delay: a[4],
-          plastic: !!a[5], modulatory: !!a[6]
+          plastic: !!a[5], modulatory: !!a[6],
+          wBase: a.length >= 13 ? a[12] : a[2],
+          consol: a.length >= 14 ? a[13] : 0,
+          tag: a.length >= 15 ? a[14] : 0,
+          eSlow: a.length >= 16 ? a[15] : 0
         });
         const s = net.synapses[idx];
         s.u = a[7]; s.x = a[8]; s.e = a[9]; s.activity = a[10]; s.age = a[11];
@@ -890,7 +1208,7 @@
         delayMin: this.stepTicks,
         delayMax: this.stepTicks,
         modulatory: false,
-        wMax: 2.2
+        wMax: 0.55
       });
 
       this.tokensSeen = 0;
@@ -1122,6 +1440,11 @@
         }
       }
 
+      // Consolidation STC légère pour ancrer les séquences répétées ou surprenantes contre l'oubli catastrophique
+      if (tokens.length >= 3 && (epochs >= 2 || (surpriseCount > 0 && (surpriseSum / surpriseCount) > 0.35))) {
+        this.net.captureTaggedSynapses(epochs >= 3 ? 0.75 : 0.45);
+      }
+
       return {
         tokensProcessed: tokens.length * epochs,
         vocabSize: this.idToToken.length,
@@ -1259,6 +1582,13 @@
       const N = this.net.neurons.length;
       const spikeCounts = new Int32Array(this.numClusters);
 
+      // Biais homéostatique de nouveauté en apprentissage : évite l'effondrement sur un seul cluster
+      let meanWins = 0;
+      if (learn) {
+        for (let c = 0; c < this.numClusters; c++) meanWins += this.clusterWins[c];
+        meanWins /= Math.max(1, this.numClusters);
+      }
+
       for (let t = 0; t < this.presentTicks; t++) {
         const ext = new Float64Array(N);
         for (let i = 0; i < this.inputCount; i++) {
@@ -1266,6 +1596,16 @@
           if (px > 0.05) {
             // Codage par taux d'impulsions proportionnel à l'intensité du pixel
             ext[this.inputIds[i]] = px * 0.42 + (t === 0 ? (i % 3) * 0.04 : 0);
+          }
+        }
+        if (learn && t < 8) {
+          for (let c = 0; c < this.numClusters; c++) {
+            const excess = this.clusterWins[c] - meanWins;
+            if (excess > 0.5) {
+              ext[this.clusterIds[c]] -= Math.min(0.22, excess * 0.045);
+            } else if (this.clusterWins[c] === 0 && meanWins > 0) {
+              ext[this.clusterIds[c]] += 0.06;
+            }
           }
         }
         const fired = this.net.step(ext, { learn, structural: false });
@@ -1316,18 +1656,23 @@
       const res = this._runPresentation(grid, true);
       const winNid = this.clusterIds[res.clusterId];
 
-      // Dépression douce des entrées inactives vers le neurone gagnant (compétition spatiale)
+      // Plasticité métaplastique + STC du champ récepteur du neurone gagnant
       const ins = this.net._inSyn[winNid];
       for (let i = 0; i < ins.length; i++) {
         const s = this.net.synapses[ins[i]];
         if (!s || !s.alive || !s.plastic) continue;
         const px = grid[s.pre] || 0;
+        const meta = 1.0 - 0.50 * (s.consol || 0);
         if (px < 0.1) {
-          s.w = Math.max(0.0005, s.w * 0.65);
+          const decayKeep = 0.74 + 0.16 * (s.consol || 0);
+          s.w = Math.max(0.002, s.w * decayKeep);
         } else {
-          s.w = Math.min(s.wMax, s.w + 0.04 * px);
+          const headroom = Math.max(0.15, 1.0 - 0.80 * (s.w / (s.wMax + 1e-9)));
+          s.w = Math.min(s.wMax, s.w + 0.042 * px * meta * headroom);
+          s.tag = clamp((s.tag || 0) + px * 0.55, 0, 1);
           // Trace d'éligibilité pour renforcement R-STDP ultérieur (✓ / ✗)
           s.e = clamp(s.e + px * 0.6, 0, 3.0);
+          s.eSlow = clamp((s.eSlow || 0) + px * 0.35, 0, 3.0);
         }
       }
       for (let c = 0; c < this.numClusters; c++) {
@@ -1335,6 +1680,7 @@
           this.net.normalizeIncomingWeightsL2(this.clusterIds[c], this.targetSumW);
         }
       }
+      this.net.captureTaggedSynapses(0.50);
 
       this.clusterWins[res.clusterId]++;
       this.lastWinner = res.clusterId;
@@ -2170,15 +2516,21 @@
           for (let i = 0; i < this.net.synapses.length; i++) {
             const syn = this.net.synapses[i];
             if (!syn.alive || !syn.modulatory || !chosenSet.has(syn.post)) continue;
-            if (syn.e > 1e-6) {
-              syn.w = clamp(syn.w + softLr * ep.dopamine * syn.e, 0.02, syn.wMax);
+            const effE = (ep.dopamine > 0 && syn.e > 1e-6)
+              ? syn.e * (1.0 + this.net.eligSlowMix * Math.min(1.5, syn.eSlow || 0))
+              : syn.e;
+            if (effE > 1e-6) {
+              const meta = 1.0 - 0.10 * (syn.consol || 0);
+              syn.w = clamp(syn.w + softLr * ep.dopamine * effE * meta, 0.02, syn.wMax);
+              syn.tag = clamp((syn.tag || 0) + Math.min(0.5, Math.abs(ep.dopamine * effE)), 0, 1);
               synapsesConsolidated++;
             }
           }
           this._normalizeMotorCompartments();
-          this.net.clearEligibility();
+          this.net.clearEligibility(true);
           replayed++;
         }
+        this.net.consolidateSynapses({ prpStrength: 0.9 });
       }
 
       this.energy = clamp(this.energy + 0.06 * nCycles, 0, 1);
@@ -2342,14 +2694,28 @@
         for (let i = 0; i < this.net.synapses.length; i++) {
           const s = this.net.synapses[i];
           if (!s.alive || !s.modulatory) continue;
-          if (!reachedGoal && !manualDopamine && !chosenSet.has(s.post)) continue;
-          if (s.e > 1e-6) {
-            s.w = clamp(s.w + effLr * dopamine * s.e, 0.02, s.wMax);
+          const isChosen = chosenSet.has(s.post);
+          if (!reachedGoal && !manualDopamine && !isChosen) continue;
+          const effE = (dopamine > 0 && isChosen && s.e > 1e-6)
+            ? s.e * (1.0 + this.net.eligSlowMix * Math.min(1.5, s.eSlow || 0))
+            : s.e;
+          if (effE > 1e-6) {
+            const meta = 1.0 - 0.08 * (s.consol || 0);
+            const ratio = s.w / (s.wMax + 1e-9);
+            const softTop = (dopamine > 0 && ratio > 0.86) ? Math.max(0.15, 1.0 - (ratio - 0.86) * 5.0) : 1.0;
+            const delta = effLr * dopamine * effE * meta * softTop;
+            s.w = clamp(s.w + delta, 0.02, s.wMax);
+            if (isChosen) {
+              s.tag = clamp((s.tag || 0) + Math.min(0.45, Math.abs(delta) * 3.0), 0, 1);
+            }
           }
+        }
+        if (reachedGoal || hitToy || manualDopamine > 0.15) {
+          this.net.captureTaggedSynapses(reachedGoal ? 0.85 : 0.45);
         }
         // Mise à l'échelle synaptique homéostatique L2 (Oja)
         this._normalizeMotorCompartments();
-        this.net.clearEligibility();
+        this.net.clearEligibility(true);
         this._recordSalience(sensory, bestDir, dopamine);
       }
 
@@ -3024,8 +3390,11 @@
       const rep = this.engine.agent.consolidateSleep(cycles || 5);
 
       let adaptationRecovered = 0;
+      let synapsesCaptured = 0;
       for (let i = 0; i < nets.length; i++) {
         adaptationRecovered += nets[i].recoverSleepAdaptation(0.55).adaptationRecovered;
+        const stcRep = nets[i].consolidateSynapses({ prpStrength: 0.9 });
+        synapsesCaptured += stcRep.captured;
       }
       adaptationRecovered = round4(adaptationRecovered / nets.length);
 
@@ -3053,7 +3422,8 @@
         ...rep,
         episodesReplayed: rep.episodesReplayed !== undefined ? rep.episodesReplayed : rep.replayed,
         synapsesPruned,
-        synapsesConsolidated: rep.synapsesConsolidated || 0,
+        synapsesConsolidated: (rep.synapsesConsolidated || 0) + synapsesCaptured,
+        synapsesCaptured,
         adaptationRecovered,
         stabilityGain,
         vocabWords,
@@ -3199,6 +3569,7 @@
       if (o.trainSeq !== false) {
         const epochs = o.epochs !== undefined ? o.epochs : (this.fastLearn ? 3 : 2);
         this.engine.sequence.learnSequence(q + ' ' + a, { epochs: clamp(epochs, 1, 5) });
+        this.engine.sequence.net.captureTaggedSynapses(0.90);
       }
       if (!o.silent) {
         this.speech = a;
@@ -3339,6 +3710,7 @@
         }
         this.affection = clamp(this.affection + 0.03, 0, 1);
         this.engine.agent.serotonin = clamp(this.engine.agent.serotonin + 0.04, 0.05, 1.0);
+        this.engine.sequence.net.captureTaggedSynapses(0.85);
         this.engine.agent.step({ learn: true, manualDopamine: 0.30 });
         this._emit('pet', '👍');
         this._log('langage', '👍', 'Réponse validée (+DA, association renforcée).');
@@ -3372,8 +3744,9 @@
         if (this.dialogueMemory.length > before) pairsAdded++;
         corpusParts.push(q + ' ' + a);
       }
-      // Entraîne réellement les synapses STDP de SequenceLearner en 2 passes sur tout le pack
+      // Entraîne réellement les synapses STDP de SequenceLearner en 2 passes + capture STC
       this.engine.sequence.learnSequence(corpusParts.join(' '), { epochs: 2 });
+      this.engine.sequence.net.captureTaggedSynapses(0.85);
       this.starterLoaded = true;
       this.speech = 'Super ! J’ai appris ' + this.dialogueMemory.length + ' échanges français dans mes vraies synapses SNN. Dis-moi bonjour ou pose-moi une question !';
       this.pushWorkingMemory('Français', 'chat', 0.85);
@@ -3855,6 +4228,7 @@
         workingMemory: this.getWorkingMemory(),
         lastSleepReport: this.lastSleepReport ? { ...this.lastSleepReport } : null,
         homeostasis: this.engine.agent.net.getHomeostasisMetrics(),
+        synapticHealth: this.engine.getSynapticHealth(),
         dialoguePairs: this.dialogueMemory.length,
         fastLearn: this.fastLearn,
         starterLoaded: this.starterLoaded,
@@ -5035,6 +5409,47 @@
         serotonin: Number(this.agent.serotonin.toFixed(3)),
         avgSurprise: Number(surprise.toFixed(3)),
         modules: { sequence: tSeq, pattern: tPat, anomaly: tAno, agent: tAgt }
+      };
+    }
+
+    /** Santé synaptique agrégée sur les 4 réseaux SNN (STC, saturation, métaplasticité, distribution). */
+    getSynapticHealth() {
+      const list = [
+        this.sequence.net.getSynapticHealth(),
+        this.pattern.net.getSynapticHealth(),
+        this.anomaly.net.getSynapticHealth(),
+        this.agent.net.getSynapticHealth()
+      ];
+      let totalPlastic = 0, consolidatedCount = 0, taggedCount = 0, labileCount = 0, silentCount = 0, saturatedCount = 0;
+      let consolWeighted = 0, metaWeighted = 0, entWeighted = 0, healthWeighted = 0;
+      const bins = [0, 0, 0, 0, 0, 0, 0, 0];
+      for (let i = 0; i < list.length; i++) {
+        const h = list[i];
+        totalPlastic += h.totalPlastic;
+        consolidatedCount += h.consolidatedCount;
+        taggedCount += h.taggedCount;
+        labileCount += h.labileCount;
+        silentCount += h.silentCount;
+        saturatedCount += h.saturatedCount;
+        consolWeighted += h.meanConsolidation * h.totalPlastic;
+        metaWeighted += h.meanMetaplasticity * h.totalPlastic;
+        entWeighted += h.weightEntropy * h.totalPlastic;
+        healthWeighted += h.healthScore * h.totalPlastic;
+        for (let b = 0; b < 8; b++) bins[b] += h.bins[b];
+      }
+      const denom = Math.max(1, totalPlastic);
+      return {
+        totalPlastic,
+        consolidatedCount,
+        taggedCount,
+        labileCount,
+        silentCount,
+        saturatedCount,
+        meanConsolidation: round4(consolWeighted / denom),
+        meanMetaplasticity: round4(metaWeighted / denom),
+        weightEntropy: round4(entWeighted / denom),
+        healthScore: totalPlastic > 0 ? Math.round(healthWeighted / denom) : 100,
+        bins
       };
     }
 

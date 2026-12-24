@@ -1,5 +1,11 @@
 # NeuroCore v1.1 — Moteur neuronal impulsionnel (SNN) auto-apprenant
 
+### Nouveautés v1.11.0
+- **Synaptic Tagging & Capture (STC)** : synapses SNN à double échelle temporelle (`w` labile + ancre consolidée `wBase`, consolidation `consol` et étiquette `tag`) résistant à l'oubli catastrophique lors d'apprentissages séquentiels.
+- **STDP triplet, métaplasticité BCM & normalisation hétérosynaptique douce** : seuil glissant `bcmTheta`, bornage quadratique anti-saturation et protection des voies consolidées.
+- **R-STDP à double trace d'éligibilité (`e` + `eSlow`)**, élagage intelligent respectant les synapses consolidées, bourgeonnement de sauvetage et bandeau **⚡ Synapses SNN (STC · BCM)** en direct.
+- **Benchmarks 18/18** et APK Android **v1.11.0 (`versionCode 12`)**.
+
 ### Nouveautés v1.10.0
 - **Anti-répétition stricte & persistante** : normalisation canonique (`canonicalTopicKey` sans accents/underscores/URI), suivi des redirections Wikipédia et empreinte FNV-1a d'extrait (jusqu'à 800 sujets mémorisés), filtrage des pages méta/homonymies/listes/dates et compteur de doublons évités.
 - **Curiosité multi-domaines & sérendipité** : pool de **64 sujets / 16 domaines**, découvertes aléatoires Wikipédia FR (`list=random`), pénalité anti-boucle sur les radicaux & domaines récents, sélection stochastique pondérée, 3 modes (**Équilibré**, **Explorateur**, **Aléatoire**) et bouton **🎲 Sujet surprise** (panneau Curiosité + plein écran).

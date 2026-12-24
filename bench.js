@@ -1576,6 +1576,103 @@ async function test17() {
   console.log('');
 }
 
+
+/* ---------------------------------------------------------------------------
+ * TEST 18 : Synapses SNN avancées — STC, Triplet-STDP/BCM, R-STDP double échelle & Persistance v1.11
+ * --------------------------------------------------------------------------- */
+async function test18() {
+  console.log('TEST 18 — Synapses SNN avancées : STC, BCM, R-STDP double échelle & Santé (v1.11)');
+
+  // 1. Synaptic Tagging & Capture (STC) : tag pendant apprentissage + capture PRP -> consolidation wBase
+  const sl = new NeuroCore.SequenceLearner({ seed: 101 });
+  const corpusA = 'le soleil brille sur la mer bleue et les oiseaux chantent doucement dans le ciel clair';
+  const corpusB = 'la lune eclaire la foret sombre et les loups hurlent doucement dans la nuit froide et les oiseaux volent loin';
+  const corpusNoise = 'un robot marche vite dans la ville moderne et la pluie tombe sur le toit rouge et le vent souffle fort';
+  sl.learnSequence(corpusA, { epochs: 5 });
+  const capRes = sl.net.captureTaggedSynapses(1.0);
+  const evalA1 = sl.evaluate(corpusA);
+  const healthAfterA = sl.net.getSynapticHealth();
+
+  // Apprentissage interférent (corpus B + bruit) : les synapses consolidées résistent à l'oubli catastrophique
+  sl.learnSequence(corpusB, { epochs: 5 });
+  sl.learnSequence(corpusNoise, { epochs: 4 });
+  const evalA2 = sl.evaluate(corpusA);
+  const healthAfterB = sl.net.getSynapticHealth();
+  const stcCaptureOk = capRes.captured >= 10 && healthAfterA.consolidatedCount >= 5 && healthAfterA.meanConsolidation > 0.05;
+  const antiForgetOk = evalA2.top1 >= 0.80 && evalA2.meanSurprise <= 0.10;
+
+  // 2. Métaplasticité BCM + soft-bounding : évite la saturation massive et garde des poids riches
+  const bcmActive = sl.net.neurons.some(n => n.homeostatic && typeof n.bcmTheta === 'number' && n.bcmTheta > 0);
+  const satRatio = healthAfterB.totalPlastic > 0 ? healthAfterB.saturatedCount / healthAfterB.totalPlastic : 0;
+  const bcmHealthOk = bcmActive && satRatio < 0.35 && healthAfterB.weightEntropy > 1.8 && healthAfterB.healthScore >= 60;
+
+  // 3. R-STDP double échelle (e + eSlow) : crédit différé via applyDopamine après délai silencieux
+  const delayedNet = new NeuroCore.SpikingNetwork({ seed: 1112, aPlus: 0.12, lrMod: 0.35, tauElig: 8, tauEligSlow: 90, eligSlowMix: 0.5 });
+  const preId = delayedNet.addNeuron({ type: 'E', group: 'in', vBase: 1.0, homeostatic: false });
+  const postId = delayedNet.addNeuron({ type: 'E', group: 'out', vBase: 1.0, homeostatic: true });
+  const synIdx = delayedNet.addSynapse(preId, postId, { w: 0.35, delay: 1, plastic: true, modulatory: true, wMax: 2.0 });
+  const wBefore = delayedNet.synapses[synIdx].w;
+  // Pré puis post déchargent (causal), puis délai silencieux de 30 ticks (e rapide quasi nul, eSlow encore actif!)
+  delayedNet.step([2.5, 0], { learn: true, structural: false });
+  delayedNet.step([0, 2.5], { learn: true, structural: false });
+  for (let t = 0; t < 30; t++) delayedNet.step(null, { learn: true, structural: false });
+  const eFastAfterDelay = delayedNet.synapses[synIdx].e;
+  const eSlowAfterDelay = delayedNet.synapses[synIdx].eSlow;
+  delayedNet.applyDopamine(1.0);
+  const wAfter = delayedNet.synapses[synIdx].w;
+  const dualEligOk = eSlowAfterDelay > eFastAfterDelay * 2 && wAfter > wBefore + 0.005 && delayedNet.synapses[synIdx].consol > 0;
+
+  // 4. Élagage intelligent protège les synapses consolidées + bourgeonnement de sauvetage
+  const pNet = new NeuroCore.SpikingNetwork({ seed: 1113, pruneThreshold: 0.05, pruneMinAge: 10, structuralInterval: 10 });
+  const p0 = pNet.addNeuron({ type: 'E', group: 'src', vBase: 1.0 });
+  const p1 = pNet.addNeuron({ type: 'E', group: 'dst', vBase: 1.0 });
+  const p2 = pNet.addNeuron({ type: 'E', group: 'dst', vBase: 1.0 });
+  const sConsol = pNet.addSynapse(p0, p1, { w: 0.01, wBase: 0.01, consol: 0.65, delay: 1, plastic: true });
+  const sNoise = pNet.addSynapse(p0, p2, { w: 0.01, wBase: 0.01, consol: 0.0, delay: 1, plastic: true });
+  pNet.synapses[sConsol].age = 100; pNet.synapses[sConsol].activity = 0.0;
+  pNet.synapses[sNoise].age = 100; pNet.synapses[sNoise].activity = 0.0;
+  pNet.runStructuralPlasticity();
+  const smartPruneOk = pNet.synapses[sConsol].alive === true && pNet.synapses[sNoise].alive === false;
+
+  // 5. Persistance JSON v1.11 (wBase/consol/tag/eSlow + synapticHealth) & rétro-compat v1.8/v1.9/v1.10
+  const eng = new NeuroCoreEngine({ seed: 1114 });
+  eng.sequence.learnSequence(corpusA, { epochs: 3 });
+  eng.gremlin.teachResponse('comment ca va', 'Je vais super bien merci !');
+  const sleepRep = eng.gremlin.consolidateSleepAll(4);
+  const hBefore = eng.getSynapticHealth();
+  const exported = eng.exportBrain();
+  const engReloaded = new NeuroCoreEngine({ seed: 1115 });
+  engReloaded.importBrain(exported);
+  const hAfter = engReloaded.getSynapticHealth();
+  const persistV111Ok = sleepRep.synapsesCaptured >= 0 &&
+    hBefore.totalPlastic === hAfter.totalPlastic &&
+    hAfter.consolidatedCount > 0 &&
+    Math.abs(hBefore.meanConsolidation - hAfter.meanConsolidation) < 0.02;
+
+  // Rétro-compatibilité v1.10 : tuples synapses de longueur 12 (sans wBase/consol/tag/eSlow) et neurones de longueur 14
+  const legacyV110 = JSON.parse(exported);
+  legacyV110.version = '1.10.0';
+  for (const mod of ['sequence', 'pattern', 'anomaly', 'agent']) {
+    legacyV110[mod].net.synapses = legacyV110[mod].net.synapses.map(a => a.slice(0, 12));
+    legacyV110[mod].net.neurons = legacyV110[mod].net.neurons.map(a => Array.isArray(a) ? a.slice(0, 14) : a);
+  }
+  const engLegacy = new NeuroCoreEngine({ seed: 1116 });
+  engLegacy.importBrain(legacyV110);
+  const compatV110Ok = engLegacy.getSynapticHealth().totalPlastic === hBefore.totalPlastic &&
+    engLegacy.sequence.net.synapses.every(s => typeof s.wBase === 'number' && typeof s.consol === 'number' && typeof s.tag === 'number');
+
+  console.log('  STC : capturées=' + capRes.captured + ' | rétention A=' + (evalA2.top1 * 100).toFixed(1) + '% (surp ' + evalA2.meanSurprise.toFixed(3) + ') | sat=' + (satRatio * 100).toFixed(1) + '% | entropie=' + healthAfterB.weightEntropy.toFixed(2));
+  console.log('  R-STDP différé : eFast=' + eFastAfterDelay.toFixed(4) + ' vs eSlow=' + eSlowAfterDelay.toFixed(4) + ' | w ' + wBefore.toFixed(3) + ' → ' + wAfter.toFixed(3) + ' | Santé=' + hAfter.healthScore + '%');
+
+  check('STC : capture PRP + consolidation wBase/consol lors de l\'apprentissage', stcCaptureOk);
+  check('Protection contre l\'oubli catastrophique (corpus A préservé après corpus B + bruit)', antiForgetOk, 'top1=' + evalA2.top1.toFixed(3) + ', surp=' + evalA2.meanSurprise.toFixed(3));
+  check('Métaplasticité BCM + soft-bounding : saturation contenue & bonne entropie des poids', bcmHealthOk, 'sat=' + (satRatio * 100).toFixed(1) + '%, H=' + healthAfterB.weightEntropy.toFixed(2));
+  check('R-STDP double échelle (e + eSlow) : apprentissage sous récompense différée', dualEligOk, 'w ' + wBefore.toFixed(3) + ' → ' + wAfter.toFixed(3));
+  check('Élagage intelligent : protège les synapses consolidées et élague le bruit non consolidé', smartPruneOk);
+  check('Persistance JSON v1.11 (wBase/consol/tag/eSlow) & rétro-compatibilité v1.10', persistV111Ok && compatV110Ok);
+  console.log('');
+}
+
 test7().then(async () => {
   test8();
   await test9();
@@ -1587,8 +1684,9 @@ test7().then(async () => {
   await test15();
   await test16();
   await test17();
+  await test18();
   console.log('====================================================================');
-  console.log('  RÉSULTAT GLOBAL : ' + (allPassed ? 'TOUS LES BENCHMARKS RÉUSSIS (17/17)' : 'CERTAINS TESTS ONT ÉCHOUÉ'));
+  console.log('  RÉSULTAT GLOBAL : ' + (allPassed ? 'TOUS LES BENCHMARKS RÉUSSIS (18/18)' : 'CERTAINS TESTS ONT ÉCHOUÉ'));
   console.log('====================================================================');
   process.exit(allPassed ? 0 : 1);
 }).catch((e) => {
