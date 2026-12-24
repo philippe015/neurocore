@@ -22,7 +22,7 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
 
-  const VERSION = '1.2.0';
+  const VERSION = '1.3.0';
 
   function clamp(v, lo, hi) {
     return v < lo ? lo : (v > hi ? hi : v);
@@ -2342,8 +2342,13 @@
   }
 
   /* =========================================================================
-   * 6b. Module 5 : GremlinCreature — Créature bio-numérique animée en temps
-   *     réel par le vrai cerveau SNN NeuroCore (Agent R-STDP + SequenceLearner)
+   * 6b. Module 5 : GremlinCreature — Créature bio-numérique unifiée (5 modules)
+   *     Animée en temps réel par tout le cerveau NeuroCore :
+   *     1) Langage & Mémoire (SequenceLearner / STDP)
+   *     2) Vision 12x12 (PatternLearner / WTA + STDP)
+   *     3) Vigilance & Anomalies (AnomalyDetector)
+   *     4) Motricité & Homéostasie (AutonomousAgent / R-STDP DA-NA-5HT)
+   *     5) Curiosité culturelle (WebLearner)
    * ========================================================================= */
   class GremlinCreature {
     constructor(engine, opts) {
@@ -2372,11 +2377,45 @@
       this.lastReaction = o.lastReaction || { type: 'wake', symbol: '✦', tick: 0 };
       this.speech = typeof o.speech === 'string' && o.speech
         ? o.speech
-        : 'Bonjour ! Je suis prêt à explorer et apprendre avec mon vrai cerveau SNN.';
+        : 'Bonjour ! Mes 5 lobes SNN sont prêts : parle-moi, montre-moi une forme, teste ma vigilance ou fais-moi lire le web !';
       this.sleepCycles = o.sleepCycles || 0;
       this.tickCount = o.tickCount || 0;
       this.scoldCooldown = 0;
       this.interactions = o.interactions ? { ...o.interactions } : { pets: 0, feeds: 0, plays: 0, scolds: 0, talks: 0 };
+
+      // États inter-modules (v1.3 — rétro-compatible v1.0/v1.1/v1.2)
+      const vs = o.visionState || {};
+      this.visionState = {
+        lastClusterId: vs.lastClusterId !== undefined ? vs.lastClusterId : -1,
+        lastLabel: vs.lastLabel || null,
+        lastConfidence: vs.lastConfidence || 0,
+        patternsObserved: vs.patternsObserved || 0,
+        recognizedCount: vs.recognizedCount || 0
+      };
+      const vig = o.vigilanceState || {};
+      this.vigilanceState = {
+        isAlert: !!vig.isAlert,
+        alertCooldown: vig.alertCooldown || 0,
+        lastValue: vig.lastValue !== undefined ? vig.lastValue : null,
+        lastSurprise: vig.lastSurprise || 0,
+        anomaliesDetected: vig.anomaliesDetected || 0,
+        samplesObserved: vig.samplesObserved || 0,
+        autoVigilance: !!vig.autoVigilance
+      };
+      const ws = o.webState || {};
+      this.webState = {
+        lastTitle: ws.lastTitle || null,
+        lastWords: ws.lastWords || 0,
+        pagesNotified: ws.pagesNotified || 0
+      };
+      this.journal = Array.isArray(o.journal) ? o.journal.slice(-12) : [];
+    }
+
+    _log(lobe, symbol, text) {
+      const now = new Date();
+      const ts = String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0') + ':' + String(now.getSeconds()).padStart(2, '0');
+      this.journal.push({ ts, lobe, symbol: symbol || '✦', text: String(text || '').slice(0, 140) });
+      if (this.journal.length > 12) this.journal.shift();
     }
 
     setName(name) {
@@ -2388,6 +2427,11 @@
     setAutonomous(flag) {
       this.autonomous = !!flag;
       return this.autonomous;
+    }
+
+    setAutoVigilance(flag) {
+      this.vigilanceState.autoVigilance = !!flag;
+      return this.vigilanceState.autoVigilance;
     }
 
     _syncGoalToHabitat(nx, ny) {
@@ -2403,6 +2447,7 @@
 
     _computeMood() {
       if (this.sleeping) return 'endormie';
+      if (this.vigilanceState.isAlert || this.vigilanceState.alertCooldown > 0) return 'alerte';
       if (this.scoldCooldown > 0) return 'boudeuse';
       const ag = this.engine.agent;
       const tel = this.engine.getTelemetry();
@@ -2425,6 +2470,8 @@
       const k = clamp(intensity || 1.0, 0.3, 1.5);
       if (this.sleeping) this.sleeping = false;
       this.scoldCooldown = 0;
+      this.vigilanceState.alertCooldown = Math.max(0, this.vigilanceState.alertCooldown - 6);
+      if (this.vigilanceState.alertCooldown === 0) this.vigilanceState.isAlert = false;
       this.affection = clamp(this.affection + 0.08 * k, 0, 1);
       this.curiosity = clamp(this.curiosity + 0.03 * k, 0, 1);
       this.engine.agent.step({ learn: true, manualDopamine: 0.85 * k });
@@ -2475,19 +2522,148 @@
       this.engine.agent.step({ learn: true, manualDopamine: -0.95 });
       this.interactions.scolds++;
       this._emit('scold', '!');
+      this._log('motricite', '!', 'Signal négatif (DA−) envoyé au cortex moteur.');
       this.mood = 'boudeuse';
       return this.getState();
     }
 
-    /** Bascule le sommeil : exécute une vraie consolidation R-STDP (replay). */
+    /**
+     * Lobe Vision (PatternLearner 12x12 WTA+STDP) :
+     * Observe ou apprend une grille 12x12 et déclenche une vraie réaction cérébrale.
+     */
+    observePattern(grid12x12, opts) {
+      const o = opts || {};
+      const pat = this.engine.pattern;
+      if (!pat || !grid12x12) return null;
+      if (this.sleeping) this.sleeping = false;
+      const prevWins = pat.clusterWins.slice();
+      const res = o.train ? pat.trainPattern(grid12x12) : pat.classify(grid12x12);
+      if (o.label && String(o.label).trim()) {
+        pat.setClusterLabel(res.clusterId, String(o.label).trim());
+        res.label = pat.clusterLabels[res.clusterId];
+      }
+      const hadPrior = (prevWins[res.clusterId] || 0) > 0;
+      const hasUserLabel = !!(pat.clusterLabels && pat.clusterLabels[res.clusterId]);
+      const recognized = hadPrior && (res.confidence >= 0.18 || hasUserLabel || (prevWins[res.clusterId] || 0) >= 2);
+      this.visionState.lastClusterId = res.clusterId;
+      this.visionState.lastLabel = res.label;
+      this.visionState.lastConfidence = Number((res.confidence || 0).toFixed(3));
+      this.visionState.patternsObserved++;
+      if (recognized) {
+        this.visionState.recognizedCount++;
+        this.affection = clamp(this.affection + 0.03, 0, 1);
+        this.curiosity = clamp(this.curiosity + 0.05, 0, 1);
+        this.engine.agent.step({ learn: true, manualDopamine: 0.45 });
+        this._emit('vision', '👁');
+        this.speech = 'Forme reconnue : ' + res.label + ' (' + Math.round(res.confidence * 100) + ' % de confiance WTA).';
+        this._log('vision', '👁', 'Vision : ' + res.label + ' reconnue (' + Math.round(res.confidence * 100) + ' %).');
+      } else {
+        this.curiosity = clamp(this.curiosity + 0.14, 0, 1);
+        this.engine.agent.noradrenaline = clamp(this.engine.agent.noradrenaline + 0.12, 0.08, 1.0);
+        this._emit('vision', o.train ? '👁' : '?');
+        this.speech = o.train
+          ? 'Nouvelle forme apprise dans ' + res.label + ' (' + Math.round(res.confidence * 100) + ' %).'
+          : 'Forme inconnue ? (' + res.label + ' · ' + Math.round(res.confidence * 100) + ' %) — apprends-la moi !';
+        this._log('vision', o.train ? '👁' : '?', (o.train ? 'Vision apprise : ' : 'Forme nouvelle : ') + res.label + ' (' + Math.round(res.confidence * 100) + ' %).');
+      }
+      this.mood = this._computeMood();
+      return { ...res, recognized, visionState: { ...this.visionState } };
+    }
+
+    /**
+     * Lobe Vigilance (AnomalyDetector) :
+     * Reçoit une valeur de flux (ou un résultat déjà calculé par l'onglet Flux) et déclenche
+     * un vrai réflexe d'alerte si anomalie détectée.
+     */
+    observeStreamValue(value, precomputed) {
+      const ano = this.engine.anomaly;
+      if (!ano) return null;
+      const res = precomputed || ano.observe(Number(value), { learn: true });
+      this.vigilanceState.lastValue = Number(value);
+      this.vigilanceState.lastSurprise = Number((res.surprise || 0).toFixed(3));
+      this.vigilanceState.samplesObserved++;
+
+      if (res.isAnomaly) {
+        if (this.sleeping) this.sleeping = false;
+        this.vigilanceState.isAlert = true;
+        this.vigilanceState.alertCooldown = 14;
+        this.vigilanceState.anomaliesDetected++;
+        this.curiosity = clamp(this.curiosity + 0.18, 0, 1);
+        this.engine.agent.noradrenaline = clamp(this.engine.agent.noradrenaline + 0.20, 0.08, 1.0);
+        this.engine.agent.serotonin = clamp(this.engine.agent.serotonin - 0.14, 0.05, 1.0);
+        this._emit('alert', '!');
+        const valStr = Number.isFinite(Number(value)) ? Number(value).toFixed(1) : String(value);
+        this.speech = 'Alerte vigilance ! Anomalie détectée (val ' + valStr + ', surprise ' + res.surprise.toFixed(2) + ').';
+        this._log('vigilance', '!', 'Vigilance : anomalie (val ' + valStr + ', surprise ' + res.surprise.toFixed(2) + ').');
+      } else {
+        const wasAlert = this.vigilanceState.isAlert;
+        this.vigilanceState.alertCooldown = Math.max(0, this.vigilanceState.alertCooldown - 5);
+        if (this.vigilanceState.alertCooldown === 0) this.vigilanceState.isAlert = false;
+        this.engine.agent.serotonin = clamp(this.engine.agent.serotonin + 0.03, 0.05, 1.0);
+        if (wasAlert && !this.vigilanceState.isAlert) {
+          this._emit('calm', '✦');
+          this._log('vigilance', '✦', 'Vigilance : retour au calme (surprise ' + res.surprise.toFixed(2) + ').');
+        }
+      }
+      this.mood = this._computeMood();
+      return { ...res, vigilanceState: { ...this.vigilanceState } };
+    }
+
+    /**
+     * Lobe Web (WebLearner) :
+     * Notifié à chaque page apprise par WebLearner -> dopamine+, curiosité+, parole enrichie.
+     */
+    onWebPageLearned(entry) {
+      if (!entry) return null;
+      const title = String(entry.title || entry.displayUrl || entry.url || 'Page web').slice(0, 60);
+      const words = Number(entry.words || 0);
+      this.webState.lastTitle = title;
+      this.webState.lastWords = words;
+      this.webState.pagesNotified++;
+      const dopaBonus = clamp(0.35 + Math.min(0.45, words / 120), 0.25, 0.85);
+      this.curiosity = clamp(this.curiosity + 0.12, 0, 1);
+      this.engine.agent.noradrenaline = clamp(this.engine.agent.noradrenaline + 0.10, 0.08, 1.0);
+      this.engine.agent.net.dopamine = clamp(this.engine.agent.net.dopamine + dopaBonus, -3.0, 3.0);
+      this.engine.agent.lastDopamine = dopaBonus;
+      this._emit('web', '✦');
+      this._log('web', '✦', 'Web : « ' + title + ' » (+' + words + ' mots).');
+      if (this.engine.sequence.tokenToId.size >= 6) {
+        const assoc = this.composeSpeech(title);
+        if (assoc) this.speech = assoc;
+      }
+      this.mood = this._computeMood();
+      return { ...this.webState };
+    }
+
+    /** Consolidation multi-modules par sommeil (R-STDP replay + bilan réel des 5 lobes). */
+    consolidateSleepAll(cycles) {
+      const rep = this.engine.agent.consolidateSleep(cycles || 5);
+      const vocabWords = this.engine.sequence.tokenToId.size;
+      const activeClusters = this.engine.pattern.clusterWins.filter(w => w > 0).length;
+      const anomalySamples = this.engine.anomaly.samplesSeen || 0;
+      const webPages = this.engine.web && Array.isArray(this.engine.web.history) ? this.engine.web.history.length : 0;
+      this.sleepCycles++;
+      this.energy = clamp(this.energy + 0.12, 0, 1);
+      this._log('sommeil', 'zZz', 'Sommeil : ' + rep.replayed + ' R-STDP · ' + vocabWords + ' mots · ' + activeClusters + ' formes · ' + webPages + ' p. web.');
+      return {
+        ...rep,
+        vocabWords,
+        activeClusters,
+        anomalySamples,
+        webPages,
+        sleepCycles: this.sleepCycles
+      };
+    }
+
+    /** Bascule le sommeil : exécute une vraie consolidation multi-modules. */
     toggleSleep(force) {
       const next = force !== undefined ? !!force : !this.sleeping;
       this.sleeping = next;
       if (next) {
         this.scoldCooldown = 0;
-        const rep = this.engine.agent.consolidateSleep(5);
-        this.sleepCycles++;
-        this.energy = clamp(this.energy + 0.12, 0, 1);
+        this.vigilanceState.isAlert = false;
+        this.vigilanceState.alertCooldown = 0;
+        const rep = this.consolidateSleepAll(5);
         this._emit('sleep', 'zZz');
         this.mood = 'endormie';
         return { ...this.getState(), replay: rep };
@@ -2540,14 +2716,22 @@
       const res = this.engine.sequence.learnSequence(raw, { epochs: 2 });
       this.interactions.talks++;
       this.affection = clamp(this.affection + 0.05, 0, 1);
-      this.curiosity = clamp(this.curiosity + 0.06, 0, 1);
+      if (res.meanSurprise < 0.35) {
+        this.engine.agent.serotonin = clamp(this.engine.agent.serotonin + 0.04, 0.05, 1.0);
+      } else if (res.meanSurprise >= 0.65) {
+        this.curiosity = clamp(this.curiosity + 0.10, 0, 1);
+        this.engine.agent.noradrenaline = clamp(this.engine.agent.noradrenaline + 0.08, 0.08, 1.0);
+      } else {
+        this.curiosity = clamp(this.curiosity + 0.05, 0, 1);
+      }
       if (res.tokensProcessed > 0) {
         const bonus = res.meanSurprise < 0.5 ? 0.35 : 0.20;
         this.engine.agent.step({ learn: true, manualDopamine: bonus });
       }
       const reply = this.composeSpeech(raw);
       this.speech = reply;
-      this._emit('talk', '♪');
+      this._emit('talk', res.meanSurprise >= 0.65 ? '✦' : '♪');
+      this._log('langage', '♪', 'Langage : +' + res.tokensProcessed + ' tok. (surprise ' + res.meanSurprise.toFixed(2) + ') → « ' + reply.slice(0, 48) + ' »');
       this.mood = this._computeMood();
       return {
         reply,
@@ -2557,24 +2741,89 @@
       };
     }
 
-    /** Un pas temps réel du Gremlin piloté par le vrai SNN (R-STDP + homéostasie). */
+    /**
+     * État unifié des 5 lobes du cerveau SNN + Indice d'entraînement honnête (0..100 %).
+     * (Mesure réelle d'activité et d'entraînement des 5 modules, PAS un QI humain.)
+     */
+    getCortexStatus() {
+      const seq = this.engine.sequence;
+      const pat = this.engine.pattern;
+      const ano = this.engine.anomaly;
+      const ag = this.engine.agent;
+      const web = this.engine.web;
+
+      const vocabWords = seq.tokenToId.size;
+      const activeClusters = pat.clusterWins.filter(w => w > 0).length;
+      const patternsSeen = pat.patternsSeen || 0;
+      const anomalySamples = ano.samplesSeen || 0;
+      const webPages = web && Array.isArray(web.history) ? web.history.length : 0;
+
+      const sLang = Math.min(1, vocabWords / 40);
+      const sVis = Math.min(1, activeClusters / 4) * 0.6 + Math.min(1, patternsSeen / 12) * 0.4;
+      const sVig = Math.min(1, anomalySamples / 30);
+      const sMot = Math.min(1, ag.steps / 150) * 0.5 + Math.min(1, ag.goalsReached / 8) * 0.5;
+      const sWeb = Math.min(1, webPages / 3);
+      const indexPct = Math.round(((sLang + sVis + sVig + sMot + sWeb) / 5) * 100);
+
+      return {
+        indexPct,
+        lobes: {
+          langage: {
+            pct: Math.round(sLang * 100),
+            vocabWords,
+            surprise: Number((seq.avgSurprise || 0).toFixed(3))
+          },
+          vision: {
+            pct: Math.round(sVis * 100),
+            activeClusters,
+            patternsSeen,
+            lastLabel: this.visionState.lastLabel,
+            lastConfidence: this.visionState.lastConfidence
+          },
+          vigilance: {
+            pct: Math.round(sVig * 100),
+            samples: anomalySamples,
+            anomalies: this.vigilanceState.anomaliesDetected,
+            isAlert: this.vigilanceState.isAlert,
+            lastSurprise: Number((ano.lastSurprise || this.vigilanceState.lastSurprise || 0).toFixed(3))
+          },
+          motricite: {
+            pct: Math.round(sMot * 100),
+            arena: ag.arena,
+            steps: ag.steps,
+            goals: ag.goalsReached,
+            walls: ag.wallHits
+          },
+          web: {
+            pct: Math.round(sWeb * 100),
+            pages: webPages,
+            lastTitle: this.webState.lastTitle
+          }
+        },
+        journal: this.journal.slice(-6).reverse()
+      };
+    }
+
+    /** Un pas temps réel du Gremlin piloté par le vrai SNN (R-STDP + homéostasie + vigilance). */
     tick(opts) {
       const o = opts || {};
       const learn = o.learn !== undefined ? o.learn : true;
       this.tickCount++;
       if (this.scoldCooldown > 0) this.scoldCooldown--;
+      if (this.vigilanceState.alertCooldown > 0) {
+        this.vigilanceState.alertCooldown--;
+        if (this.vigilanceState.alertCooldown === 0) this.vigilanceState.isAlert = false;
+      }
 
       const ag = this.engine.agent;
 
       if (this.sleeping) {
-        // Glisse doucement vers le nid et rejoue la mémoire SNN
         this.pos.x += (this.nest.x - this.pos.x) * 0.14;
         this.pos.y += (this.nest.y - this.pos.y) * 0.14;
         this.energy = clamp(this.energy + 0.018, 0, 1);
         this.hunger = clamp(this.hunger + 0.001, 0, 1);
         if (this.tickCount % 10 === 0) {
-          ag.consolidateSleep(2);
-          this.sleepCycles++;
+          this.consolidateSleepAll(2);
         }
         if (this.energy >= 0.99 && this.autonomous) {
           this.sleeping = false;
@@ -2588,7 +2837,7 @@
       if (this.toy.active) {
         this.toy.x += this.toy.vx;
         this.toy.y += this.toy.vy;
-        this.toy.vy += 0.0015; // gravité légère
+        this.toy.vy += 0.0015;
         if (this.toy.x < 0.10 || this.toy.x > 0.90) { this.toy.vx *= -0.88; this.toy.x = clamp(this.toy.x, 0.10, 0.90); }
         if (this.toy.y < 0.24 || this.toy.y > 0.82) { this.toy.vy *= -0.82; this.toy.y = clamp(this.toy.y, 0.24, 0.82); }
         this.toy.vx *= 0.995;
@@ -2598,15 +2847,12 @@
       }
 
       if (this.autonomous) {
-        // Exécute un vrai pas impulsionnel R-STDP
         const stepRes = ag.step({ learn });
-        const sp = stepRes.motorSpikes; // [N, S, E, O]
+        const sp = stepRes.motorSpikes;
         const spSum = Math.max(1, sp[0] + sp[1] + sp[2] + sp[3]);
-        // Vecteur moteur issu des décharges des populations motrices N/S/E/O
         let vx = ((sp[2] - sp[3]) / spSum) * 0.042;
         let vy = ((sp[1] - sp[0]) / spSum) * 0.032;
 
-        // Attraction chimiotactique douce si nourriture/jouet actif dans l'habitat (renforcée par R-STDP)
         if (this.food.active) {
           const dx = this.food.x - this.pos.x;
           const dy = this.food.y - this.pos.y;
@@ -2629,7 +2875,6 @@
         this.pos.y = clamp(this.pos.y + this.vel.y, 0.34, 0.80);
         if (Math.abs(this.vel.x) > 0.002) this.facing = this.vel.x >= 0 ? 1 : -1;
 
-        // Interaction nourriture
         if (this.food.active && Math.hypot(this.food.x - this.pos.x, this.food.y - this.pos.y) < 0.095) {
           this.food.active = false;
           this.hunger = clamp(this.hunger - 0.42, 0, 1);
@@ -2639,7 +2884,6 @@
           this._emit('eat', '♪');
         }
 
-        // Interaction jouet
         if (this.toy.active && Math.hypot(this.toy.x - this.pos.x, this.toy.y - this.pos.y) < 0.10) {
           this.toy.vx = (this.pos.x < 0.5 ? 1 : -1) * 0.028;
           this.toy.vy = -0.026;
@@ -2650,7 +2894,12 @@
           this._emit('catch', '✦');
         }
 
-        // Homéostasie
+        // Vigilance auto optionnelle (uniquement si activée par l'utilisateur)
+        if (this.vigilanceState.autoVigilance && this.tickCount % 4 === 0) {
+          const bioVal = 50 + Math.sin(this.tickCount * 0.25) * 6 + (this.engine.agent.net.rng.next() - 0.5) * 4;
+          this.observeStreamValue(bioVal);
+        }
+
         this.energy = clamp(this.energy - 0.0025, 0.05, 1);
         this.hunger = clamp(this.hunger + 0.0022, 0, 1);
         this.curiosity = clamp(this.curiosity * 0.92 + ag.noradrenaline * 0.08, 0.05, 1);
@@ -2684,6 +2933,10 @@
         sleepCycles: this.sleepCycles,
         tickCount: this.tickCount,
         interactions: { ...this.interactions },
+        visionState: { ...this.visionState },
+        vigilanceState: { ...this.vigilanceState },
+        webState: { ...this.webState },
+        cortex: this.getCortexStatus(),
         brain: {
           firingRateHz: tel.firingRateHz,
           dopamine: Number(ag.lastDopamine.toFixed(3)),
@@ -2716,7 +2969,11 @@
         speech: this.speech,
         sleepCycles: this.sleepCycles,
         tickCount: this.tickCount,
-        interactions: { ...this.interactions }
+        interactions: { ...this.interactions },
+        visionState: { ...this.visionState },
+        vigilanceState: { ...this.vigilanceState },
+        webState: { ...this.webState },
+        journal: this.journal.slice(-12)
       };
     }
 
@@ -3291,6 +3548,9 @@
             epochs: o.epochs || 2
           });
           entry.displayUrl = pageUrl;
+          if (this.engine && this.engine.gremlin && typeof this.engine.gremlin.onWebPageLearned === 'function') {
+            this.engine.gremlin.onWebPageLearned(entry);
+          }
           summary.learned.push(entry);
           summary.pagesLearned++;
           summary.wordsLearned += entry.words;

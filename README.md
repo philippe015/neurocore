@@ -1,5 +1,10 @@
 # NeuroCore v1.1 — Moteur neuronal impulsionnel (SNN) auto-apprenant
 
+### Nouveautés v1.3.0
+- **Gremlin SNN Cerveau complet (5 modules fusionnés)** : un seul moteur `NeuroCoreEngine` partagé relie en temps réel **Langage (`SequenceLearner`)**, **Vision 12×12 (`PatternLearner`)**, **Vigilance (`AnomalyDetector`)**, **Motricité (`AutonomousAgent` R-STDP)** et **Web (`WebLearner`)**.
+- **Cortex 5 Lobes & Outils rapides** directement sur l'onglet **✦ Gremlin SNN** : 5 tuiles interactives avec indice d'entraînement réel, tiroirs rapides (*Montrer une forme*, *Tester vigilance*, *Lire le web*), réflexe d'alerte animé (`mood: alerte`), consolidation sommeil multi-modules et journal du cerveau en direct.
+- **Benchmarks 9/9** (rétro-compatibilité JSON v1.0/v1.1/v1.2 vérifiée) et APK Android **v1.3.0 (`versionCode 4`)**.
+
 ### Nouveautés v1.2.0
 - **Agent R-STDP enrichi** : 24 récepteurs sensoriels (gradient cible, murs, pièges, nouveauté locale/jouet, pulsions homéostatiques), triple neuromodulation (**DA / NA / 5-HT**), habituation anti-boucle, consolidation par sommeil (`consolidateSleep`) et deux arènes (**Classique 7×7** et **Riche 9×9** avec heatmap de visites).
 - **Gremlin SNN interactif** (`GremlinCreature` + onglet **✦ Gremlin SNN**) : créature bio-numérique animée sur canvas Retina directement par les décharges motrices R-STDP et le vocabulaire STDP partagé (`Caresser`, `Nourrir`, `Jouer`, `Gronder`, `Dormir`, `Parler / Apprendre`), 100 % hors ligne et rétro-compatible avec les sauvegardes JSON v1.0/v1.1.

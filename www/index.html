@@ -732,6 +732,152 @@
     transition: width 0.15s ease;
   }
 
+
+  /* ===== Cortex 5 Lobes & Outils rapides Gremlin v1.3 ===== */
+  .toast {
+    top: calc(10px + var(--sat));
+    bottom: auto;
+    left: 50%;
+    right: auto;
+    transform: translateX(-50%);
+    pointer-events: none;
+    z-index: 90;
+  }
+  .cortex-card {
+    display: flex;
+    flex-direction: column;
+    gap: 11px;
+  }
+  .cortex-grid {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 8px;
+  }
+  @media (max-width: 860px) {
+    .cortex-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  }
+  @media (max-width: 520px) {
+    .cortex-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .cortex-lobe.lobe-web { grid-column: 1 / -1; }
+  }
+  .cortex-lobe {
+    appearance: none;
+    text-align: left;
+    background: var(--panel-alt);
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    padding: 8px 10px;
+    min-height: 68px;
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    transition: border-color 0.2s ease, background 0.2s ease;
+  }
+  .cortex-lobe:hover { border-color: var(--accent); background: rgba(56, 189, 248, 0.08); }
+  .cortex-lobe.alert { border-color: var(--bad); background: rgba(239, 68, 68, 0.14); }
+  .cortex-lobe-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text);
+  }
+  .cortex-lobe-pct { font-family: var(--mono); font-size: 11px; color: var(--accent); }
+  .cortex-lobe-sub { font-size: 11px; color: var(--muted); font-family: var(--mono); overflow-wrap: anywhere; }
+  .cortex-lobe-bar { height: 4px; background: #0b0f14; border-radius: 99px; overflow: hidden; margin-top: auto; }
+  .cortex-lobe-bar-fill { height: 100%; border-radius: 99px; background: var(--accent); transition: width 0.25s ease; }
+  .cortex-drawers {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+  }
+  @media (max-width: 860px) {
+    .cortex-drawers { grid-template-columns: minmax(0, 1fr); }
+  }
+  .cortex-drawer {
+    background: var(--panel-alt);
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    padding: 0;
+    overflow: hidden;
+  }
+  .cortex-drawer > summary {
+    list-style: none;
+    cursor: pointer;
+    padding: 10px 12px;
+    min-height: 44px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-weight: 600;
+    font-size: 13px;
+    color: var(--text);
+    user-select: none;
+  }
+  .cortex-drawer > summary::-webkit-details-marker { display: none; }
+  .cortex-drawer > summary::after { content: '▾'; color: var(--muted); font-size: 12px; }
+  .cortex-drawer[open] > summary { border-bottom: 1px solid var(--border); background: rgba(56, 189, 248, 0.08); }
+  .cortex-drawer[open] > summary::after { content: '▴'; color: var(--accent); }
+  .cortex-drawer-body {
+    padding: 10px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .g-vision-row {
+    display: flex;
+    gap: 10px;
+    align-items: flex-start;
+    flex-wrap: wrap;
+  }
+  #gremlinPadCanvas {
+    width: 132px;
+    height: 132px;
+    border-radius: 8px;
+    border: 1px solid var(--border-strong);
+    background: #0b0f14;
+    touch-action: none;
+    cursor: crosshair;
+    flex-shrink: 0;
+  }
+  .g-vision-tools {
+    flex: 1 1 140px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+  }
+  .g-presets {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+  }
+  .g-presets .btn { min-width: 40px; min-height: 40px; padding: 6px 8px; }
+  .cortex-journal {
+    background: #0b0f14;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 8px 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    max-height: 165px;
+    overflow: auto;
+  }
+  .cortex-journal-item {
+    display: flex;
+    gap: 7px;
+    align-items: baseline;
+    font-size: 12px;
+    line-height: 1.35;
+    overflow-wrap: anywhere;
+  }
+  .cortex-journal-ts { font-family: var(--mono); font-size: 10.5px; color: var(--muted); flex-shrink: 0; }
+  .cortex-journal-sym { flex-shrink: 0; }
+
 </style>
 </head>
 <body>
@@ -742,8 +888,8 @@
       <div class="brand">
         <div class="brand-mark">NC</div>
         <div>
-          <h1>NeuroCore <span class="badge accent">SNN v1.2</span></h1>
-          <div class="brand-sub">SNN v1.2 · Hors ligne + Web + Gremlin</div>
+          <h1>NeuroCore <span class="badge accent">SNN v1.3</span></h1>
+          <div class="brand-sub">SNN v1.3 · Cerveau complet 5 modules</div>
         </div>
       </div>
       <div class="actions">
@@ -805,6 +951,7 @@
           </div>
           <div class="row" style="gap:6px;">
             <span class="badge accent" id="gremlinMoodBadge">curieuse</span>
+            <span class="badge" id="gremlinCortexBadge" title="Indice d'entraînement réel des 5 modules SNN (pas un QI humain)">Cortex : 0%</span>
             <button class="btn btn-sm" id="btnGremlinAuto" type="button">Autonome : ON</button>
           </div>
         </div>
@@ -866,6 +1013,109 @@
           <div class="bio-stat"><span class="bio-stat-label">Cycles de sommeil</span><span class="bio-stat-val" id="gStatSleep">0</span></div>
         </div>
         <p class="hint" style="margin-top:2px;">Astuce : touche ou caresse directement le Gremlin dans son habitat ! Il suit ton doigt du regard et renforce ses synapses en temps réel.</p>
+      </div>
+    </div>
+
+    <!-- CORTEX 5 LOBES UNIFIÉ -->
+    <div class="card cortex-card" style="margin-top:12px;">
+      <div class="topbar-row" style="gap:6px;">
+        <h2 class="card-title" style="margin:0;">Cortex unifié — 5 lobes SNN en direct</h2>
+        <span class="hint" style="margin:0;">Indice d'entraînement réel (tous modules partagés) : <strong id="cortexIndexText">0 %</strong></span>
+      </div>
+
+      <div class="cortex-grid">
+        <button class="cortex-lobe" id="lobeLang" type="button" data-jump="text">
+          <div class="cortex-lobe-head"><span>💬 Langage</span><span class="cortex-lobe-pct" id="lobeLangPct">0%</span></div>
+          <div class="cortex-lobe-sub" id="lobeLangSub">0 mots · surp. 0.50</div>
+          <div class="cortex-lobe-bar"><div class="cortex-lobe-bar-fill" id="lobeLangBar" style="width:0%;background:#38bdf8;"></div></div>
+        </button>
+        <button class="cortex-lobe" id="lobeVis" type="button" data-jump="patterns">
+          <div class="cortex-lobe-head"><span>👁 Vision</span><span class="cortex-lobe-pct" id="lobeVisPct">0%</span></div>
+          <div class="cortex-lobe-sub" id="lobeVisSub">0 clusters · —</div>
+          <div class="cortex-lobe-bar"><div class="cortex-lobe-bar-fill" id="lobeVisBar" style="width:0%;background:#a78bfa;"></div></div>
+        </button>
+        <button class="cortex-lobe" id="lobeVig" type="button" data-jump="anomaly">
+          <div class="cortex-lobe-head"><span>⚡ Vigilance</span><span class="cortex-lobe-pct" id="lobeVigPct">0%</span></div>
+          <div class="cortex-lobe-sub" id="lobeVigSub">Calme · 0 pts</div>
+          <div class="cortex-lobe-bar"><div class="cortex-lobe-bar-fill" id="lobeVigBar" style="width:0%;background:#f59e0b;"></div></div>
+        </button>
+        <button class="cortex-lobe" id="lobeMot" type="button" data-jump="agent">
+          <div class="cortex-lobe-head"><span>🧭 Motricité</span><span class="cortex-lobe-pct" id="lobeMotPct">0%</span></div>
+          <div class="cortex-lobe-sub" id="lobeMotSub">0 pas · 0 cibles</div>
+          <div class="cortex-lobe-bar"><div class="cortex-lobe-bar-fill" id="lobeMotBar" style="width:0%;background:#22c55e;"></div></div>
+        </button>
+        <button class="cortex-lobe lobe-web" id="lobeWeb" type="button" data-jump="text">
+          <div class="cortex-lobe-head"><span>🌐 Web</span><span class="cortex-lobe-pct" id="lobeWebPct">0%</span></div>
+          <div class="cortex-lobe-sub" id="lobeWebSub">0 page · hors ligne</div>
+          <div class="cortex-lobe-bar"><div class="cortex-lobe-bar-fill" id="lobeWebBar" style="width:0%;background:#2dd4bf;"></div></div>
+        </button>
+      </div>
+
+      <div class="cortex-drawers">
+        <details class="cortex-drawer" id="drawerVision">
+          <summary>👁 Montrer une forme (Vision 12×12)</summary>
+          <div class="cortex-drawer-body">
+            <div class="g-vision-row">
+              <canvas id="gremlinPadCanvas" width="132" height="132" aria-label="Grille 12x12 vision du Gremlin"></canvas>
+              <div class="g-vision-tools">
+                <div class="g-presets">
+                  <button class="btn btn-sm" type="button" data-gshape="+">+</button>
+                  <button class="btn btn-sm" type="button" data-gshape="O">O</button>
+                  <button class="btn btn-sm" type="button" data-gshape="/">/</button>
+                  <button class="btn btn-sm" type="button" data-gshape="T">T</button>
+                  <button class="btn btn-sm" type="button" id="btnGPatClear">Effacer</button>
+                </div>
+                <input id="gPatLabel" type="text" maxlength="20" placeholder="Nom optionnel (ex. Croix)">
+                <div class="row" style="gap:6px;">
+                  <button class="btn btn-sm" id="btnGPatObserve" type="button">Observer</button>
+                  <button class="btn btn-sm btn-primary" id="btnGPatTrain" type="button">Apprendre</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </details>
+
+        <details class="cortex-drawer" id="drawerVigilance">
+          <summary>⚡ Tester vigilance (Anomalies)</summary>
+          <div class="cortex-drawer-body">
+            <div class="row" style="gap:6px;">
+              <button class="btn btn-sm btn-primary" id="btnGAnoCalib" type="button">Calibrer (30 pts)</button>
+              <button class="btn btn-sm btn-good" id="btnGAnoNormal" type="button">Flux normal</button>
+              <button class="btn btn-sm btn-bad" id="btnGAnoSpike" type="button">Pic anomalie</button>
+            </div>
+            <div class="row" style="gap:6px;">
+              <input id="gAnoVal" type="number" step="0.5" value="96" aria-label="Valeur de flux" style="width:92px;">
+              <button class="btn btn-sm" id="btnGAnoPush" type="button">Injecter</button>
+            </div>
+            <label class="check-tap"><input id="chkGAutoVig" type="checkbox"><span>Vigilance auto (capteur interne)</span></label>
+          </div>
+        </details>
+
+        <details class="cortex-drawer" id="drawerWeb">
+          <summary>🌐 Lire le web (WebLearner)</summary>
+          <div class="cortex-drawer-body">
+            <div class="row" style="gap:6px;">
+              <select id="gWebMode" style="width:auto;">
+                <option value="wikipedia" selected>Wikipédia FR</option>
+                <option value="url">URL directe</option>
+              </select>
+              <input id="gWebSeed" type="text" placeholder="Ex. Neurone biologique" style="flex:1 1 120px;min-width:0;">
+            </div>
+            <div class="web-warning" id="gWebHttpWarn" hidden>Attention : cette URL utilise <code>http://</code> (non chiffré). Préférez <code>https://</code>.</div>
+            <div class="row" style="gap:6px;">
+              <button class="btn btn-sm btn-primary" id="btnGWebStart" type="button">Apprendre</button>
+              <button class="btn btn-sm btn-bad" id="btnGWebStop" type="button" disabled>Arrêter</button>
+            </div>
+            <div class="web-status" id="gWebStatus">Hors ligne par défaut. Lancez une lecture à la demande.</div>
+          </div>
+        </details>
+      </div>
+
+      <div>
+        <div class="hint" style="margin:0 0 5px 0;">Journal du cerveau (dernières réactions inter-modules) :</div>
+        <div class="cortex-journal" id="gremlinJournal">
+          <div class="cortex-journal-item"><span class="cortex-journal-sym">✦</span><span>En attente d'une première stimulation (parole, forme 12×12, flux ou web)…</span></div>
+        </div>
       </div>
     </div>
   </section>
@@ -1545,18 +1795,20 @@ brain.importBrain(sauvegarde);</pre>
   }
 
   $('btnPatTrain').addEventListener('click', () => {
-    const res = engine.pattern.trainPattern(padGrid);
+    const res = engine.gremlin.observePattern(padGrid, { train: true });
     showPatResult(res);
     scheduleAutoSave();
     renderPatterns();
+    renderGremlinStats();
     refreshTelemetryAndDiag();
     toast('Motif appris → ' + res.label);
   });
 
   $('btnPatClassify').addEventListener('click', () => {
-    const res = engine.pattern.classify(padGrid);
+    const res = engine.gremlin.observePattern(padGrid, { train: false });
     showPatResult(res);
     renderPatterns();
+    renderGremlinStats();
     refreshTelemetryAndDiag();
   });
 
@@ -1573,10 +1825,11 @@ brain.importBrain(sauvegarde);</pre>
     const demo = window.NeuroCore.generateShapeGrid('+', rng, 0.06);
     padGrid.set(demo);
     drawPad();
-    const res = engine.pattern.classify(padGrid);
+    const res = engine.gremlin.observePattern(padGrid, { train: false });
     showPatResult(res);
     scheduleAutoSave();
     renderPatterns();
+    renderGremlinStats();
     refreshTelemetryAndDiag();
     toast('32 motifs bruités (+, O, /, T) appris sans étiquettes.');
   });
@@ -1645,13 +1898,17 @@ brain.importBrain(sauvegarde);</pre>
   let anoStep = 0;
 
   $('btnAnoBaseline').addEventListener('click', () => {
+    let lastV = 50, lastRec = null;
     for (let i = 0; i < 60; i++) {
       const v = 50 + 8 * Math.sin(anoStep * 0.35) + anoRng.gaussian() * 1.4;
-      engine.anomaly.observe(v, { learn: true });
+      lastRec = engine.anomaly.observe(v, { learn: true });
+      lastV = v;
       anoStep++;
     }
+    if (lastRec) engine.gremlin.observeStreamValue(lastV, lastRec);
     scheduleAutoSave();
     renderAnomaly();
+    renderGremlinStats();
     refreshTelemetryAndDiag();
     toast('60 points normaux appris en ligne.');
   });
@@ -1659,9 +1916,11 @@ brain.importBrain(sauvegarde);</pre>
   $('btnAnoSpike').addEventListener('click', () => {
     const spikeVal = (anoStep % 2 === 0) ? 95.5 : 4.5;
     const rec = engine.anomaly.observe(spikeVal, { learn: true });
+    engine.gremlin.observeStreamValue(spikeVal, rec);
     anoStep++;
     scheduleAutoSave();
     renderAnomaly();
+    renderGremlinStats();
     refreshTelemetryAndDiag();
     toast('Pic ' + spikeVal + ' → surprise ' + rec.surprise.toFixed(2) + (rec.isAnomaly ? ' [ANOMALIE]' : ' [normal]'));
   });
@@ -1670,9 +1929,11 @@ brain.importBrain(sauvegarde);</pre>
     const v = Number($('anoSingleVal').value);
     if (!Number.isFinite(v)) return;
     const rec = engine.anomaly.observe(v, { learn: true });
+    engine.gremlin.observeStreamValue(v, rec);
     anoStep++;
     scheduleAutoSave();
     renderAnomaly();
+    renderGremlinStats();
     refreshTelemetryAndDiag();
     if (rec.isAnomaly) toast('Anomalie détectée sur ' + v + ' !');
   });
@@ -1681,13 +1942,17 @@ brain.importBrain(sauvegarde);</pre>
     const nums = raw.split(/[\s,;]+/).map(Number).filter(Number.isFinite);
     if (nums.length === 0) { toast('Aucun nombre valide détecté.'); return; }
     let flags = 0;
+    let lastCsvV = nums[0], lastCsvR = null;
     for (let i = 0; i < nums.length; i++) {
       const r = engine.anomaly.observe(nums[i], { learn: true });
-      if (r && r.isAnomaly) flags++;
+      if (r && r.isAnomaly) { flags++; engine.gremlin.observeStreamValue(nums[i], r); }
+      lastCsvV = nums[i]; lastCsvR = r;
       anoStep++;
     }
+    if (flags === 0 && lastCsvR) engine.gremlin.observeStreamValue(lastCsvV, lastCsvR);
     scheduleAutoSave();
     renderAnomaly();
+    renderGremlinStats();
     refreshTelemetryAndDiag();
     toast(nums.length + ' valeurs traitées (' + flags + ' anomalies).');
   }
@@ -2009,6 +2274,7 @@ brain.importBrain(sauvegarde);</pre>
     fatiguée: '#94a3b8',
     surprise: '#a78bfa',
     boudeuse: '#f87171',
+    alerte: '#fb7185',
     endormie: '#818cf8',
     calme: '#2dd4bf'
   };
@@ -2057,6 +2323,58 @@ brain.importBrain(sauvegarde);</pre>
     $('gStatSurprise').textContent = b.avgSurprise.toFixed(3);
     $('gStatMem').textContent = b.vocabWords + ' mots · ' + b.webPages + ' p.';
     $('gStatSleep').textContent = String(g.sleepCycles);
+
+    // Cortex 5 lobes + Journal
+    const cx = g.cortex;
+    if (cx) {
+      if ($('gremlinCortexBadge')) $('gremlinCortexBadge').textContent = 'Cortex : ' + cx.indexPct + '%';
+      if ($('cortexIndexText')) $('cortexIndexText').textContent = cx.indexPct + ' %';
+      const L = cx.lobes;
+      $('lobeLangPct').textContent = L.langage.pct + '%';
+      $('lobeLangBar').style.width = L.langage.pct + '%';
+      $('lobeLangSub').textContent = L.langage.vocabWords + ' mots · surp. ' + L.langage.surprise.toFixed(2);
+
+      $('lobeVisPct').textContent = L.vision.pct + '%';
+      $('lobeVisBar').style.width = L.vision.pct + '%';
+      $('lobeVisSub').textContent = L.vision.activeClusters + ' clusters · ' + (L.vision.lastLabel || '—');
+
+      $('lobeVigPct').textContent = L.vigilance.pct + '%';
+      $('lobeVigBar').style.width = L.vigilance.pct + '%';
+      $('lobeVigSub').textContent = (L.vigilance.isAlert ? 'ALERTE !' : 'Calme') + ' · ' + L.vigilance.samples + ' pts (' + L.vigilance.anomalies + ' anom.)';
+      $('lobeVig').classList.toggle('alert', !!L.vigilance.isAlert);
+
+      $('lobeMotPct').textContent = L.motricite.pct + '%';
+      $('lobeMotBar').style.width = L.motricite.pct + '%';
+      $('lobeMotSub').textContent = L.motricite.steps + ' pas · ' + L.motricite.goals + ' cibles (' + (L.motricite.arena === 'rich' ? '9×9' : '7×7') + ')';
+
+      $('lobeWebPct').textContent = L.web.pct + '%';
+      $('lobeWebBar').style.width = L.web.pct + '%';
+      $('lobeWebSub').textContent = L.web.pages + ' page(s) · ' + (L.web.lastTitle ? L.web.lastTitle.slice(0, 22) : 'à la demande');
+
+      if ($('chkGAutoVig')) $('chkGAutoVig').checked = !!(g.vigilanceState && g.vigilanceState.autoVigilance);
+
+      const jBox = $('gremlinJournal');
+      if (jBox) {
+        jBox.replaceChildren();
+        const rows = cx.journal || [];
+        if (!rows.length) {
+          const d = document.createElement('div');
+          d.className = 'cortex-journal-item';
+          d.innerHTML = '<span class="cortex-journal-sym">✦</span><span>En attente d\'une première stimulation (parole, forme 12×12, flux ou web)…</span>';
+          jBox.appendChild(d);
+        } else {
+          rows.forEach((ev) => {
+            const d = document.createElement('div');
+            d.className = 'cortex-journal-item';
+            const ts = document.createElement('span'); ts.className = 'cortex-journal-ts'; ts.textContent = ev.ts || '';
+            const sym = document.createElement('span'); sym.className = 'cortex-journal-sym'; sym.textContent = ev.symbol || '✦';
+            const txt = document.createElement('span'); txt.textContent = ev.text || '';
+            d.append(ts, sym, txt);
+            jBox.appendChild(d);
+          });
+        }
+      }
+    }
   }
 
   function drawGremlinScene(dt) {
@@ -2235,6 +2553,7 @@ brain.importBrain(sauvegarde);</pre>
     let earAngle = -0.35; // curieuse / normale
     if (g.mood === 'joyeuse' || g.mood === 'joueuse') earAngle = -0.52 + Math.sin(gremlinAnimTime * 7) * 0.08;
     else if (g.mood === 'surprise') earAngle = -0.68;
+    else if (g.mood === 'alerte') earAngle = -0.74 + Math.sin(gremlinAnimTime * 16) * 0.06;
     else if (g.mood === 'boudeuse' || g.mood === 'fatiguée') earAngle = 0.25;
     else if (g.sleeping) earAngle = 0.42;
 
@@ -2521,6 +2840,181 @@ brain.importBrain(sauvegarde);</pre>
   $('btnGremlinTalk').addEventListener('click', runGremlinTalk);
   $('gremlinTalkInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); runGremlinTalk(); } });
 
+  // Navigation rapide depuis les 5 lobes du Cortex
+  document.querySelectorAll('.cortex-lobe[data-jump]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const target = btn.dataset.jump;
+      const tabBtn = document.querySelector('.tab-btn[data-tab="' + target + '"]');
+      if (tabBtn) tabBtn.click();
+    });
+  });
+
+  // Mini pad Vision 12x12 intégré au Gremlin
+  const gPadGrid = new Float64Array(144);
+  const gPadCv = $('gremlinPadCanvas');
+  let gPadDrawing = false;
+  function drawGPad() {
+    if (!gPadCv) return;
+    const ctx = gPadCv.getContext('2d');
+    const c = gPadCv.width / 12;
+    ctx.fillStyle = '#0b0f14';
+    ctx.fillRect(0, 0, gPadCv.width, gPadCv.height);
+    for (let y = 0; y < 12; y++) {
+      for (let x = 0; x < 12; x++) {
+        if (gPadGrid[y * 12 + x] > 0.5) {
+          ctx.fillStyle = '#a78bfa';
+          ctx.fillRect(x * c + 1, y * c + 1, c - 2, c - 2);
+        }
+        ctx.strokeStyle = '#1b2432';
+        ctx.strokeRect(x * c, y * c, c, c);
+      }
+    }
+  }
+  function paintGPad(e) {
+    const r = gPadCv.getBoundingClientRect();
+    const x = Math.floor(((e.clientX - r.left) / Math.max(1, r.width)) * 12);
+    const y = Math.floor(((e.clientY - r.top) / Math.max(1, r.height)) * 12);
+    if (x >= 0 && x < 12 && y >= 0 && y < 12) {
+      gPadGrid[y * 12 + x] = 1.0;
+      drawGPad();
+    }
+  }
+  gPadCv.addEventListener('pointerdown', (e) => { gPadDrawing = true; paintGPad(e); });
+  gPadCv.addEventListener('pointermove', (e) => { if (gPadDrawing) paintGPad(e); });
+  gPadCv.addEventListener('pointerup', () => { gPadDrawing = false; });
+  gPadCv.addEventListener('pointercancel', () => { gPadDrawing = false; });
+  drawGPad();
+
+  document.querySelectorAll('[data-gshape]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const shape = btn.dataset.gshape;
+      const g = window.NeuroCore.generateShapeGrid(shape, new window.NeuroCore.SeededRNG(Date.now() & 0xffff), 0.03);
+      gPadGrid.set(g);
+      drawGPad();
+    });
+  });
+  $('btnGPatClear').addEventListener('click', () => { gPadGrid.fill(0); drawGPad(); });
+  $('btnGPatObserve').addEventListener('click', () => {
+    const res = engine.gremlin.observePattern(gPadGrid, { train: false });
+    if (res) {
+      spawnGremlinFloater(res.recognized ? '👁' : '?', gremlinSmoothPos.x, gremlinSmoothPos.y - 0.16, '#a78bfa');
+      renderGremlinStats();
+      renderPatterns();
+      refreshTelemetryAndDiag();
+      toast('Vision : ' + res.label + ' (' + Math.round(res.confidence * 100) + ' %)');
+    }
+  });
+  $('btnGPatTrain').addEventListener('click', () => {
+    const lbl = $('gPatLabel').value.trim();
+    const res = engine.gremlin.observePattern(gPadGrid, { train: true, label: lbl || undefined });
+    if (res) {
+      spawnGremlinFloater('👁', gremlinSmoothPos.x, gremlinSmoothPos.y - 0.16, '#22c55e');
+      renderGremlinStats();
+      renderPatterns();
+      refreshTelemetryAndDiag();
+      scheduleAutoSave();
+      toast('Forme apprise → ' + res.label);
+    }
+  });
+
+  // Tiroir Vigilance intégré au Gremlin
+  $('btnGAnoCalib').addEventListener('click', () => {
+    for (let i = 0; i < 30; i++) {
+      const v = 50 + 7 * Math.sin((anoStep + i) * 0.35) + anoRng.gaussian() * 1.2;
+      const rec = engine.anomaly.observe(v, { learn: true });
+      if (i === 29) engine.gremlin.observeStreamValue(v, rec);
+    }
+    anoStep += 30;
+    renderGremlinStats();
+    renderAnomaly();
+    refreshTelemetryAndDiag();
+    scheduleAutoSave();
+    toast('Vigilance calibrée (30 points normaux).');
+  });
+  $('btnGAnoNormal').addEventListener('click', () => {
+    const v = 50 + 6 * Math.sin(anoStep * 0.35);
+    anoStep++;
+    const res = engine.gremlin.observeStreamValue(v);
+    spawnGremlinFloater('✦', gremlinSmoothPos.x, gremlinSmoothPos.y - 0.15, '#22c55e');
+    renderGremlinStats();
+    renderAnomaly();
+    refreshTelemetryAndDiag();
+    scheduleAutoSave();
+    toast('Flux normal (' + v.toFixed(1) + ') · surprise ' + res.surprise.toFixed(2));
+  });
+  $('btnGAnoSpike').addEventListener('click', () => {
+    const v = (anoStep % 2 === 0) ? 97.5 : 3.5;
+    anoStep++;
+    const res = engine.gremlin.observeStreamValue(v);
+    spawnGremlinFloater('!', gremlinSmoothPos.x, gremlinSmoothPos.y - 0.17, '#fb7185');
+    renderGremlinStats();
+    renderAnomaly();
+    refreshTelemetryAndDiag();
+    scheduleAutoSave();
+    toast('Pic ' + v + ' → surprise ' + res.surprise.toFixed(2) + (res.isAnomaly ? ' [ALERTE]' : ''));
+  });
+  $('btnGAnoPush').addEventListener('click', () => {
+    const v = Number($('gAnoVal').value);
+    if (!Number.isFinite(v)) return;
+    anoStep++;
+    const res = engine.gremlin.observeStreamValue(v);
+    spawnGremlinFloater(res.isAnomaly ? '!' : '✦', gremlinSmoothPos.x, gremlinSmoothPos.y - 0.16, res.isAnomaly ? '#fb7185' : '#38bdf8');
+    renderGremlinStats();
+    renderAnomaly();
+    refreshTelemetryAndDiag();
+    scheduleAutoSave();
+  });
+  $('chkGAutoVig').addEventListener('change', () => {
+    engine.gremlin.setAutoVigilance($('chkGAutoVig').checked);
+    scheduleAutoSave();
+  });
+
+  // Tiroir WebLearner intégré au Gremlin
+  let gWebAbort = null;
+  function updateGWebHttpWarn() {
+    const isUrl = $('gWebMode').value === 'url';
+    const val = $('gWebSeed').value.trim();
+    $('gWebHttpWarn').hidden = !(isUrl && /^http:\/\//i.test(val));
+  }
+  $('gWebMode').addEventListener('change', () => {
+    $('gWebSeed').placeholder = $('gWebMode').value === 'wikipedia' ? 'Ex. Neurone biologique' : 'https://exemple.org/article';
+    updateGWebHttpWarn();
+  });
+  $('gWebSeed').addEventListener('input', updateGWebHttpWarn);
+  $('btnGWebStart').addEventListener('click', async () => {
+    const seed = $('gWebSeed').value.trim();
+    if (!seed) { toast('Indiquez un sujet Wikipédia ou une URL.'); $('gWebSeed').focus(); return; }
+    const mode = $('gWebMode').value;
+    if (mode === 'url' && !/^https?:\/\//i.test(seed)) { toast('Seules les URL http:// et https:// sont acceptées.'); return; }
+    gWebAbort = new AbortController();
+    $('btnGWebStart').disabled = true; $('btnGWebStop').disabled = false;
+    $('gWebStatus').textContent = 'Lecture en cours…';
+    try {
+      const result = await engine.web.crawlAndLearn(seed, {
+        mode, lang: 'fr', maxPages: 2, maxDepth: 0, epochs: 2, delayMs: 200,
+        signal: gWebAbort.signal,
+        onProgress: (ev) => {
+          if (ev.type === 'fetching') $('gWebStatus').textContent = 'Chargement : ' + ev.url;
+          else if (ev.type === 'learned') {
+            $('gWebStatus').textContent = 'Appris : ' + (ev.title || ev.url) + ' (+' + ev.page.words + ' mots)';
+            spawnGremlinFloater('✦', gremlinSmoothPos.x, gremlinSmoothPos.y - 0.16, '#2dd4bf');
+            renderGremlinStats();
+          }
+        }
+      });
+      scheduleAutoSave(); renderSequence(); renderWebHistory(); renderGremlinStats(); refreshTelemetryAndDiag();
+      if (result.aborted) $('gWebStatus').textContent = 'Arrêté (' + result.pagesLearned + ' page(s) conservée(s)).';
+      else if (result.errors.length && !result.pagesLearned) $('gWebStatus').textContent = result.errors.map(x => x.error).join(' · ');
+      else $('gWebStatus').textContent = result.pagesLearned + ' page(s) apprise(s) (+' + result.wordsLearned + ' mots).';
+    } catch (err) {
+      $('gWebStatus').textContent = 'Erreur : ' + (err.message || err);
+    } finally {
+      gWebAbort = null; $('btnGWebStart').disabled = false; $('btnGWebStop').disabled = true;
+    }
+  });
+  $('btnGWebStop').addEventListener('click', () => { if (gWebAbort) gWebAbort.abort(); $('gWebStatus').textContent = 'Arrêt demandé…'; });
+
+
   // Boucle de vie temps réel du Gremlin (SNN tick + animation 60 fps)
   let lastFrameMs = performance.now();
   function gremlinFrame(now) {
@@ -2682,7 +3176,7 @@ brain.importBrain(sauvegarde);</pre>
     }};
     try {
       const result=await engine.web.crawlAndLearn(seed,options);
-      scheduleAutoSave(); renderSequence(); renderWebHistory(); refreshTelemetryAndDiag();
+      scheduleAutoSave(); renderSequence(); renderWebHistory(); renderGremlinStats(); refreshTelemetryAndDiag();
       if(result.aborted) { $('webStatus').textContent='Apprentissage interrompu. '+result.pagesLearned+' page(s) conservée(s).'; $('webLiveBadge').textContent='Interrompu'; }
       else if(result.errors.length&&!result.pagesLearned) $('webStatus').textContent=result.errors.map(x=>x.error).join(' · ');
       else { $('webStatus').textContent=result.pagesLearned+' page(s), '+result.wordsLearned+' mots ; surprise moyenne '+(result.surpriseBeforeMean??'—')+' → '+(result.surpriseAfterMean??'—')+' ; vocabulaire '+result.vocabSize+'.'; if(result.pagesLearned) $('webLiveBadge').textContent='Crawl terminé'; }

@@ -592,10 +592,111 @@ function test8() {
   console.log('');
 }
 
-test7().then(() => {
+
+/* ---------------------------------------------------------------------------
+ * TEST 9 : Gremlin SNN Cerveau complet (5 modules fusionnés + v1.1/v1.2/v1.3)
+ * --------------------------------------------------------------------------- */
+async function test9() {
+  console.log('TEST 9 — Gremlin SNN Cerveau complet (5 modules : Langage, Vision, Vigilance, Motricité, Web)');
+  const eng = new NeuroCoreEngine({ seed: 2026 });
+  const g = eng.gremlin;
+  const rng = new SeededRNG(314);
+
+  // 1. Vision (PatternLearner 12x12 -> Gremlin observePattern)
+  const cross = generateShapeGrid('+', rng, 0.04);
+  const circle = generateShapeGrid('O', rng, 0.04);
+  const vLearn = g.observePattern(cross, { train: true, label: 'Croix' });
+  for (let i = 0; i < 4; i++) g.observePattern(generateShapeGrid('+', rng, 0.05), { train: true });
+  const vRec = g.observePattern(generateShapeGrid('+', rng, 0.05), { train: false });
+  const vNew = g.observePattern(circle, { train: false });
+  const visionOk = vLearn && vRec && vRec.recognized && vRec.label === 'Croix' &&
+    g.visionState.patternsObserved >= 6 && g.visionState.recognizedCount >= 1 &&
+    g.journal.some(j => j.lobe === 'vision');
+
+  // 2. Vigilance (AnomalyDetector -> réflexe d'alerte puis retour au calme)
+  for (let i = 0; i < 35; i++) {
+    g.observeStreamValue(50 + Math.sin(i * 0.35) * 5);
+  }
+  const naBeforeAlert = eng.agent.noradrenaline;
+  const alertRes = g.observeStreamValue(98);
+  const alertTriggered = alertRes.isAnomaly && g.vigilanceState.isAlert && g.mood === 'alerte' &&
+    eng.agent.noradrenaline >= naBeforeAlert && g.journal.some(j => j.lobe === 'vigilance');
+  for (let i = 0; i < 4; i++) g.observeStreamValue(50);
+  const recoveredCalm = !g.vigilanceState.isAlert && g.mood !== 'alerte';
+
+  // 3. Curiosité Web (serveur HTTP local -> WebLearner -> onWebPageLearned -> parole SNN)
+  const http = require('http');
+  const server = http.createServer((req, res) => {
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+    res.end('<html><head><title>Cerveau Gremlin Bio</title></head><body><p>Le gremlin impulsionnel observe les neurones lumineux et retient chaque motif visuel avec curiosite.</p></body></html>');
+  });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  let webOk = false;
+  try {
+    const url = 'http://127.0.0.1:' + server.address().port + '/';
+    const wRes = await eng.web.crawlAndLearn(url, { mode: 'url', maxPages: 1, maxDepth: 0, epochs: 2, delayMs: 0 });
+    const talkAfterWeb = g.talk('le gremlin impulsionnel');
+    webOk = wRes.pagesLearned === 1 && g.webState.pagesNotified >= 1 &&
+      g.webState.lastTitle === 'Cerveau Gremlin Bio' &&
+      eng.sequence.tokenToId.size >= 10 &&
+      talkAfterWeb.reply.length > 0 &&
+      g.journal.some(j => j.lobe === 'web');
+  } finally {
+    await new Promise((r) => server.close(r));
+  }
+
+  // 4. Consolidation multi-modules par sommeil + Indice cortex 5 lobes
+  for (let i = 0; i < 20; i++) g.tick({ learn: true });
+  const sleepAll = g.consolidateSleepAll(5);
+  const cortex = g.getCortexStatus();
+  const sleepMultiOk = sleepAll.vocabWords >= 10 && sleepAll.activeClusters >= 1 &&
+    sleepAll.anomalySamples >= 35 && sleepAll.webPages >= 1 && cortex.indexPct >= 30;
+
+  // 5. Persistance aller-retour v1.3 + rétro-compatibilité v1.2 et v1.1
+  const jsonV13 = eng.exportBrain();
+  const engReload = new NeuroCoreEngine({ seed: 999 });
+  engReload.importBrain(jsonV13);
+  const rtV13Ok = engReload.gremlin.visionState.lastLabel === g.visionState.lastLabel &&
+    engReload.gremlin.vigilanceState.anomaliesDetected === g.vigilanceState.anomaliesDetected &&
+    engReload.gremlin.webState.pagesNotified === g.webState.pagesNotified &&
+    engReload.gremlin.journal.length === g.journal.length &&
+    engReload.gremlin.getCortexStatus().indexPct === cortex.indexPct;
+
+  const objV12 = JSON.parse(jsonV13);
+  objV12.version = '1.2.0';
+  delete objV12.gremlin.visionState;
+  delete objV12.gremlin.vigilanceState;
+  delete objV12.gremlin.webState;
+  delete objV12.gremlin.journal;
+  const engFromV12 = new NeuroCoreEngine({ seed: 888 });
+  engFromV12.importBrain(objV12);
+  const compatV12Ok = engFromV12.gremlin && engFromV12.gremlin.visionState && Array.isArray(engFromV12.gremlin.journal);
+
+  const objV11 = JSON.parse(jsonV13);
+  objV11.version = '1.1.0';
+  delete objV11.gremlin;
+  const engFromV11 = new NeuroCoreEngine({ seed: 777 });
+  engFromV11.importBrain(objV11);
+  const compatV11Ok = engFromV11.gremlin && engFromV11.gremlin.name === 'Gizmo-SNN' && engFromV11.gremlin.getCortexStatus().indexPct > 0;
+
+  console.log('  Cortex 5 lobes : indice=' + cortex.indexPct + '% | Lang=' + cortex.lobes.langage.vocabWords +
+    ' mots | Vis=' + cortex.lobes.vision.activeClusters + ' clusters | Vig=' + cortex.lobes.vigilance.anomalies +
+    ' anom. | Mot=' + cortex.lobes.motricite.steps + ' pas | Web=' + cortex.lobes.web.pages + ' p.');
+  console.log('  Sommeil multi-modules : replayed=' + sleepAll.replayed + ', journal=' + g.journal.length + ' entrées');
+
+  check('Vision : observePattern reconnaît la forme apprise et met à jour le cortex', visionOk, 'label=' + (vRec && vRec.label));
+  check('Vigilance : pic d\'anomalie déclenche alerte (mood=alerte) puis retour au calme', alertTriggered && recoveredCalm, 'surprise=' + alertRes.surprise.toFixed(2));
+  check('Web : page apprise notifie le Gremlin et enrichit sa parole SNN', webOk, g.webState.lastTitle || '');
+  check('Sommeil multi-modules & indice cortex 5 lobes cohérents', sleepMultiOk, 'index=' + cortex.indexPct + '%');
+  check('Persistance v1.3 + rétro-compatibilité v1.2 et v1.1', rtV13Ok && compatV12Ok && compatV11Ok);
+  console.log('');
+}
+
+test7().then(async () => {
   test8();
+  await test9();
   console.log('====================================================================');
-  console.log('  RÉSULTAT GLOBAL : ' + (allPassed ? 'TOUS LES BENCHMARKS RÉUSSIS (8/8)' : 'CERTAINS TESTS ONT ÉCHOUÉ'));
+  console.log('  RÉSULTAT GLOBAL : ' + (allPassed ? 'TOUS LES BENCHMARKS RÉUSSIS (9/9)' : 'CERTAINS TESTS ONT ÉCHOUÉ'));
   console.log('====================================================================');
   process.exit(allPassed ? 0 : 1);
 }).catch((e) => {
