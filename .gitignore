@@ -3,3 +3,10 @@ node_modules/
 local.properties
 *.keystore
 *.jks
+
+# Projet Android généré dans la CI par « npx cap add android »
+android/
+
+# APK produits (ne jamais committer)
+dist/
+*.apk

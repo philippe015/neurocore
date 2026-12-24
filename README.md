@@ -12,6 +12,7 @@ Contrairement à un simple simulateur visuel passif ou à un réseau de neurones
 - `neurocore-app.html` — Application web autonome en un seul fichier HTML hors ligne (avec `neurocore.js` embarqué, zéro CDN, zéro police distante), adaptée mobile et bureau.
 - `learn-web.js` — Outil en ligne de commande Node.js (v1.1) pour apprendre automatiquement depuis des pages web ou Wikipédia.
 - `bench.js` — Suite de 7 benchmarks reproductibles (graine déterministe) mesurant l'auto-apprentissage avant et après plasticité.
+- `package.json`, `package-lock.json`, `capacitor.config.json`, `scripts/patch-android.js`, `.github/workflows/build-apk.yml` — projet Capacitor 7 et workflow GitHub Actions qui compilent l’APK Android sur GitHub (voir la section « Compiler l’APK Android sur GitHub »).
 
 ---
 
@@ -113,3 +114,40 @@ Un navigateur n'autorise la lecture d'une page d'un autre site que si ce site l'
 
 - `www/index.html` et `www/neurocore.js` — fichiers corrigés prêts à remplacer dans le dossier web d'un projet Capacitor (`fr.neurocore.app`).
 - `ANDROID-PATCH.md` — guide d'intégration (`npx cap sync android`), liste complète des correctifs appliqués (14 boutons réactivés, export JSON compatible WebView Android, zones sûres Android / `viewport-fit=cover`, cibles tactiles >= 40 px, favicon intégré, avertissement `http://`, correctif `clearHistory()` en cours de crawl) et recommandations pour le build release.
+
+---
+
+## Compiler l'APK Android sur GitHub (GitHub Actions)
+
+Le workflow `.github/workflows/build-apk.yml` compile l'APK Android directement sur GitHub, sans Android Studio.
+
+**Où télécharger l'APK (sur téléphone, en un toucher) :**
+
+- Release **[NeuroCore v1.1.0 — APK Android](https://github.com/philippe015/neurocore/releases/tag/android-v1.1.0)** : touchez `neurocore-v1.1.0-debug.apk` pour le télécharger, puis ouvrez-le pour l'installer. Le fichier `neurocore-v1.1.0-debug.apk.sha256` donne son empreinte SHA-256.
+- Ou dans l'onglet **Actions** du dépôt, ouvrez la dernière exécution « Build Android APK » et téléchargez l'artefact `neurocore-v1.1.0-debug-apk` (archive zip à décompresser, conservée 30 jours).
+
+Le dépôt étant privé, il faut être connecté au compte GitHub `philippe015`.
+
+**Quand le build se lance :** à chaque push sur `main` qui modifie `www/`, `neurocore.js`, `bench.js`, `package.json`, `package-lock.json`, `capacitor.config.json`, `scripts/` ou le workflow lui-même ; à chaque push d'un tag `v*` ; ou manuellement depuis **Actions > Build Android APK > Run workflow**.
+
+**Étapes du build :**
+
+1. Node.js 20 et JDK 21, puis `npm ci` (Capacitor 7.6.11, versions figées par `package-lock.json`).
+2. `node bench.js` : le build s'arrête si les 7 benchmarks ne réussissent pas.
+3. `npx cap add android` génère le projet Android (le dossier `android/` n'est pas versionné), puis `node scripts/patch-android.js` et `npx cap sync android`.
+4. `./gradlew assembleDebug` (Gradle 8.11.1, Android Gradle Plugin 8.7.2).
+5. L'APK est renommé `neurocore-v1.1.0-debug.apk`, son SHA-256 est calculé, et il est vérifié : `www/index.html` et `www/neurocore.js` embarqués identiques à ceux du dépôt, paquet `fr.neurocore.app`, `versionCode 2`, `versionName 1.1.0`, `minSdk 23`, `targetSdk 35`.
+
+**Réglages appliqués par `scripts/patch-android.js` :** `applicationId "fr.neurocore.app"`, `versionCode 2`, `versionName "1.1.0"`, `minSdkVersion 23`, `compileSdkVersion 35`, `targetSdkVersion 35`, permission `android.permission.INTERNET` conservée, et `android:allowBackup="false"` (l'APK d'origine avait `allowBackup="true"`) pour que le cerveau enregistré ne soit pas copié par les sauvegardes Android. Le script est sans risque s'il est relancé.
+
+**Signature :** l'APK produit est une version *debug*, signée avec la clé de débogage générée sur le serveur GitHub. Cette signature diffère de celle d'un APK compilé localement dans Android Studio et peut changer d'une exécution à l'autre. Si Android refuse d'installer la mise à jour par-dessus l'application existante, **exportez d'abord votre cerveau (Exporter JSON)**, désinstallez l'ancienne version, installez le nouvel APK, puis réimportez le JSON. Pour une distribution stable, il faudrait signer une version *release* avec un keystore conservé dans les secrets GitHub.
+
+**Build local (facultatif, nécessite Android SDK et JDK 21) :**
+
+```bash
+npm ci
+npx cap add android
+node scripts/patch-android.js
+npx cap sync android
+cd android && ./gradlew assembleDebug
+```

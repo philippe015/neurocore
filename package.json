@@ -1,0 +1,20 @@
+{
+  "name": "neurocore",
+  "version": "1.1.0",
+  "private": true,
+  "description": "NeuroCore v1.1 — moteur SNN auto-apprenant, application web et build Android (Capacitor)",
+  "scripts": {
+    "bench": "node bench.js",
+    "cap:add": "npx cap add android",
+    "patch:android": "node scripts/patch-android.js",
+    "sync": "npx cap sync android"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "devDependencies": {
+    "@capacitor/android": "7.6.11",
+    "@capacitor/cli": "7.6.11",
+    "@capacitor/core": "7.6.11"
+  }
+}
