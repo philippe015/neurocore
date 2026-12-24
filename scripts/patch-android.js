@@ -211,8 +211,10 @@ function verify() {
     ['targetSdkVersion ' + SDK.targetSdkVersion, /targetSdkVersion\s*=\s*35\b/.test(v)],
     ['permission INTERNET', m.includes('android.permission.INTERNET')],
     ['allowBackup=false', /android:allowBackup="false"/.test(m)],
+    ['permission CAMERA', m.includes('android.permission.CAMERA')],
+    ['uses-feature camera (optional)', m.includes('android.hardware.camera')],
     ['queries TTS_SERVICE', m.includes('android.intent.action.TTS_SERVICE')],
-    ['GremlinNativePlugin.java présent', pl.includes('@CapacitorPlugin(name = "GremlinNative")')],
+    ['GremlinNativePlugin.java présent', /@CapacitorPlugin\([\s\S]*?name\s*=\s*"GremlinNative"/.test(pl)],
     ['MainActivity.java enregistre GremlinNativePlugin', ma.includes('registerPlugin(GremlinNativePlugin.class)')],
   ];
   for (const [label, ok] of checks) {
