@@ -831,12 +831,166 @@ async function test10() {
   console.log('');
 }
 
+
+/* ---------------------------------------------------------------------------
+ * TEST 11 : Parole du Gremlin (converse, apprentissage dialogue, GremlinVoice)
+ * --------------------------------------------------------------------------- */
+async function test11() {
+  console.log('TEST 11 — Parole du Gremlin (dialogue SNN, réglages voix, GremlinVoice)');
+  const { GremlinVoice } = NeuroCore;
+  const eng = new NeuroCoreEngine({ seed: 1501 });
+  const g = eng.gremlin;
+
+  // 1. Honnêteté quand vocabulaire trop pauvre
+  const lowRes = g.speakSpontaneous();
+  const honestLow = /Apprends-moi encore/i.test(lowRes.reply) && /0\/6/.test(lowRes.reply);
+
+  // 2. Dialogue avec apprentissage activé (défaut)
+  const r1 = g.converse('Bonjour Gremlin, la science des neurones impulsionnels éclaire ta mémoire biologique.');
+  const vocabAfter1 = eng.sequence.tokenToId.size;
+  const r2 = g.converse('la science des neurones', { learn: false });
+  const vocabAfterNoLearn = eng.sequence.tokenToId.size;
+  const replyFromVocab = NeuroCore.SequenceLearner.tokenize(r2.reply).some(tok => eng.sequence.tokenToId.has(tok));
+
+  // 3. Historique de parole borné à 16 entrées + persistance voicePrefs
+  g.setVoicePrefs({ enabled: true, speakOnEvents: true, rate: 1.25, pitch: 1.35, voiceURI: 'fr-FR-test' });
+  for (let i = 0; i < 12; i++) g.converse('les neurones renforcent la mémoire ' + i);
+  const histBounded = g.speechHistory.length === 16;
+
+  const exported = eng.exportBrain();
+  const eng2 = new NeuroCoreEngine({ seed: 999 });
+  eng2.importBrain(exported);
+  const prefsPersisted = eng2.gremlin.voicePrefs.rate === 1.25 &&
+    eng2.gremlin.voicePrefs.pitch === 1.35 &&
+    eng2.gremlin.voicePrefs.speakOnEvents === true &&
+    eng2.gremlin.voicePrefs.voiceURI === 'fr-FR-test' &&
+    eng2.gremlin.speechHistory.length === 16;
+
+  // 4. GremlinVoice avec plugin Android natif simulé (vérifie le routage hybride + état speaking)
+  const spokenCalls = [];
+  const speakingTransitions = [];
+  const mockNative = {
+    isAvailable: async () => ({ available: true, engine: 'android-tts' }),
+    getVoices: async () => ({ voices: [{ name: 'Français Android', lang: 'fr-FR', voiceURI: 'fr-fr-x-mock' }] }),
+    speak: async (opts) => { spokenCalls.push(opts); return { ok: true }; },
+    stop: async () => ({ ok: true })
+  };
+  const voice = new GremlinVoice({
+    nativePlugin: mockNative,
+    onSpeakingChange: (s) => speakingTransitions.push(s)
+  });
+  await voice.ready();
+  const spRes = await voice.speak(r2.reply, { rate: 1.1, pitch: 1.2, voiceURI: 'fr-fr-x-mock' });
+  voice.stop();
+
+  console.log('  Vocabulaire après dialogue : ' + vocabAfter1 + ' mots | réponse SNN : « ' + r2.reply + ' »');
+  console.log('  Moteur vocal simulé : ' + voice.getBackendLabel() + ' (' + voice.voices.length + ' voix)');
+
+  check('Réponse honnête avec compteur exact quand vocabulaire < 6 mots', honestLow, lowRes.reply);
+  check('converse() enrichit SequenceLearner (learn=true) et le laisse intact (learn=false)', vocabAfter1 >= 8 && vocabAfterNoLearn === vocabAfter1 && replyFromVocab);
+  check('Historique de parole borné à 16 et voicePrefs persistés en JSON', histBounded && prefsPersisted);
+  check('GremlinVoice détecte le plugin natif, transmet rate/pitch/voice et gère speaking', spRes.ok && spRes.backend === 'android-native' && spokenCalls.length === 1 && spokenCalls[0].rate === 1.1 && speakingTransitions.includes(true) && speakingTransitions.includes(false));
+  console.log('');
+}
+
+/* ---------------------------------------------------------------------------
+ * TEST 12 : NeuroSaveManager (multi-couches, rotation, checksum, récupération)
+ * --------------------------------------------------------------------------- */
+async function test12() {
+  console.log('TEST 12 — Sauvegarde automatique multi-couches & récupération (NeuroSaveManager)');
+  const { NeuroSaveManager, computeChecksum } = NeuroCore;
+
+  function makeMemAdapter(name, label) {
+    const map = new Map();
+    return {
+      name, label, map,
+      available: () => true,
+      put: async (k, v) => { map.set(k, v); return true; },
+      get: async (k) => map.has(k) ? map.get(k) : null,
+      remove: async (k) => { map.delete(k); }
+    };
+  }
+
+  const adNative = makeMemAdapter('native', 'Android natif');
+  const adIdb = makeMemAdapter('idb', 'IndexedDB');
+  const adLs = makeMemAdapter('ls', 'localStorage');
+
+  const eng = new NeuroCoreEngine({ seed: 1502 });
+  const mgr = new NeuroSaveManager(eng, { adapters: [adNative, adIdb, adLs], debounceMs: 50, periodicMs: 0 });
+
+  // 1. 4 états successifs → vérifie rotation current -> backup_1 -> backup_2 -> backup_3
+  eng.gremlin.name = 'Néo-v1';
+  eng.sequence.learnSequence('premier souvenir neuronal de base dans le cortex', { epochs: 2 });
+  const s1 = await mgr.flushNow({ reason: 'step1' });
+
+  eng.gremlin.name = 'Néo-v2';
+  eng.sequence.learnSequence('deuxieme souvenir sur les synapses impulsionnelles', { epochs: 2 });
+  await mgr.flushNow({ reason: 'step2' });
+
+  eng.gremlin.name = 'Néo-v3';
+  eng.sequence.learnSequence('troisieme souvenir avec vision et vigilance active', { epochs: 2 });
+  await mgr.flushNow({ reason: 'step3' });
+
+  eng.gremlin.name = 'Néo-v4';
+  eng.sequence.learnSequence('quatrieme souvenir complet du gremlin autonome', { epochs: 2 });
+  const s4 = await mgr.flushNow({ reason: 'step4' });
+
+  const snaps = await mgr.listSnapshots();
+  const keysPresent = snaps.map(x => x.key).join(',');
+  const checksumDeterministic = computeChecksum('neurocore-test') === computeChecksum('neurocore-test') &&
+    computeChecksum('neurocore-test') !== computeChecksum('neurocore-test-2');
+
+  // 2. Garde anti-écrasement vide : un cerveau vide ne doit PAS écraser un cerveau riche
+  const emptyEng = new NeuroCoreEngine({ seed: 9999 });
+  const emptyMgr = new NeuroSaveManager(emptyEng, { adapters: [adNative, adIdb, adLs], debounceMs: 50, periodicMs: 0 });
+  const guardedRes = await emptyMgr.flushNow({ reason: 'accidental_empty' });
+
+  // 3. Corruption volontaire de current sur TOUTES les couches → récupération automatique depuis backup_1 !
+  adNative.map.set('current', '{"format":"neurocore-snapshot","checksum":"deadbeef","payload":{"sequence":{},"agent":{}}}');
+  adIdb.map.set('current', '{CORRUPTED_JSON');
+  adLs.map.set('current', '{"format":"neurocore-snapshot","checksum":"00000000","payload":{"sequence":{},"agent":{}}}');
+
+  const recEng = new NeuroCoreEngine({ seed: 777 });
+  const recMgr = new NeuroSaveManager(recEng, { adapters: [adNative, adIdb, adLs], debounceMs: 50, periodicMs: 0 });
+  const recRes = await recMgr.loadBest();
+
+  // 4. Sélection de la source valide la plus récente entre plusieurs couches (ex. localStorage effacé → IDB/Native gagne)
+  adLs.map.clear();
+  const syncEng = new NeuroCoreEngine({ seed: 888 });
+  const syncMgr = new NeuroSaveManager(syncEng, { adapters: [adNative, adIdb, adLs], debounceMs: 50, periodicMs: 0 });
+  const syncRes = await syncMgr.loadBest();
+  const lsAutoRepaired = adLs.map.has('current');
+
+  // 5. Rétro-compatibilité : snapshot brut hérité v1.4 dans localStorage
+  const legacyAd = makeMemAdapter('ls', 'localStorage');
+  const legacyPayload = JSON.parse(eng.exportBrain());
+  legacyPayload.version = '1.4.0';
+  delete legacyPayload.gremlin.voicePrefs;
+  delete legacyPayload.gremlin.speechHistory;
+  legacyAd.map.set('current', JSON.stringify(legacyPayload));
+  const legEng = new NeuroCoreEngine({ seed: 555 });
+  const legMgr = new NeuroSaveManager(legEng, { adapters: [legacyAd], debounceMs: 50, periodicMs: 0 });
+  const legRes = await legMgr.loadBest();
+
+  console.log('  Snapshots actifs : ' + keysPresent + ' | sauvegarde v4 = ' + s4.bytes + ' octets (' + s4.layers.join('+') + ')');
+  console.log('  Récupération après corruption : recovered=' + recRes.recoveredFromBackup + ', from=' + recRes.key + ', nom=' + recEng.gremlin.name);
+
+  check('Rotation complète current + backup_1..3 et checksum FNV-1a déterministe', s1.ok && s4.ok && keysPresent === 'current,backup_1,backup_2,backup_3' && checksumDeterministic);
+  check('Garde anti-écrasement : un cerveau vide ne remplace pas un cerveau riche', !guardedRes.ok && guardedRes.guarded === true);
+  check('Récupération automatique depuis backup_1 lorsque current est corrompu', recRes.restored && recRes.recoveredFromBackup && recRes.hadCorruption && recRes.key === 'backup_1' && recEng.gremlin.name === 'Néo-v3');
+  check('Restauration multi-couches quand localStorage est vide + auto-réparation LS', syncRes.restored && syncEng.gremlin.name === 'Néo-v3' && lsAutoRepaired);
+  check('Rétro-compatibilité sauvegarde brute v1.4 (sans voicePrefs ni enveloppe)', legRes.restored && legEng.gremlin.name === 'Néo-v4' && legEng.gremlin.voicePrefs.enabled === true);
+  console.log('');
+}
+
 test7().then(async () => {
   test8();
   await test9();
   await test10();
+  await test11();
+  await test12();
   console.log('====================================================================');
-  console.log('  RÉSULTAT GLOBAL : ' + (allPassed ? 'TOUS LES BENCHMARKS RÉUSSIS (10/10)' : 'CERTAINS TESTS ONT ÉCHOUÉ'));
+  console.log('  RÉSULTAT GLOBAL : ' + (allPassed ? 'TOUS LES BENCHMARKS RÉUSSIS (12/12)' : 'CERTAINS TESTS ONT ÉCHOUÉ'));
   console.log('====================================================================');
   process.exit(allPassed ? 0 : 1);
 }).catch((e) => {

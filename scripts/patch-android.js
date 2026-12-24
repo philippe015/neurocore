@@ -3,20 +3,16 @@
 
 /**
  * NeuroCore — ajuste le projet Android généré par « npx cap add android ».
- *
- * Exécuté dans la CI GitHub Actions après « npx cap add android » (et avant
- * « npx cap sync android ») ; peut aussi être relancé localement sans risque :
- * le script est idempotent (le relancer ne change plus rien).
+ * Idempotent (le relancer ne change plus rien).
  *
  *  1. Vérifie que www/index.html et www/neurocore.js existent et sont valides.
  *  2. android/app/build.gradle : applicationId "fr.neurocore.app",
- *     versionCode 5, versionName "1.4.0".
+ *     versionCode 6, versionName "1.5.0".
  *  3. android/variables.gradle : minSdkVersion 23, compileSdkVersion 35,
- *     targetSdkVersion 35 (valeurs de l'APK d'origine).
- *  4. android/app/src/main/AndroidManifest.xml : conserve
- *     android.permission.INTERNET et passe android:allowBackup="false".
- *
- * Code de sortie 1 en cas d'erreur (fichier manquant ou motif introuvable).
+ *     targetSdkVersion 35.
+ *  4. android/app/src/main/AndroidManifest.xml : conserve INTERNET,
+ *     android:allowBackup="false", et ajoute <queries> pour TTS_SERVICE.
+ *  5. Installe GremlinNativePlugin.java et l'enregistre dans MainActivity.java.
  */
 
 const fs = require('fs');
@@ -24,8 +20,8 @@ const path = require('path');
 
 const ROOT = path.resolve(__dirname, '..');
 const APP_ID = 'fr.neurocore.app';
-const VERSION_CODE = 5;
-const VERSION_NAME = '1.4.0';
+const VERSION_CODE = 6;
+const VERSION_NAME = '1.5.0';
 const SDK = { minSdkVersion: 23, compileSdkVersion: 35, targetSdkVersion: 35 };
 
 const changes = [];
@@ -42,12 +38,13 @@ function read(rel) {
 
 function writeIfChanged(rel, before, after) {
   if (before !== after) {
-    fs.writeFileSync(path.join(ROOT, rel), after);
+    const full = path.join(ROOT, rel);
+    fs.mkdirSync(path.dirname(full), { recursive: true });
+    fs.writeFileSync(full, after);
     changes.push(rel);
   }
 }
 
-/** Remplace avec un motif ; signale une erreur si le motif est absent. */
 function replaceRequired(rel, text, re, replacement, label) {
   if (!re.test(text)) {
     errors.push(rel + ' : motif introuvable pour ' + label);
@@ -67,12 +64,11 @@ function checkWeb() {
     if (!/<script\s+src=["']neurocore\.js["']/.test(html)) {
       errors.push('www/index.html : <script src="neurocore.js"> introuvable');
     }
-    // Vérifie la syntaxe des scripts intégrés.
     const inline = html.match(/<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/gi) || [];
     inline.forEach((block, i) => {
       const code = block.replace(/^<script[^>]*>/i, '').replace(/<\/script>$/i, '');
       try {
-        new Function(code); // eslint-disable-line no-new-func
+        new Function(code);
       } catch (e) {
         errors.push('www/index.html : erreur de syntaxe dans le script intégré n°' + (i + 1) + ' : ' + e.message);
       }
@@ -131,18 +127,67 @@ function patchManifest() {
   if (!/android\.permission\.INTERNET/.test(t)) {
     if (/<\/manifest>/.test(t)) {
       t = t.replace(/<\/manifest>/, '    <uses-permission android:name="android.permission.INTERNET" />\n</manifest>');
-      console.log(rel + ' : permission INTERNET ajoutée');
     } else {
       errors.push(rel + ' : balise </manifest> introuvable');
     }
   }
+  if (!/android\.intent\.action\.TTS_SERVICE/.test(t)) {
+    const queriesBlock = [
+      '    <queries>',
+      '        <intent>',
+      '            <action android:name="android.intent.action.TTS_SERVICE" />',
+      '        </intent>',
+      '    </queries>',
+      '</manifest>'
+    ].join('\n');
+    if (/<\/manifest>/.test(t)) {
+      t = t.replace(/<\/manifest>/, queriesBlock);
+    } else {
+      errors.push(rel + ' : balise </manifest> introuvable pour <queries> TTS');
+    }
+  }
   writeIfChanged(rel, before, t);
+}
+
+// 5. Plugin natif GremlinNativePlugin.java + MainActivity.java -------------
+function patchNativePlugin() {
+  const srcRel = 'android-native/GremlinNativePlugin.java';
+  const dstRel = 'android/app/src/main/java/fr/neurocore/app/GremlinNativePlugin.java';
+  const src = read(srcRel);
+  if (src === null) return;
+  const dstPath = path.join(ROOT, dstRel);
+  const prevDst = fs.existsSync(dstPath) ? fs.readFileSync(dstPath, 'utf8') : null;
+  writeIfChanged(dstRel, prevDst, src);
+
+  const mainRel = 'android/app/src/main/java/fr/neurocore/app/MainActivity.java';
+  const before = read(mainRel);
+  if (before === null) return;
+  if (!before.includes('registerPlugin(GremlinNativePlugin.class)')) {
+    const patched = [
+      'package fr.neurocore.app;',
+      '',
+      'import android.os.Bundle;',
+      'import com.getcapacitor.BridgeActivity;',
+      '',
+      'public class MainActivity extends BridgeActivity {',
+      '    @Override',
+      '    public void onCreate(Bundle savedInstanceState) {',
+      '        registerPlugin(GremlinNativePlugin.class);',
+      '        super.onCreate(savedInstanceState);',
+      '    }',
+      '}',
+      ''
+    ].join('\n');
+    writeIfChanged(mainRel, before, patched);
+  }
 }
 
 function verify() {
   const g = read('android/app/build.gradle') || '';
   const v = read('android/variables.gradle') || '';
   const m = read('android/app/src/main/AndroidManifest.xml') || '';
+  const ma = read('android/app/src/main/java/fr/neurocore/app/MainActivity.java') || '';
+  const pl = read('android/app/src/main/java/fr/neurocore/app/GremlinNativePlugin.java') || '';
   const checks = [
     ['applicationId ' + APP_ID, g.includes('applicationId "' + APP_ID + '"')],
     ['versionCode ' + VERSION_CODE, new RegExp('versionCode\\s+' + VERSION_CODE + '\\b').test(g)],
@@ -152,6 +197,9 @@ function verify() {
     ['targetSdkVersion ' + SDK.targetSdkVersion, /targetSdkVersion\s*=\s*35\b/.test(v)],
     ['permission INTERNET', m.includes('android.permission.INTERNET')],
     ['allowBackup=false', /android:allowBackup="false"/.test(m)],
+    ['queries TTS_SERVICE', m.includes('android.intent.action.TTS_SERVICE')],
+    ['GremlinNativePlugin.java présent', pl.includes('@CapacitorPlugin(name = "GremlinNative")')],
+    ['MainActivity.java enregistre GremlinNativePlugin', ma.includes('registerPlugin(GremlinNativePlugin.class)')],
   ];
   for (const [label, ok] of checks) {
     console.log((ok ? '  OK   ' : '  FAIL ') + label);
@@ -166,6 +214,7 @@ if (!fs.existsSync(path.join(ROOT, 'android'))) {
   patchAppGradle();
   patchVariables();
   patchManifest();
+  patchNativePlugin();
 }
 
 if (errors.length === 0) {

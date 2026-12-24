@@ -887,6 +887,24 @@
   .web-img-sub { font-size:11px; color:var(--muted); font-family:var(--mono); }
   .web-img-link { font-size:11px; color:var(--accent); text-decoration:none; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; display:block; }
   .web-img-link:hover { text-decoration:underline; }
+  .gremlin-speech.speaking { border-color:rgba(56,189,248,0.85); box-shadow:0 0 0 2px rgba(56,189,248,0.22), 0 0 18px rgba(56,189,248,0.25); }
+  .gremlin-speech-row { display:flex; align-items:flex-start; justify-content:space-between; gap:8px; flex-wrap:wrap; }
+  .gremlin-speech-btns { display:flex; gap:6px; flex:0 0 auto; }
+  .save-pill { font-size:11px; font-family:var(--mono); padding:4px 9px; border-radius:999px; border:1px solid var(--border); background:rgba(15,23,42,0.72); color:var(--muted); display:inline-flex; align-items:center; gap:6px; max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .save-pill.ok { border-color:rgba(34,197,94,0.45); color:#86efac; }
+  .save-pill.dirty { border-color:rgba(245,158,11,0.5); color:#fcd34d; }
+  .save-pill.warn { border-color:rgba(248,113,113,0.55); color:#fca5a5; }
+  .voice-slider-row { display:flex; align-items:center; justify-content:space-between; gap:8px; font-size:12px; color:var(--muted); }
+  .voice-slider-row input[type="range"] { flex:1 1 120px; min-width:80px; accent-color:var(--accent); min-height:36px; }
+  .speech-hist-list { display:flex; flex-direction:column; gap:5px; max-height:150px; overflow-y:auto; padding-right:2px; }
+  .speech-hist-item { font-size:12px; padding:6px 8px; border-radius:8px; border:1px solid var(--border); background:rgba(15,23,42,0.5); line-height:1.35; }
+  .speech-hist-item.user { border-left:3px solid #38bdf8; }
+  .speech-hist-item.gremlin { border-left:3px solid #a78bfa; }
+  .snap-list { display:flex; flex-direction:column; gap:7px; margin-top:6px; }
+  .snap-item { display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; padding:8px 10px; border-radius:10px; border:1px solid var(--border); background:rgba(15,23,42,0.55); }
+  .snap-meta { min-width:0; flex:1 1 170px; }
+  .snap-title { font-size:12px; font-weight:700; color:var(--text); font-family:var(--mono); }
+  .snap-sub { font-size:11px; color:var(--muted); margin-top:2px; }
 </style>
 </head>
 <body>
@@ -897,8 +915,8 @@
       <div class="brand">
         <div class="brand-mark">NC</div>
         <div>
-          <h1>NeuroCore <span class="badge accent">SNN v1.4</span></h1>
-          <div class="brand-sub">SNN v1.4 · Texte, Vision Web &amp; Gremlin</div>
+          <h1>NeuroCore <span class="badge accent">SNN v1.5</span></h1>
+          <div class="brand-sub">SNN v1.5 · Voix du Gremlin, Vision Web &amp; Auto-sauvegarde</div>
         </div>
       </div>
       <div class="actions">
@@ -969,9 +987,22 @@
           <canvas id="gremlinCanvas" aria-label="Habitat interactif du Gremlin SNN"></canvas>
         </div>
 
-        <div class="gremlin-speech" aria-live="polite">
-          <div class="gremlin-speech-text" id="gremlinSpeechText">Bonjour ! Je suis prêt à explorer et apprendre avec mon vrai cerveau SNN.</div>
-          <div class="gremlin-speech-meta" id="gremlinSpeechMeta">Parole SNN réelle · 0 mots en mémoire</div>
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+          <span class="save-pill" id="gremlinSavePill">Auto-sauvegarde · initialisation…</span>
+          <span class="badge" id="gremlinVoicePill">Voix : détection…</span>
+        </div>
+
+        <div class="gremlin-speech" id="gremlinSpeechBox" aria-live="polite">
+          <div class="gremlin-speech-row">
+            <div style="flex:1 1 180px;min-width:0;">
+              <div class="gremlin-speech-text" id="gremlinSpeechText">Bonjour ! Je suis prêt à explorer et apprendre avec mon vrai cerveau SNN.</div>
+              <div class="gremlin-speech-meta" id="gremlinSpeechMeta">Parole SNN réelle · 0 mots en mémoire</div>
+            </div>
+            <div class="gremlin-speech-btns">
+              <button class="btn btn-sm btn-primary" id="btnGremlinSpeakNow" type="button" title="Faire parler le Gremlin depuis sa mémoire SNN">🗣 Parler</button>
+              <button class="btn btn-sm" id="btnGremlinVoiceStop" type="button" title="Arrêter la voix">⏹ Stop</button>
+            </div>
+          </div>
         </div>
 
         <div class="gremlin-actions">
@@ -983,9 +1014,10 @@
         </div>
 
         <div class="gremlin-talk-row">
-          <input id="gremlinTalkInput" type="text" placeholder="Parle-lui ou apprends-lui une phrase…">
-          <button class="btn btn-primary" id="btnGremlinTalk" type="button">Parler</button>
+          <input id="gremlinTalkInput" type="text" placeholder="Parler au Gremlin (ex. Bonjour, j'aime la science)…">
+          <button class="btn btn-primary" id="btnGremlinTalk" type="button">Envoyer &amp; parler</button>
         </div>
+        <label class="check-tap hint" style="margin-top:-2px;"><input id="chkGremlinLearnTalk" type="checkbox" checked><span>Apprendre ce que je lui dis (STDP)</span></label>
       </div>
 
       <div class="card">
@@ -1121,6 +1153,56 @@
             </div>
             <div class="web-status" id="gWebStatus">Hors ligne par défaut. Lancez une lecture à la demande.</div>
             <div class="web-img-gallery" id="gWebGallery" hidden></div>
+          </div>
+        </details>
+
+        <details class="cortex-drawer" id="drawerVoice">
+          <summary>🗣 Voix &amp; Parole du Gremlin</summary>
+          <div class="cortex-drawer-body">
+            <div class="row" style="justify-content:space-between;align-items:center;">
+              <span class="hint">Moteur actif :</span>
+              <span class="badge accent" id="voiceBackendBadge">Détection…</span>
+            </div>
+            <label class="check-tap"><input id="chkVoiceEnabled" type="checkbox" checked><span>Voix ON / OFF</span></label>
+            <label class="check-tap"><input id="chkVoiceEvents" type="checkbox"><span>Parler sur les événements (soin, alerte, web, réveil)</span></label>
+            <label class="check-tap"><input id="chkVoiceBeep" type="checkbox" checked><span>Bip expressif Web Audio (repli si TTS absent)</span></label>
+            <label class="hint">Voix sélectionnée
+              <select id="selVoiceList"><option value="">Automatique (français prioritaire)</option></select>
+            </label>
+            <div class="voice-slider-row">
+              <span>Hauteur (pitch)</span>
+              <input id="rngVoicePitch" type="range" min="0.5" max="2.0" step="0.05" value="1.15">
+              <strong id="valVoicePitch" style="font-family:var(--mono);min-width:34px;text-align:right;">1.15</strong>
+            </div>
+            <div class="voice-slider-row">
+              <span>Débit (rate)</span>
+              <input id="rngVoiceRate" type="range" min="0.5" max="2.0" step="0.05" value="1.00">
+              <strong id="valVoiceRate" style="font-family:var(--mono);min-width:34px;text-align:right;">1.00</strong>
+            </div>
+            <div class="row" style="gap:6px;">
+              <button class="btn btn-sm btn-primary" id="btnVoiceTest" type="button">Tester la voix</button>
+              <button class="btn btn-sm" id="btnVoiceStopDrawer" type="button">Arrêter</button>
+            </div>
+            <div>
+              <div class="hint" style="margin-bottom:4px;">Derniers échanges vocaux :</div>
+              <div class="speech-hist-list" id="gremlinSpeechHistoryList"><div class="hint">Aucun échange enregistré.</div></div>
+            </div>
+          </div>
+        </details>
+
+        <details class="cortex-drawer" id="drawerSave">
+          <summary>💾 Mémoire &amp; Sauvegardes automatiques</summary>
+          <div class="cortex-drawer-body">
+            <div class="hint" id="saveLayersStatus">Couches actives : détection…</div>
+            <div class="row" style="gap:6px;">
+              <button class="btn btn-sm btn-primary" id="btnSaveNowDrawer" type="button">Sauvegarder maintenant</button>
+              <button class="btn btn-sm" id="btnExportDrawer" type="button">Exporter JSON</button>
+              <button class="btn btn-sm" id="btnImportDrawer" type="button">Importer JSON</button>
+            </div>
+            <div>
+              <div class="hint" style="margin-bottom:4px;">Snapshots automatiques (vérifiés par checksum FNV-1a) :</div>
+              <div class="snap-list" id="saveSnapshotsList"><div class="hint">Aucun snapshot encore enregistré.</div></div>
+            </div>
           </div>
         </details>
       </div>
@@ -1445,7 +1527,7 @@ brain.importBrain(sauvegarde);</pre>
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
 
-  const VERSION = '1.4.0';
+  const VERSION = '1.5.0';
 
   function clamp(v, lo, hi) {
     return v < lo ? lo : (v > hi ? hi : v);
@@ -3833,6 +3915,52 @@ brain.importBrain(sauvegarde);</pre>
         pagesNotified: ws.pagesNotified || 0
       };
       this.journal = Array.isArray(o.journal) ? o.journal.slice(-12) : [];
+
+      // Préférences vocales & historique de dialogue (v1.5 — rétro-compatible v1.0-v1.4)
+      const vp = o.voicePrefs || {};
+      this.voicePrefs = {
+        enabled: vp.enabled !== undefined ? !!vp.enabled : true,
+        speakOnEvents: vp.speakOnEvents !== undefined ? !!vp.speakOnEvents : false,
+        learnFromUser: vp.learnFromUser !== undefined ? !!vp.learnFromUser : true,
+        beepFallback: vp.beepFallback !== undefined ? !!vp.beepFallback : true,
+        rate: vp.rate !== undefined ? clamp(Number(vp.rate) || 1.0, 0.5, 2.0) : 1.0,
+        pitch: vp.pitch !== undefined ? clamp(Number(vp.pitch) || 1.15, 0.5, 2.0) : 1.15,
+        voiceURI: typeof vp.voiceURI === 'string' ? vp.voiceURI.slice(0, 160) : ''
+      };
+      this.speechHistory = Array.isArray(o.speechHistory)
+        ? o.speechHistory.slice(-16).map(h => ({
+            ts: h.ts || '',
+            role: h.role === 'user' ? 'user' : 'gremlin',
+            text: String(h.text || '').slice(0, 240),
+            mood: h.mood || '',
+            learnedTokens: h.learnedTokens || 0
+          }))
+        : [];
+    }
+
+    setVoicePrefs(patch) {
+      if (!patch || typeof patch !== 'object') return { ...this.voicePrefs };
+      if (patch.enabled !== undefined) this.voicePrefs.enabled = !!patch.enabled;
+      if (patch.speakOnEvents !== undefined) this.voicePrefs.speakOnEvents = !!patch.speakOnEvents;
+      if (patch.learnFromUser !== undefined) this.voicePrefs.learnFromUser = !!patch.learnFromUser;
+      if (patch.beepFallback !== undefined) this.voicePrefs.beepFallback = !!patch.beepFallback;
+      if (patch.rate !== undefined) this.voicePrefs.rate = clamp(Number(patch.rate) || 1.0, 0.5, 2.0);
+      if (patch.pitch !== undefined) this.voicePrefs.pitch = clamp(Number(patch.pitch) || 1.15, 0.5, 2.0);
+      if (patch.voiceURI !== undefined) this.voicePrefs.voiceURI = String(patch.voiceURI || '').slice(0, 160);
+      return { ...this.voicePrefs };
+    }
+
+    _pushSpeechTurn(role, text, learnedTokens) {
+      const now = new Date();
+      const ts = String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0');
+      this.speechHistory.push({
+        ts,
+        role: role === 'user' ? 'user' : 'gremlin',
+        text: String(text || '').slice(0, 240),
+        mood: this.mood,
+        learnedTokens: learnedTokens || 0
+      });
+      if (this.speechHistory.length > 16) this.speechHistory.shift();
     }
 
     _log(lobe, symbol, text) {
@@ -4103,23 +4231,35 @@ brain.importBrain(sauvegarde);</pre>
      * Compose une parole AUTHENTIQUE uniquement à partir des associations apprises
      * par SequenceLearner (aucune réponse pré-écrite façon LLM).
      */
-    composeSpeech(prompt) {
+    composeSpeech(prompt, opts) {
+      const o = opts || {};
       const seq = this.engine.sequence;
       const vocabSize = seq.tokenToId.size;
       if (vocabSize < 6) {
-        return 'Apprends-moi encore quelques mots ou une page web pour que je puisse te répondre !';
+        return 'Apprends-moi encore quelques mots (' + vocabSize + '/6) ou une page web pour que je puisse te répondre !';
       }
       const tokens = SequenceLearner.tokenize(prompt || '');
       let seedCtx = tokens.filter(t => seq.tokenToId.has(t));
+      // Si la requête n'a pas de mot connu, essaie le dernier concept web ou visuel appris
+      if (seedCtx.length === 0) {
+        const hintStr = [this.webState.lastTitle || '', this.visionState.lastLabel || ''].join(' ');
+        seedCtx = SequenceLearner.tokenize(hintStr).filter(t => seq.tokenToId.has(t)).slice(-2);
+      }
       if (seedCtx.length === 0) {
         const all = seq.idToToken.map(e => e.token);
         seedCtx = all.slice(Math.max(0, all.length - 2));
       }
+      const maxSteps = clamp(o.maxWords || 7, 3, 12);
       const chain = [];
       const seen = new Set();
       let ctx = seedCtx.slice(-3);
-      for (let step = 0; step < 5; step++) {
-        const preds = seq.predictNext(ctx.join(' '), 4);
+      // Si le dernier mot n'a pas encore de successeur synaptique (ex. première phrase), amorce sur le début du contexte connu
+      const probeLast = seq.predictNext(ctx.join(' '), 2);
+      if ((!probeLast || probeLast.length === 0) && seedCtx.length > 1) {
+        ctx = seedCtx.slice(0, Math.min(2, seedCtx.length - 1));
+      }
+      for (let step = 0; step < maxSteps; step++) {
+        const preds = seq.predictNext(ctx.join(' '), 5);
         if (!preds || preds.length === 0) break;
         const pick = preds.find(p => !seen.has(p.token)) || preds[0];
         if (!pick || !pick.token) break;
@@ -4128,18 +4268,50 @@ brain.importBrain(sauvegarde);</pre>
         ctx = ctx.concat([pick.token]).slice(-3);
       }
       if (chain.length === 0) {
-        return 'Apprends-moi encore quelques mots ou une page web pour que je puisse te répondre !';
+        return 'Apprends-moi encore quelques mots (' + vocabSize + '/6) ou une page web pour que je puisse te répondre !';
       }
-      return chain.join(' ');
+      let out = chain.join(' ');
+      if (o.includeContext) {
+        if (this.vigilanceState.isAlert) {
+          out += ' (alerte vigilance !)';
+        } else if (this.visionState.lastLabel && o.mentionVision) {
+          out += ' · vision : ' + this.visionState.lastLabel;
+        }
+      }
+      return out;
     }
 
-    /** Parler / apprendre au Gremlin : injecte dans SequenceLearner et génère une réponse SNN réelle. */
-    talk(text) {
-      const raw = String(text || '').trim();
-      if (!raw) return { reply: this.speech, learnedTokens: 0, surprise: this.engine.sequence.lastSurprise, vocabSize: this.engine.sequence.tokenToId.size };
+    /**
+     * Dialogue complet avec le Gremlin (v1.5) :
+     * - Apprend réellement la phrase si opts.learn !== false (défaut: voicePrefs.learnFromUser)
+     * - Génère une réponse 100 % issue des synapses apprises (SequenceLearner + contexte réel SNN)
+     * - Journalise dans speechHistory (borné à 16 échanges)
+     */
+    converse(userText, opts) {
+      const o = opts || {};
+      const raw = String(userText || '').trim();
+      if (!raw) {
+        return {
+          reply: this.speech,
+          learnedTokens: 0,
+          surprise: this.engine.sequence.lastSurprise,
+          vocabSize: this.engine.sequence.tokenToId.size,
+          learned: false,
+          mood: this.mood
+        };
+      }
       if (this.sleeping) this.sleeping = false;
       this.scoldCooldown = 0;
-      const res = this.engine.sequence.learnSequence(raw, { epochs: 2 });
+
+      const shouldLearn = o.learn !== undefined ? !!o.learn : (this.voicePrefs.learnFromUser !== false);
+      let res = { tokensProcessed: 0, meanSurprise: this.engine.sequence.lastSurprise };
+      if (shouldLearn) {
+        res = this.engine.sequence.learnSequence(raw, { epochs: clamp(o.epochs || 2, 1, 6) });
+      } else if (typeof this.engine.sequence.evaluateSequence === 'function') {
+        const ev = this.engine.sequence.evaluateSequence(raw);
+        if (ev && typeof ev.meanSurprise === 'number') res.meanSurprise = ev.meanSurprise;
+      }
+
       this.interactions.talks++;
       this.affection = clamp(this.affection + 0.05, 0, 1);
       if (res.meanSurprise < 0.35) {
@@ -4154,16 +4326,44 @@ brain.importBrain(sauvegarde);</pre>
         const bonus = res.meanSurprise < 0.5 ? 0.35 : 0.20;
         this.engine.agent.step({ learn: true, manualDopamine: bonus });
       }
-      const reply = this.composeSpeech(raw);
+
+      const reply = this.composeSpeech(raw, { includeContext: true, maxWords: o.maxWords || 7 });
       this.speech = reply;
-      this._emit('talk', res.meanSurprise >= 0.65 ? '✦' : '♪');
-      this._log('langage', '♪', 'Langage : +' + res.tokensProcessed + ' tok. (surprise ' + res.meanSurprise.toFixed(2) + ') → « ' + reply.slice(0, 48) + ' »');
       this.mood = this._computeMood();
+      this._pushSpeechTurn('user', raw, res.tokensProcessed);
+      this._pushSpeechTurn('gremlin', reply, 0);
+      this._emit('talk', res.meanSurprise >= 0.65 ? '✦' : '♪');
+      this._log('langage', '♪', (shouldLearn ? 'Langage : +' + res.tokensProcessed + ' tok. ' : 'Dialogue : ') +
+        '(surprise ' + Number(res.meanSurprise || 0).toFixed(2) + ') → « ' + reply.slice(0, 48) + ' »');
       return {
         reply,
         learnedTokens: res.tokensProcessed,
         surprise: res.meanSurprise,
-        vocabSize: this.engine.sequence.tokenToId.size
+        vocabSize: this.engine.sequence.tokenToId.size,
+        learned: shouldLearn && res.tokensProcessed > 0,
+        mood: this.mood
+      };
+    }
+
+    /** Alias rétro-compatible v1.2-v1.4. */
+    talk(text, opts) {
+      return this.converse(text, opts);
+    }
+
+    /** Parole spontanée 100 % issue du cerveau SNN (sans saisie utilisateur). */
+    speakSpontaneous() {
+      if (this.sleeping) this.sleeping = false;
+      const seed = this.webState.lastTitle || this.visionState.lastLabel || '';
+      const reply = this.composeSpeech(seed, { includeContext: true, mentionVision: !!this.visionState.lastLabel, maxWords: 7 });
+      this.speech = reply;
+      this.mood = this._computeMood();
+      this._pushSpeechTurn('gremlin', reply, 0);
+      this._emit('talk', '♪');
+      this._log('langage', '🗣', 'Parole spontanée → « ' + reply.slice(0, 52) + ' »');
+      return {
+        reply,
+        vocabSize: this.engine.sequence.tokenToId.size,
+        mood: this.mood
       };
     }
 
@@ -4357,6 +4557,8 @@ brain.importBrain(sauvegarde);</pre>
         toy: { ...this.toy },
         lastReaction: { ...this.lastReaction },
         speech: this.speech,
+        voicePrefs: { ...this.voicePrefs },
+        speechHistory: this.speechHistory.slice(-16),
         sleepCycles: this.sleepCycles,
         tickCount: this.tickCount,
         interactions: { ...this.interactions },
@@ -4400,7 +4602,9 @@ brain.importBrain(sauvegarde);</pre>
         visionState: { ...this.visionState },
         vigilanceState: { ...this.vigilanceState },
         webState: { ...this.webState },
-        journal: this.journal.slice(-12)
+        journal: this.journal.slice(-12),
+        voicePrefs: { ...this.voicePrefs },
+        speechHistory: this.speechHistory.slice(-16)
       };
     }
 
@@ -5577,6 +5781,801 @@ brain.importBrain(sauvegarde);</pre>
     return g;
   }
 
+
+  /* =========================================================================
+   * 9. GremlinVoice (v1.5) — Synthèse vocale hybride Android natif / Navigateur / Web Audio
+   *    - 1. Plugin Capacitor natif GremlinNative (android.speech.tts.TextToSpeech)
+   *    - 2. window.speechSynthesis (navigateur / WebView desktop / HTML autonome)
+   *    - 3. Repli gracieux : gazouillis Web Audio API piloté par l'humeur + bulle texte
+   *    - Jamais d'autoplay au chargement : parle uniquement sur appel explicite speak().
+   * ========================================================================= */
+  class GremlinVoice {
+    constructor(opts) {
+      const o = opts || {};
+      this.speaking = false;
+      this.onSpeakingChange = typeof o.onSpeakingChange === 'function' ? o.onSpeakingChange : null;
+      this.onBackendReady = typeof o.onBackendReady === 'function' ? o.onBackendReady : null;
+      this.backend = 'none'; // 'android-native' | 'web-speech' | 'none'
+      this.voices = [];
+      this._audioCtx = null;
+      this._speakTimer = null;
+      this._nativeListenerAttached = false;
+      this._nativePlugin = o.nativePlugin || this._detectNativePlugin();
+      this._initPromise = this._init();
+    }
+
+    _detectNativePlugin() {
+      try {
+        if (typeof window !== 'undefined' && window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.GremlinNative) {
+          return window.Capacitor.Plugins.GremlinNative;
+        }
+      } catch (e) {}
+      return null;
+    }
+
+    _setSpeaking(val) {
+      const next = !!val;
+      if (this.speaking !== next) {
+        this.speaking = next;
+        if (this.onSpeakingChange) {
+          try { this.onSpeakingChange(next); } catch (e) {}
+        }
+      }
+    }
+
+    async _init() {
+      // 1. Essai plugin Android natif (Capacitor)
+      if (this._nativePlugin && typeof this._nativePlugin.isAvailable === 'function') {
+        try {
+          const av = await this._nativePlugin.isAvailable();
+          if (av && av.available) {
+            this.backend = 'android-native';
+            if (typeof this._nativePlugin.addListener === 'function' && !this._nativeListenerAttached) {
+              this._nativeListenerAttached = true;
+              try {
+                this._nativePlugin.addListener('ttsState', (ev) => {
+                  if (ev && ev.state === 'start') this._setSpeaking(true);
+                  else if (ev && (ev.state === 'done' || ev.state === 'error' || ev.state === 'stop')) this._setSpeaking(false);
+                });
+              } catch (e) {}
+            }
+            await this.refreshVoices();
+            if (this.onBackendReady) try { this.onBackendReady(this.getStatus()); } catch (e) {}
+            return;
+          }
+        } catch (e) {}
+      }
+
+      // 2. Essai window.speechSynthesis
+      if (typeof window !== 'undefined' && 'speechSynthesis' in window && typeof window.SpeechSynthesisUtterance === 'function') {
+        this.backend = 'web-speech';
+        await this.refreshVoices();
+        try {
+          window.speechSynthesis.onvoiceschanged = () => {
+            this.refreshVoices().then(() => {
+              if (this.onBackendReady) try { this.onBackendReady(this.getStatus()); } catch (e) {}
+            });
+          };
+        } catch (e) {}
+        if (this.onBackendReady) try { this.onBackendReady(this.getStatus()); } catch (e) {}
+        return;
+      }
+
+      // 3. Fallback texte / Web Audio
+      this.backend = 'none';
+      if (this.onBackendReady) try { this.onBackendReady(this.getStatus()); } catch (e) {}
+    }
+
+    async ready() {
+      await this._initPromise;
+      return this.getStatus();
+    }
+
+    getBackendLabel() {
+      if (this.backend === 'android-native') return 'Voix Android native';
+      if (this.backend === 'web-speech') return 'Voix navigateur';
+      return 'Mode texte / bip audio';
+    }
+
+    getStatus() {
+      return {
+        backend: this.backend,
+        label: this.getBackendLabel(),
+        speaking: this.speaking,
+        voiceCount: this.voices.length
+      };
+    }
+
+    async refreshVoices() {
+      if (this.backend === 'android-native' && this._nativePlugin && typeof this._nativePlugin.getVoices === 'function') {
+        try {
+          const res = await this._nativePlugin.getVoices();
+          const list = Array.isArray(res && res.voices) ? res.voices : [];
+          this.voices = list.map(v => ({
+            name: String(v.name || v.voiceURI || 'Voix Android'),
+            lang: String(v.lang || 'fr-FR'),
+            voiceURI: String(v.voiceURI || v.name || '')
+          }));
+          return this.voices;
+        } catch (e) {
+          this.voices = [];
+          return this.voices;
+        }
+      }
+      if (this.backend === 'web-speech' && typeof window !== 'undefined' && window.speechSynthesis) {
+        try {
+          const raw = window.speechSynthesis.getVoices() || [];
+          const sorted = raw.slice().sort((a, b) => {
+            const af = /^fr/i.test(a.lang || '') ? 0 : 1;
+            const bf = /^fr/i.test(b.lang || '') ? 0 : 1;
+            return af - bf;
+          });
+          this.voices = sorted.map(v => ({
+            name: String(v.name || 'Voix'),
+            lang: String(v.lang || ''),
+            voiceURI: String(v.voiceURI || v.name || '')
+          }));
+          return this.voices;
+        } catch (e) {
+          this.voices = [];
+          return this.voices;
+        }
+      }
+      this.voices = [];
+      return this.voices;
+    }
+
+    playExpressiveBeep(mood, da, na) {
+      try {
+        if (typeof window === 'undefined') return false;
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) return false;
+        if (!this._audioCtx) this._audioCtx = new AC();
+        const ctx = this._audioCtx;
+        if (ctx.state === 'suspended' && typeof ctx.resume === 'function') ctx.resume().catch(() => {});
+        const now = ctx.currentTime;
+        const baseFreq = mood === 'alerte' ? 640
+          : (mood === 'joyeuse' || mood === 'joueuse') ? 520
+          : mood === 'boudeuse' ? 280
+          : mood === 'endormie' ? 240
+          : 410;
+        const mod = clamp(Number(da) || 0, -1, 1) * 55 + clamp(Number(na) || 0, 0, 1) * 45;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = mood === 'alerte' ? 'triangle' : 'sine';
+        osc.frequency.setValueAtTime(Math.max(180, baseFreq + mod), now);
+        osc.frequency.exponentialRampToValueAtTime(Math.max(160, baseFreq + mod + (mood === 'boudeuse' ? -60 : 95)), now + 0.14);
+        gain.gain.setValueAtTime(0.001, now);
+        gain.gain.exponentialRampToValueAtTime(0.08, now + 0.025);
+        gain.gain.exponentialRampToValueAtTime(0.0008, now + 0.19);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.21);
+        return true;
+      } catch (e) {
+        return false;
+      }
+    }
+
+    stop() {
+      clearTimeout(this._speakTimer);
+      this._speakTimer = null;
+      if (this.backend === 'android-native' && this._nativePlugin && typeof this._nativePlugin.stop === 'function') {
+        try { this._nativePlugin.stop(); } catch (e) {}
+      } else if (this.backend === 'web-speech' && typeof window !== 'undefined' && window.speechSynthesis) {
+        try { window.speechSynthesis.cancel(); } catch (e) {}
+      }
+      this._setSpeaking(false);
+    }
+
+    async speak(text, opts) {
+      await this._initPromise;
+      const clean = String(text || '').replace(/\s+/g, ' ').trim();
+      if (!clean) return { ok: false, backend: this.backend, reason: 'empty' };
+      const o = opts || {};
+      const rate = clamp(Number(o.rate) || 1.0, 0.5, 2.0);
+      const pitch = clamp(Number(o.pitch) || 1.15, 0.5, 2.0);
+      const lang = o.lang || 'fr-FR';
+      const voiceURI = o.voiceURI || '';
+      const mood = o.mood || 'curieuse';
+      const beepFallback = o.beepFallback !== undefined ? !!o.beepFallback : true;
+
+      this.stop();
+
+      // 1. Android natif
+      if (this.backend === 'android-native' && this._nativePlugin && typeof this._nativePlugin.speak === 'function') {
+        try {
+          this._setSpeaking(true);
+          const estMs = Math.max(900, Math.min(12000, Math.round((clean.length * 68) / rate) + 500));
+          this._speakTimer = setTimeout(() => this._setSpeaking(false), estMs);
+          await this._nativePlugin.speak({ text: clean, lang, rate, pitch, voice: voiceURI });
+          return { ok: true, backend: 'android-native' };
+        } catch (e) {
+          this._setSpeaking(false);
+        }
+      }
+
+      // 2. Navigateur speechSynthesis
+      if (this.backend === 'web-speech' && typeof window !== 'undefined' && window.speechSynthesis) {
+        try {
+          const utt = new window.SpeechSynthesisUtterance(clean);
+          utt.lang = lang;
+          utt.rate = rate;
+          utt.pitch = pitch;
+          const allVoices = window.speechSynthesis.getVoices() || [];
+          let chosen = null;
+          if (voiceURI) chosen = allVoices.find(v => v.voiceURI === voiceURI || v.name === voiceURI) || null;
+          if (!chosen) chosen = allVoices.find(v => /^fr[-_]?FR/i.test(v.lang || '')) || allVoices.find(v => /^fr/i.test(v.lang || '')) || null;
+          if (chosen) utt.voice = chosen;
+
+          const estMs = Math.max(850, Math.min(12000, Math.round((clean.length * 65) / rate) + 450));
+          const startedAt = Date.now();
+          let started = false;
+          this._setSpeaking(true);
+          this._speakTimer = setTimeout(() => this._setSpeaking(false), estMs);
+          utt.onstart = () => { started = true; this._setSpeaking(true); };
+          utt.onend = () => { clearTimeout(this._speakTimer); this._setSpeaking(false); };
+          utt.onerror = () => {
+            clearTimeout(this._speakTimer);
+            if (!started && (Date.now() - startedAt) < 250) {
+              if (beepFallback) this.playExpressiveBeep(mood, o.da, o.na);
+              const fallbackDur = Math.max(650, Math.min(2600, clean.length * 36));
+              this._setSpeaking(true);
+              this._speakTimer = setTimeout(() => this._setSpeaking(false), fallbackDur);
+            } else {
+              this._setSpeaking(false);
+            }
+          };
+          window.speechSynthesis.speak(utt);
+          return { ok: true, backend: 'web-speech' };
+        } catch (e) {
+          this._setSpeaking(false);
+        }
+      }
+
+      // 3. Repli gracieux : bip expressif Web Audio + animation bouche courte
+      const beeped = beepFallback ? this.playExpressiveBeep(mood, o.da, o.na) : false;
+      this._setSpeaking(true);
+      const dur = Math.max(550, Math.min(2600, clean.length * 36));
+      this._speakTimer = setTimeout(() => this._setSpeaking(false), dur);
+      return { ok: true, backend: beeped ? 'web-audio-beep' : 'text-only' };
+    }
+  }
+
+  /* =========================================================================
+   * 10. NeuroSaveManager (v1.5) — Sauvegarde automatique multi-couches & intégrité
+   *     Couche 1 : IndexedDB (neurocore-db / snapshots)
+   *     Couche 2 : localStorage (miroir rapide + rétro-compat neurocore_brain_v1)
+   *     Couche 3 : Fichier interne Android natif (GremlinNativePlugin, atomique)
+   *     Rotation current -> backup_1 -> backup_2 -> backup_3, checksum FNV-1a,
+   *     garde anti-écrasement vide et récupération automatique si current corrompu.
+   * ========================================================================= */
+  function computeChecksum(str) {
+    const s = String(str || '');
+    let h = 0x811c9dc5;
+    for (let i = 0; i < s.length; i++) {
+      h ^= s.charCodeAt(i);
+      h = Math.imul(h, 0x01000193) >>> 0;
+    }
+    return ('00000000' + (h >>> 0).toString(16)).slice(-8);
+  }
+
+  class NeuroSaveManager {
+    constructor(engine, opts) {
+      const o = opts || {};
+      this.engine = engine;
+      this.dbName = o.dbName || 'neurocore-db';
+      this.storeName = o.storeName || 'snapshots';
+      this.lsPrefix = o.lsPrefix || 'neurocore_snap_';
+      this.legacyLsKey = o.legacyLsKey || 'neurocore_brain_v1';
+      this.debounceMs = o.debounceMs !== undefined ? o.debounceMs : 1200;
+      this.periodicMs = o.periodicMs !== undefined ? o.periodicMs : 30000;
+      this.keys = ['current', 'backup_1', 'backup_2', 'backup_3'];
+      this.onStatusChange = typeof o.onStatusChange === 'function' ? o.onStatusChange : null;
+
+      // Adaptateurs injectables (pour tests Node.js déterministes) ou auto-détectés
+      this.adapters = o.adapters || this._createDefaultAdapters(o.nativePlugin);
+
+      this.dirty = false;
+      this._debounceTimer = null;
+      this._periodicTimer = null;
+      this._saving = false;
+      this._lastChecksum = null;
+      this._lastSavedAt = null;
+      this._lastLayers = [];
+      this._lastRecovery = null;
+    }
+
+    _createDefaultAdapters(injectedNative) {
+      const list = [];
+      // Couche Android native (Capacitor GremlinNativePlugin)
+      let nativePlugin = injectedNative || null;
+      if (!nativePlugin) {
+        try {
+          if (typeof window !== 'undefined' && window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.GremlinNative) {
+            nativePlugin = window.Capacitor.Plugins.GremlinNative;
+          }
+        } catch (e) {}
+      }
+      if (nativePlugin && typeof nativePlugin.saveBackup === 'function' && typeof nativePlugin.loadBackup === 'function') {
+        list.push({
+          name: 'native',
+          label: 'Android natif',
+          available: () => true,
+          put: async (key, json) => {
+            await nativePlugin.saveBackup({ key, json });
+            return true;
+          },
+          get: async (key) => {
+            const res = await nativePlugin.loadBackup({ key });
+            return (res && res.found && typeof res.json === 'string') ? res.json : null;
+          },
+          remove: async (key) => {
+            if (typeof nativePlugin.deleteBackup === 'function') await nativePlugin.deleteBackup({ key });
+          }
+        });
+      }
+
+      // Couche IndexedDB
+      if (typeof indexedDB !== 'undefined') {
+        const dbName = this.dbName;
+        const storeName = this.storeName;
+        let dbPromise = null;
+        const openDb = () => {
+          if (dbPromise) return dbPromise;
+          dbPromise = new Promise((resolve, reject) => {
+            try {
+              const req = indexedDB.open(dbName, 1);
+              req.onupgradeneeded = () => {
+                const db = req.result;
+                if (!db.objectStoreNames.contains(storeName)) {
+                  db.createObjectStore(storeName);
+                }
+              };
+              req.onsuccess = () => resolve(req.result);
+              req.onerror = () => reject(req.error || new Error('IndexedDB open error'));
+            } catch (e) { reject(e); }
+          });
+          return dbPromise;
+        };
+        list.push({
+          name: 'idb',
+          label: 'IndexedDB',
+          available: () => true,
+          put: async (key, json) => {
+            const db = await openDb();
+            return new Promise((resolve, reject) => {
+              const tx = db.transaction(storeName, 'readwrite');
+              tx.objectStore(storeName).put(json, key);
+              tx.oncomplete = () => resolve(true);
+              tx.onerror = () => reject(tx.error || new Error('IDB put error'));
+            });
+          },
+          get: async (key) => {
+            const db = await openDb();
+            return new Promise((resolve, reject) => {
+              const tx = db.transaction(storeName, 'readonly');
+              const req = tx.objectStore(storeName).get(key);
+              req.onsuccess = () => resolve(typeof req.result === 'string' ? req.result : null);
+              req.onerror = () => reject(req.error || new Error('IDB get error'));
+            });
+          },
+          remove: async (key) => {
+            const db = await openDb();
+            return new Promise((resolve, reject) => {
+              const tx = db.transaction(storeName, 'readwrite');
+              tx.objectStore(storeName).delete(key);
+              tx.oncomplete = () => resolve(true);
+              tx.onerror = () => reject(tx.error || new Error('IDB delete error'));
+            });
+          }
+        });
+      }
+
+      // Couche localStorage (miroir synchrone rapide)
+      if (typeof localStorage !== 'undefined') {
+        const prefix = this.lsPrefix;
+        const legacyKey = this.legacyLsKey;
+        list.push({
+          name: 'ls',
+          label: 'localStorage',
+          sync: true,
+          available: () => true,
+          put: async (key, json) => {
+            localStorage.setItem(prefix + key, json);
+            if (key === 'current') {
+              try {
+                const parsed = JSON.parse(json);
+                if (parsed && parsed.payload) {
+                  localStorage.setItem(legacyKey, JSON.stringify(parsed.payload));
+                }
+              } catch (e) {}
+            }
+            return true;
+          },
+          putSync: (key, json) => {
+            try {
+              localStorage.setItem(prefix + key, json);
+              if (key === 'current') {
+                const parsed = JSON.parse(json);
+                if (parsed && parsed.payload) localStorage.setItem(legacyKey, JSON.stringify(parsed.payload));
+              }
+              return true;
+            } catch (e) { return false; }
+          },
+          get: async (key) => {
+            const raw = localStorage.getItem(prefix + key);
+            if (raw) return raw;
+            if (key === 'current') return localStorage.getItem(legacyKey);
+            return null;
+          },
+          remove: async (key) => {
+            localStorage.removeItem(prefix + key);
+            if (key === 'current') localStorage.removeItem(legacyKey);
+          }
+        });
+      }
+
+      return list;
+    }
+
+    _emitStatus(state, extra) {
+      if (this.onStatusChange) {
+        try {
+          this.onStatusChange({
+            state,
+            dirty: this.dirty,
+            savedAt: this._lastSavedAt,
+            layers: this._lastLayers.slice(),
+            recovery: this._lastRecovery,
+            ...(extra || {})
+          });
+        } catch (e) {}
+      }
+    }
+
+    static summarizePayload(payload) {
+      const p = payload || {};
+      const words = p.sequence && Array.isArray(p.sequence.idToToken) ? p.sequence.idToToken.length : 0;
+      const patterns = p.pattern && typeof p.pattern.patternsSeen === 'number' ? p.pattern.patternsSeen : 0;
+      const webPages = p.web && Array.isArray(p.web.history) ? p.web.history.length : 0;
+      const webImages = p.web && Array.isArray(p.web.images) ? p.web.images.length : 0;
+      const agentEpisodes = p.agent && typeof p.agent.steps === 'number' ? p.agent.steps : 0;
+      const gremlinName = p.gremlin && typeof p.gremlin.name === 'string' ? p.gremlin.name : 'Gizmo-SNN';
+      return { words, patterns, webPages, webImages, agentEpisodes, gremlinName };
+    }
+
+    static computeRichness(summary) {
+      if (!summary) return 0;
+      return (summary.words || 0) +
+        (summary.patterns || 0) * 3 +
+        (summary.webPages || 0) * 10 +
+        (summary.webImages || 0) * 5 +
+        Math.floor((summary.agentEpisodes || 0) / 10);
+    }
+
+    buildSnapshot(reason) {
+      const payloadJson = this.engine.exportBrain();
+      const payload = JSON.parse(payloadJson);
+      const canonical = JSON.stringify(payload);
+      const checksum = computeChecksum(canonical);
+      const summary = NeuroSaveManager.summarizePayload(payload);
+      const snap = {
+        format: 'neurocore-snapshot',
+        version: VERSION,
+        savedAt: Date.now(),
+        reason: reason || 'auto',
+        checksum,
+        summary,
+        payload
+      };
+      return { snap, json: JSON.stringify(snap) };
+    }
+
+    static validateSnapshot(raw) {
+      if (!raw) return { valid: false, reason: 'empty' };
+      let obj = raw;
+      if (typeof raw === 'string') {
+        try { obj = JSON.parse(raw); } catch (e) { return { valid: false, reason: 'json_parse' }; }
+      }
+      if (!obj || typeof obj !== 'object') return { valid: false, reason: 'not_object' };
+
+      // Format enveloppe v1.5
+      if (obj.format === 'neurocore-snapshot') {
+        if (!obj.payload || typeof obj.payload !== 'object' || !obj.payload.sequence || !obj.payload.agent) {
+          return { valid: false, reason: 'invalid_payload' };
+        }
+        const canonical = JSON.stringify(obj.payload);
+        const expected = computeChecksum(canonical);
+        if (typeof obj.checksum !== 'string' || obj.checksum !== expected) {
+          return { valid: false, reason: 'checksum_mismatch', expected, got: obj.checksum };
+        }
+        return {
+          valid: true,
+          legacy: false,
+          savedAt: Number(obj.savedAt) || 0,
+          checksum: obj.checksum,
+          summary: obj.summary || NeuroSaveManager.summarizePayload(obj.payload),
+          reason: obj.reason || 'auto',
+          payload: obj.payload,
+          snapshot: obj
+        };
+      }
+
+      // Format brut hérité v1.0–v1.4 (rétro-compatibilité)
+      if (obj.sequence && obj.pattern && obj.anomaly && obj.agent) {
+        const canonical = JSON.stringify(obj);
+        return {
+          valid: true,
+          legacy: true,
+          savedAt: obj.exportedAt ? Date.parse(obj.exportedAt) || 1 : 1,
+          checksum: computeChecksum(canonical),
+          summary: NeuroSaveManager.summarizePayload(obj),
+          reason: 'legacy',
+          payload: obj,
+          snapshot: obj
+        };
+      }
+      return { valid: false, reason: 'unknown_format' };
+    }
+
+    async _readKeyBest(key) {
+      let best = null;
+      let sawCorrupted = false;
+      for (const ad of this.adapters) {
+        if (!ad.available()) continue;
+        try {
+          const raw = await ad.get(key);
+          if (!raw) continue;
+          const v = NeuroSaveManager.validateSnapshot(raw);
+          if (v.valid) {
+            if (!best || v.savedAt > best.savedAt) {
+              best = { ...v, source: ad.name, sourceLabel: ad.label, bytes: raw.length, raw };
+            }
+          } else {
+            sawCorrupted = true;
+          }
+        } catch (e) {}
+      }
+      return { best, sawCorrupted };
+    }
+
+    async _writeAllLayers(key, json) {
+      const okLayers = [];
+      for (const ad of this.adapters) {
+        if (!ad.available()) continue;
+        try {
+          await ad.put(key, json);
+          okLayers.push(ad.name);
+        } catch (e) {}
+      }
+      return okLayers;
+    }
+
+    async _rotateSnapshots(existingCurrentRaw) {
+      if (!existingCurrentRaw) return;
+      const b2 = await this._readKeyBest('backup_2');
+      const b1 = await this._readKeyBest('backup_1');
+      if (b2.best && b2.best.raw) await this._writeAllLayers('backup_3', b2.best.raw);
+      if (b1.best && b1.best.raw) await this._writeAllLayers('backup_2', b1.best.raw);
+      await this._writeAllLayers('backup_1', existingCurrentRaw);
+    }
+
+    markDirty() {
+      this.dirty = true;
+      this._emitStatus('dirty');
+      clearTimeout(this._debounceTimer);
+      this._debounceTimer = setTimeout(() => {
+        this.flushNow({ reason: 'auto' });
+      }, this.debounceMs);
+    }
+
+    startPeriodicSafetyNet() {
+      this.stopPeriodicSafetyNet();
+      if (this.periodicMs > 0) {
+        this._periodicTimer = setInterval(() => {
+          if (this.dirty) this.flushNow({ reason: 'periodic' });
+        }, this.periodicMs);
+      }
+    }
+
+    stopPeriodicSafetyNet() {
+      if (this._periodicTimer) {
+        clearInterval(this._periodicTimer);
+        this._periodicTimer = null;
+      }
+    }
+
+    /** Flush synchrone rapide (localStorage) pour beforeunload/pagehide, + async complet. */
+    flushSyncFallback() {
+      if (!this.dirty) return false;
+      try {
+        const { snap, json } = this.buildSnapshot('unload');
+        const ls = this.adapters.find(a => a.sync && typeof a.putSync === 'function');
+        if (ls) {
+          const ok = ls.putSync('current', json);
+          if (ok) {
+            this._lastSavedAt = snap.savedAt;
+            this._lastChecksum = snap.checksum;
+          }
+          return ok;
+        }
+      } catch (e) {}
+      return false;
+    }
+
+    async flushNow(opts) {
+      const o = opts || {};
+      clearTimeout(this._debounceTimer);
+      this._debounceTimer = null;
+      if (this._saving) return { ok: false, reason: 'busy' };
+      this._saving = true;
+      try {
+        const { snap, json } = this.buildSnapshot(o.reason || 'auto');
+        const newRichness = NeuroSaveManager.computeRichness(snap.summary);
+
+        // Vérifie l'existant pour rotation + garde anti-écrasement vide
+        const cur = await this._readKeyBest('current');
+        if (cur.best && !o.force) {
+          const oldRichness = NeuroSaveManager.computeRichness(cur.best.summary);
+          if (oldRichness >= 6 && newRichness === 0) {
+            this._emitStatus('guarded', { message: 'Garde anti-écrasement : cerveau vide refusé.' });
+            return { ok: false, guarded: true, reason: 'empty_overwrite_blocked' };
+          }
+        }
+
+        // Rotation automatique si current existait et a changé (ou rotation forcée avant import/reset)
+        if (cur.best && cur.best.raw && (o.forceRotate || cur.best.checksum !== snap.checksum)) {
+          await this._rotateSnapshots(cur.best.raw);
+        }
+
+        const okLayers = await this._writeAllLayers('current', json);
+        if (okLayers.length > 0) {
+          this.dirty = false;
+          this._lastChecksum = snap.checksum;
+          this._lastSavedAt = snap.savedAt;
+          this._lastLayers = okLayers;
+          this._emitStatus('saved', { bytes: json.length, checksum: snap.checksum, summary: snap.summary });
+          return { ok: true, layers: okLayers, savedAt: snap.savedAt, checksum: snap.checksum, bytes: json.length, summary: snap.summary };
+        }
+        this._emitStatus('error', { message: 'Aucune couche de stockage disponible.' });
+        return { ok: false, reason: 'no_storage' };
+      } finally {
+        this._saving = false;
+      }
+    }
+
+    /** Sauvegarde de secours forcée avant une action destructive (Import JSON / Réinitialisation). */
+    async backupBeforeAction(actionName) {
+      const cur = await this._readKeyBest('current');
+      if (cur.best && cur.best.raw) {
+        await this._rotateSnapshots(cur.best.raw);
+        return { ok: true, action: actionName || 'pre_action' };
+      }
+      return this.flushNow({ reason: 'pre_' + (actionName || 'action'), force: true, forceRotate: true });
+    }
+
+    /**
+     * Charge le meilleur snapshot valide parmi toutes les couches (Native, IDB, LS).
+     * Si current est corrompu, restaure automatiquement le dernier backup_1..3 sain !
+     */
+    async loadBest() {
+      const cur = await this._readKeyBest('current');
+      if (cur.best) {
+        const ok = this.engine.importBrain(cur.best.payload);
+        if (ok) {
+          this.dirty = false;
+          this._lastChecksum = cur.best.checksum;
+          this._lastSavedAt = cur.best.savedAt;
+          this._lastLayers = this.adapters.filter(a => a.available()).map(a => a.name);
+          this._lastRecovery = null;
+          // Si c'était un format hérité ou manquant sur une couche, propage proprement en v1.5
+          if (cur.best.legacy) {
+            await this.flushNow({ reason: 'upgrade_v15', force: true });
+          } else {
+            // Auto-réparation silencieuse des couches vides/désynchronisées (ex. localStorage effacé)
+            await this._writeAllLayers('current', cur.best.raw);
+          }
+          this._emitStatus('loaded', { source: cur.best.source, sourceLabel: cur.best.sourceLabel, recoveredFromBackup: false });
+          return { restored: true, recoveredFromBackup: false, key: 'current', source: cur.best.source, sourceLabel: cur.best.sourceLabel, savedAt: cur.best.savedAt, summary: cur.best.summary };
+        }
+      }
+
+      // current absent ou corrompu → récupération automatique depuis backup_1..3
+      let bestBackup = null;
+      for (const k of ['backup_1', 'backup_2', 'backup_3']) {
+        const r = await this._readKeyBest(k);
+        if (r.best && (!bestBackup || r.best.savedAt > bestBackup.savedAt)) {
+          bestBackup = { ...r.best, key: k };
+        }
+      }
+      if (bestBackup) {
+        const ok = this.engine.importBrain(bestBackup.payload);
+        if (ok) {
+          this.dirty = false;
+          this._lastChecksum = bestBackup.checksum;
+          this._lastSavedAt = bestBackup.savedAt;
+          this._lastRecovery = { fromKey: bestBackup.key, source: bestBackup.source, sourceLabel: bestBackup.sourceLabel, hadCorruption: cur.sawCorrupted };
+          await this._writeAllLayers('current', bestBackup.raw);
+          this._emitStatus('recovered', { recovery: this._lastRecovery });
+          return {
+            restored: true,
+            recoveredFromBackup: true,
+            hadCorruption: cur.sawCorrupted,
+            key: bestBackup.key,
+            source: bestBackup.source,
+            sourceLabel: bestBackup.sourceLabel,
+            savedAt: bestBackup.savedAt,
+            summary: bestBackup.summary
+          };
+        }
+      }
+
+      this._emitStatus('empty');
+      return { restored: false, recoveredFromBackup: false, hadCorruption: cur.sawCorrupted };
+    }
+
+    async listSnapshots() {
+      const out = [];
+      for (const key of this.keys) {
+        let best = null;
+        let corrupted = false;
+        const presentIn = [];
+        for (const ad of this.adapters) {
+          if (!ad.available()) continue;
+          try {
+            const raw = await ad.get(key);
+            if (!raw) continue;
+            const v = NeuroSaveManager.validateSnapshot(raw);
+            if (v.valid) {
+              presentIn.push(ad.name);
+              if (!best || v.savedAt > best.savedAt) {
+                best = { ...v, source: ad.name, bytes: raw.length };
+              }
+            } else {
+              corrupted = true;
+            }
+          } catch (e) {}
+        }
+        if (best) {
+          out.push({
+            key,
+            valid: true,
+            savedAt: best.savedAt,
+            checksum: best.checksum,
+            bytes: best.bytes,
+            reason: best.reason,
+            summary: best.summary,
+            layers: presentIn
+          });
+        } else if (corrupted) {
+          out.push({ key, valid: false, corrupted: true, layers: [] });
+        }
+      }
+      return out;
+    }
+
+    async restoreSnapshot(key) {
+      if (!this.keys.includes(key)) return { ok: false, reason: 'invalid_key' };
+      const r = await this._readKeyBest(key);
+      if (!r.best) return { ok: false, reason: 'not_found_or_corrupted' };
+      const ok = this.engine.importBrain(r.best.payload);
+      if (!ok) return { ok: false, reason: 'import_failed' };
+      // Sauvegarde en tant que nouveau current
+      await this._writeAllLayers('current', r.best.raw);
+      this.dirty = false;
+      this._lastChecksum = r.best.checksum;
+      this._lastSavedAt = r.best.savedAt;
+      this._emitStatus('restored', { key, source: r.best.source });
+      return { ok: true, key, savedAt: r.best.savedAt, summary: r.best.summary, source: r.best.source };
+    }
+
+    getActiveLayerLabels() {
+      return this.adapters.filter(a => a.available()).map(a => a.label);
+    }
+  }
+
   return {
     VERSION,
     SeededRNG,
@@ -5595,7 +6594,10 @@ brain.importBrain(sauvegarde);</pre>
     decodeSimpleImageBytes,
     decodeImageUrlToGrid12,
     decodeHtmlEntities,
-    generateShapeGrid
+    generateShapeGrid,
+    GremlinVoice,
+    NeuroSaveManager,
+    computeChecksum
   };
 }));
 
@@ -5630,21 +6632,148 @@ brain.importBrain(sauvegarde);</pre>
     clearTimeout(toast._t);
     toast._t = setTimeout(() => el.classList.remove('show'), 2600);
   }
-  function scheduleAutoSave() {
-    clearTimeout(saveTimer);
-    saveTimer = setTimeout(() => {
-      const ok = engine.saveToLocalStorage(STORAGE_KEY);
-      if (ok) {
-        const now = new Date().toLocaleTimeString('fr-FR');
-        $('autosaveStatus').textContent = 'Auto-sauvegarde effectuée à ' + now + ' (localStorage).';
-      }
-    }, 650);
+  function formatLayerCodes(layers) {
+    const map = { native: 'Native', idb: 'IDB', ls: 'LS' };
+    if (!Array.isArray(layers) || !layers.length) return 'local';
+    return layers.map(l => map[l] || l).join(' + ');
+  }
+  function updateSaveStatusUI(st) {
+    const pill = $('gremlinSavePill');
+    const note = $('autosaveStatus');
+    const layersTxt = formatLayerCodes(st.layers && st.layers.length ? st.layers : saveManager.adapters.map(a => a.name));
+    const timeStr = st.savedAt ? new Date(st.savedAt).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '';
+    let text = 'Auto-sauvegarde · ' + layersTxt;
+    let cls = 'save-pill';
+    if (st.state === 'dirty') {
+      text = 'Modifications en attente…';
+      cls = 'save-pill dirty';
+    } else if (st.state === 'saved' || st.state === 'loaded' || st.state === 'restored') {
+      text = 'Auto-sauvegarde · ' + (timeStr || 'OK') + ' · ' + layersTxt;
+      cls = 'save-pill ok';
+    } else if (st.state === 'recovered') {
+      text = 'Récupéré depuis ' + (st.recovery ? st.recovery.fromKey : 'sauvegarde') + ' !';
+      cls = 'save-pill warn';
+    } else if (st.state === 'guarded') {
+      text = 'Garde anti-écrasement active';
+      cls = 'save-pill warn';
+    } else if (st.state === 'error') {
+      text = 'Erreur sauvegarde locale';
+      cls = 'save-pill warn';
+    }
+    if (pill) { pill.textContent = text; pill.className = cls; }
+    if (note) note.textContent = text;
+    if (st.state === 'saved' || st.state === 'loaded' || st.state === 'recovered' || st.state === 'restored') {
+      renderSnapshotsList();
+    }
   }
 
-  // Restauration initiale éventuelle
-  if (engine.loadFromLocalStorage(STORAGE_KEY)) {
-    $('autosaveStatus').textContent = 'Cerveau restauré depuis la mémoire locale (localStorage).';
+  const saveManager = new window.NeuroCore.NeuroSaveManager(engine, {
+    debounceMs: 1200,
+    periodicMs: 30000,
+    onStatusChange: updateSaveStatusUI
+  });
+  saveManager.startPeriodicSafetyNet();
+
+  function scheduleAutoSave() {
+    saveManager.markDirty();
   }
+
+  async function renderSnapshotsList() {
+    const box = $('saveSnapshotsList');
+    const layEl = $('saveLayersStatus');
+    if (layEl) {
+      const labels = saveManager.getActiveLayerLabels();
+      const lastStr = saveManager._lastSavedAt ? new Date(saveManager._lastSavedAt).toLocaleTimeString('fr-FR') : '—';
+      layEl.textContent = 'Couches actives : ' + (labels.length ? labels.join(' · ') : 'aucune') + ' · Dernier enregistrement : ' + lastStr + (saveManager._lastChecksum ? ' · checksum ' + saveManager._lastChecksum + ' OK' : '');
+    }
+    if (!box) return;
+    try {
+      const list = await saveManager.listSnapshots();
+      box.replaceChildren();
+      if (!list.length) {
+        const p = document.createElement('div'); p.className = 'hint'; p.textContent = 'Aucun snapshot encore enregistré.';
+        box.appendChild(p);
+        return;
+      }
+      list.forEach((s) => {
+        const row = document.createElement('div'); row.className = 'snap-item';
+        const meta = document.createElement('div'); meta.className = 'snap-meta';
+        const title = document.createElement('div'); title.className = 'snap-title';
+        const dt = s.savedAt ? new Date(s.savedAt).toLocaleString('fr-FR', { hour: '2-digit', minute: '2-digit', second: '2-digit', day: '2-digit', month: '2-digit' }) : '—';
+        title.textContent = s.key + (s.valid ? ' · ✓ ' + s.checksum : ' · ⚠ CORROMPU');
+        const sub = document.createElement('div'); sub.className = 'snap-sub';
+        if (s.valid && s.summary) {
+          const ko = (s.bytes / 1024).toFixed(1) + ' Ko';
+          sub.textContent = dt + ' · ' + s.summary.gremlinName + ' · ' + s.summary.words + ' mots, ' + s.summary.patterns + ' motifs, ' + s.summary.webImages + ' img web · ' + ko + ' (' + formatLayerCodes(s.layers) + ')';
+        } else {
+          sub.textContent = 'Snapshot corrompu (non restaurable).';
+        }
+        meta.append(title, sub);
+        row.appendChild(meta);
+        if (s.valid) {
+          const btn = document.createElement('button');
+          btn.type = 'button'; btn.className = 'btn btn-sm'; btn.textContent = 'Restaurer';
+          btn.dataset.snapKey = s.key;
+          let armed = false;
+          btn.addEventListener('click', async () => {
+            if (!armed) {
+              armed = true;
+              btn.textContent = 'Confirmer ?';
+              btn.classList.add('btn-primary');
+              setTimeout(() => { armed = false; btn.textContent = 'Restaurer'; btn.classList.remove('btn-primary'); }, 4000);
+              return;
+            }
+            const res = await saveManager.restoreSnapshot(s.key);
+            if (res.ok) {
+              refreshAll();
+              if (typeof syncVoiceControlsFromPrefs === 'function') syncVoiceControlsFromPrefs();
+              toast('Snapshot « ' + s.key + ' » restauré (' + (res.summary ? res.summary.words : 0) + ' mots).');
+            } else {
+              toast('Impossible de restaurer : ' + (res.reason || 'erreur'));
+            }
+          });
+          row.appendChild(btn);
+        }
+        box.appendChild(row);
+      });
+    } catch (e) {}
+  }
+
+  // Déclencheurs de flush automatique (changement d'onglet, mise en veille, fermeture, pause Android)
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden' && saveManager.dirty) {
+      saveManager.flushSyncFallback();
+      saveManager.flushNow({ reason: 'visibility_hidden' });
+    }
+  });
+  window.addEventListener('pagehide', () => {
+    if (saveManager.dirty) {
+      saveManager.flushSyncFallback();
+      saveManager.flushNow({ reason: 'pagehide' });
+    }
+  });
+  window.addEventListener('beforeunload', () => {
+    if (saveManager.dirty) saveManager.flushSyncFallback();
+  });
+  try {
+    if (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.GremlinNative && typeof window.Capacitor.Plugins.GremlinNative.addListener === 'function') {
+      window.Capacitor.Plugins.GremlinNative.addListener('appPause', () => {
+        if (saveManager.dirty) saveManager.flushNow({ reason: 'android_pause' });
+      });
+    }
+  } catch (e) {}
+
+  // Restauration multi-couches au démarrage (Native / IndexedDB / localStorage + récupération auto)
+  saveManager.loadBest().then((res) => {
+    if (res && res.restored) {
+      refreshAll();
+      if (typeof syncVoiceControlsFromPrefs === 'function') syncVoiceControlsFromPrefs();
+      if (res.recoveredFromBackup) {
+        toast('⚠ Cerveau récupéré automatiquement depuis ' + res.key + ' (' + res.sourceLabel + ') !');
+      }
+    }
+    renderSnapshotsList();
+  }).catch(() => {});
 
   /* ===================== Navigation par onglets ===================== */
   const tabLabels = {
@@ -5671,16 +6800,18 @@ brain.importBrain(sauvegarde);</pre>
   });
 
   /* ===================== Barre supérieure & Persistance ===================== */
-  $('btnSave').addEventListener('click', () => {
-    const ok = engine.saveToLocalStorage(STORAGE_KEY);
-    if (ok) {
-      const now = new Date().toLocaleTimeString('fr-FR');
-      $('autosaveStatus').textContent = 'Sauvegarde manuelle à ' + now + '.';
-      toast('Cerveau sauvegardé localement.');
+  async function triggerManualSave() {
+    const res = await saveManager.flushNow({ reason: 'manual', force: true });
+    if (res && res.ok) {
+      toast('Cerveau sauvegardé (' + formatLayerCodes(res.layers) + ').');
     } else {
-      toast('Sauvegarde localStorage indisponible.');
+      toast('Sauvegarde locale indisponible.');
     }
-  });
+  }
+  $('btnSave').addEventListener('click', triggerManualSave);
+  if ($('btnSaveNowDrawer')) $('btnSaveNowDrawer').addEventListener('click', triggerManualSave);
+  if ($('btnExportDrawer')) $('btnExportDrawer').addEventListener('click', () => $('btnExport').click());
+  if ($('btnImportDrawer')) $('btnImportDrawer').addEventListener('click', () => $('btnImport').click());
 
   /* ===== Export JSON compatible Android WebView (modale multi-chemins) ===== */
   let exportPayload = null; // { json, filename, blob }
@@ -5785,12 +6916,14 @@ brain.importBrain(sauvegarde);</pre>
     const file = e.target.files && e.target.files[0];
     if (!file) return;
     const reader = new FileReader();
-    reader.onload = () => {
+    reader.onload = async () => {
       try {
+        await saveManager.backupBeforeAction('import');
         engine.importBrain(String(reader.result));
-        scheduleAutoSave();
+        await saveManager.flushNow({ reason: 'import', force: true });
         refreshAll();
-        toast('Cerveau importé avec succès.');
+        if (typeof syncVoiceControlsFromPrefs === 'function') syncVoiceControlsFromPrefs();
+        toast('Cerveau importé (sauvegarde précédente conservée en backup_1).');
       } catch (err) {
         toast('Erreur import JSON : ' + err.message);
       }
@@ -5799,14 +6932,15 @@ brain.importBrain(sauvegarde);</pre>
     e.target.value = '';
   });
 
-  $('btnReset').addEventListener('click', () => {
+  $('btnReset').addEventListener('click', async () => {
     if (agentTimer) { clearInterval(agentTimer); agentTimer = null; $('btnAgentToggle').textContent = 'Démarrer'; }
+    await saveManager.backupBeforeAction('reset');
     const fresh = new window.NeuroCore.NeuroCoreEngine({ seed: 2026 });
     engine.importBrain(fresh.exportBrain());
-    try { localStorage.removeItem(STORAGE_KEY); } catch (_) {}
-    $('autosaveStatus').textContent = 'Cerveau réinitialisé à zéro.';
+    await saveManager.flushNow({ reason: 'manual_reset', force: true });
     refreshAll();
-    toast('Tous les réseaux ont été réinitialisés.');
+    if (typeof syncVoiceControlsFromPrefs === 'function') syncVoiceControlsFromPrefs();
+    toast('Réseaux réinitialisés (ancien cerveau conservé dans backup_1).');
   });
 
   // Modale API
@@ -6506,6 +7640,7 @@ brain.importBrain(sauvegarde);</pre>
     $('gremlinStepBadge').textContent = b.agentSteps + ' pas';
     $('gremlinSpeechText').textContent = g.speech;
     $('gremlinSpeechMeta').textContent = 'Parole SNN réelle · ' + b.vocabWords + ' mots · ' + b.webPages + ' page(s) web';
+    if (typeof renderSpeechHistory === 'function') renderSpeechHistory();
 
     const pct = (v) => Math.round(v * 100) + '%';
     $('gaugeEnergyVal').textContent = pct(g.energy);
@@ -6877,11 +8012,35 @@ brain.importBrain(sauvegarde);</pre>
       ctx.beginPath(); ctx.arc(12, -21, 6, Math.PI * 1.15, Math.PI * 1.85); ctx.stroke();
     }
 
-    // Bouche expressive + petite quenotte malicieuse
+    // Halo synaptique autour du Gremlin pendant la parole
+    if (gremlinIsSpeaking) {
+      const pulse = 0.5 + 0.5 * Math.sin(gremlinAnimTime * 16);
+      ctx.save();
+      ctx.strokeStyle = 'rgba(56,189,248,' + (0.28 + pulse * 0.42).toFixed(2) + ')';
+      ctx.lineWidth = 2.2 + pulse * 1.6;
+      ctx.beginPath();
+      ctx.arc(0, -2, 39 + pulse * 5, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Bouche expressive + animation réelle pendant la parole
     ctx.strokeStyle = '#e2e8f0';
     ctx.lineWidth = 2.1;
     ctx.lineCap = 'round';
-    if (g.sleeping) {
+    if (gremlinIsSpeaking && !g.sleeping) {
+      const openH = 2.6 + Math.abs(Math.sin(gremlinAnimTime * 19)) * 6.4;
+      const openW = 5.4 + Math.abs(Math.cos(gremlinAnimTime * 13)) * 2.2;
+      ctx.fillStyle = '#0b1020';
+      ctx.beginPath();
+      ctx.ellipse(0, 7, openW, openH, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#f472b6';
+      ctx.beginPath();
+      ctx.ellipse(0, 7 + openH * 0.35, openW * 0.55, Math.max(1.2, openH * 0.32), 0, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (g.sleeping) {
       ctx.beginPath(); ctx.arc(0, 6, 3.2, 0, Math.PI * 2); ctx.stroke();
     } else if (g.mood === 'joyeuse' || g.mood === 'joueuse') {
       ctx.beginPath(); ctx.arc(0, 2, 8.5, 0.15 * Math.PI, 0.85 * Math.PI); ctx.stroke();
@@ -6997,7 +8156,7 @@ brain.importBrain(sauvegarde);</pre>
     renderGremlinStats();
     refreshTelemetryAndDiag();
     scheduleAutoSave();
-    toast('Baie d’énergie déposée dans l’habitat !');
+    maybeSpeakEvent('Miam, une baie d énergie !'); toast('Baie d’énergie déposée dans l’habitat !');
   });
   $('btnGremlinPlay').addEventListener('click', () => {
     engine.gremlin.play();
@@ -7026,21 +8185,183 @@ brain.importBrain(sauvegarde);</pre>
     toast(engine.gremlin.sleeping
       ? 'Sommeil activé : consolidation SNN (replay) en cours.'
       : engine.gremlin.name + ' se réveille plein d’énergie !');
+    if (!engine.gremlin.sleeping) maybeSpeakEvent('Je me réveille plein d énergie !');
   });
+  let gremlinIsSpeaking = false;
+  const gremlinVoice = new window.NeuroCore.GremlinVoice({
+    onSpeakingChange: (isSpk) => {
+      gremlinIsSpeaking = !!isSpk;
+      const box = $('gremlinSpeechBox');
+      if (box) box.classList.toggle('speaking', gremlinIsSpeaking);
+    },
+    onBackendReady: (st) => {
+      updateVoiceBackendUI(st);
+      populateVoiceSelect();
+    }
+  });
+
+  function updateVoiceBackendUI(st) {
+    const s = st || gremlinVoice.getStatus();
+    if ($('voiceBackendBadge')) $('voiceBackendBadge').textContent = s.label;
+    if ($('gremlinVoicePill')) {
+      const vp = engine.gremlin.voicePrefs || {};
+      $('gremlinVoicePill').textContent = (vp.enabled === false ? 'Voix : OFF' : s.label);
+    }
+  }
+
+  function populateVoiceSelect() {
+    const sel = $('selVoiceList');
+    if (!sel) return;
+    const curVal = (engine.gremlin.voicePrefs && engine.gremlin.voicePrefs.voiceURI) || '';
+    sel.replaceChildren();
+    const defOpt = document.createElement('option');
+    defOpt.value = '';
+    defOpt.textContent = 'Automatique (français prioritaire)';
+    sel.appendChild(defOpt);
+    (gremlinVoice.voices || []).forEach((v) => {
+      const opt = document.createElement('option');
+      opt.value = v.voiceURI;
+      opt.textContent = v.name + (v.lang ? ' (' + v.lang + ')' : '');
+      if (v.voiceURI === curVal) opt.selected = true;
+      sel.appendChild(opt);
+    });
+  }
+
+  function renderSpeechHistory() {
+    const box = $('gremlinSpeechHistoryList');
+    if (!box) return;
+    const items = (engine.gremlin && Array.isArray(engine.gremlin.speechHistory)) ? engine.gremlin.speechHistory.slice().reverse() : [];
+    box.replaceChildren();
+    if (!items.length) {
+      const d = document.createElement('div'); d.className = 'hint'; d.textContent = 'Aucun échange enregistré.';
+      box.appendChild(d);
+      return;
+    }
+    items.forEach((h) => {
+      const row = document.createElement('div');
+      row.className = 'speech-hist-item ' + (h.role === 'user' ? 'user' : 'gremlin');
+      const who = h.role === 'user' ? 'Vous' : engine.gremlin.name;
+      row.textContent = (h.ts ? '[' + h.ts + '] ' : '') + who + ' : ' + h.text;
+      box.appendChild(row);
+    });
+  }
+
+  function syncVoiceControlsFromPrefs() {
+    const vp = engine.gremlin.voicePrefs || {};
+    if ($('chkVoiceEnabled')) $('chkVoiceEnabled').checked = vp.enabled !== false;
+    if ($('chkVoiceEvents')) $('chkVoiceEvents').checked = !!vp.speakOnEvents;
+    if ($('chkVoiceBeep')) $('chkVoiceBeep').checked = vp.beepFallback !== false;
+    if ($('chkGremlinLearnTalk')) $('chkGremlinLearnTalk').checked = vp.learnFromUser !== false;
+    if ($('rngVoicePitch')) $('rngVoicePitch').value = String(vp.pitch ?? 1.15);
+    if ($('valVoicePitch')) $('valVoicePitch').textContent = Number(vp.pitch ?? 1.15).toFixed(2);
+    if ($('rngVoiceRate')) $('rngVoiceRate').value = String(vp.rate ?? 1.0);
+    if ($('valVoiceRate')) $('valVoiceRate').textContent = Number(vp.rate ?? 1.0).toFixed(2);
+    populateVoiceSelect();
+    updateVoiceBackendUI();
+    renderSpeechHistory();
+  }
+
+  function speakGremlinText(text, forceSpeak) {
+    const vp = engine.gremlin.voicePrefs || {};
+    if (!forceSpeak && vp.enabled === false) return;
+    const g = engine.gremlin;
+    const ag = engine.agent;
+    gremlinVoice.speak(text, {
+      rate: vp.rate || 1.0,
+      pitch: vp.pitch || 1.15,
+      voiceURI: vp.voiceURI || '',
+      lang: 'fr-FR',
+      mood: g.mood,
+      da: ag ? ag.lastDopamine : 0,
+      na: ag ? ag.noradrenaline : 0.3,
+      beepFallback: vp.beepFallback !== false
+    });
+  }
+
+  function maybeSpeakEvent(text) {
+    const vp = engine.gremlin.voicePrefs || {};
+    if (vp.enabled !== false && vp.speakOnEvents) {
+      speakGremlinText(text, false);
+    }
+  }
+
   function runGremlinTalk() {
     const inp = $('gremlinTalkInput');
     const txt = inp.value.trim();
     if (!txt) return;
-    const res = engine.gremlin.talk(txt);
+    const learnOpt = $('chkGremlinLearnTalk') ? $('chkGremlinLearnTalk').checked : true;
+    const res = engine.gremlin.converse(txt, { learn: learnOpt });
     inp.value = '';
     spawnGremlinFloater('♪', gremlinSmoothPos.x, gremlinSmoothPos.y - 0.16, '#38bdf8');
     renderGremlinStats();
+    renderSpeechHistory();
     renderSequence();
     refreshTelemetryAndDiag();
     scheduleAutoSave();
-    toast('Appris : ' + res.learnedTokens + ' token(s) · vocabulaire ' + res.vocabSize + ' mots.');
+    speakGremlinText(res.reply, false);
+    toast(learnOpt
+      ? 'Appris : ' + res.learnedTokens + ' token(s) · vocabulaire ' + res.vocabSize + ' mots.'
+      : 'Réponse SNN (apprentissage désactivé) · ' + res.vocabSize + ' mots.');
   }
   $('btnGremlinTalk').addEventListener('click', runGremlinTalk);
+
+  if ($('btnGremlinSpeakNow')) {
+    $('btnGremlinSpeakNow').addEventListener('click', () => {
+      const res = engine.gremlin.speakSpontaneous();
+      spawnGremlinFloater('🗣', gremlinSmoothPos.x, gremlinSmoothPos.y - 0.16, '#a78bfa');
+      renderGremlinStats();
+      renderSpeechHistory();
+      scheduleAutoSave();
+      speakGremlinText(res.reply, false);
+    });
+  }
+  function stopGremlinVoice() { gremlinVoice.stop(); }
+  if ($('btnGremlinVoiceStop')) $('btnGremlinVoiceStop').addEventListener('click', stopGremlinVoice);
+  if ($('btnVoiceStopDrawer')) $('btnVoiceStopDrawer').addEventListener('click', stopGremlinVoice);
+  if ($('btnVoiceTest')) {
+    $('btnVoiceTest').addEventListener('click', () => {
+      const sample = 'Bonjour ! Je suis ' + engine.gremlin.name + ', ton Gremlin à neurones impulsionnels.';
+      speakGremlinText(sample, true);
+    });
+  }
+
+  // Persistance immédiate des réglages voix dans engine.gremlin.voicePrefs
+  if ($('chkVoiceEnabled')) $('chkVoiceEnabled').addEventListener('change', (e) => {
+    engine.gremlin.setVoicePrefs({ enabled: e.target.checked });
+    if (!e.target.checked) gremlinVoice.stop();
+    updateVoiceBackendUI();
+    scheduleAutoSave();
+  });
+  if ($('chkVoiceEvents')) $('chkVoiceEvents').addEventListener('change', (e) => {
+    engine.gremlin.setVoicePrefs({ speakOnEvents: e.target.checked });
+    scheduleAutoSave();
+  });
+  if ($('chkVoiceBeep')) $('chkVoiceBeep').addEventListener('change', (e) => {
+    engine.gremlin.setVoicePrefs({ beepFallback: e.target.checked });
+    scheduleAutoSave();
+  });
+  if ($('chkGremlinLearnTalk')) $('chkGremlinLearnTalk').addEventListener('change', (e) => {
+    engine.gremlin.setVoicePrefs({ learnFromUser: e.target.checked });
+    scheduleAutoSave();
+  });
+  if ($('selVoiceList')) $('selVoiceList').addEventListener('change', (e) => {
+    engine.gremlin.setVoicePrefs({ voiceURI: e.target.value });
+    scheduleAutoSave();
+  });
+  if ($('rngVoicePitch')) $('rngVoicePitch').addEventListener('input', (e) => {
+    const v = Number(e.target.value) || 1.15;
+    if ($('valVoicePitch')) $('valVoicePitch').textContent = v.toFixed(2);
+    engine.gremlin.setVoicePrefs({ pitch: v });
+    scheduleAutoSave();
+  });
+  if ($('rngVoiceRate')) $('rngVoiceRate').addEventListener('input', (e) => {
+    const v = Number(e.target.value) || 1.0;
+    if ($('valVoiceRate')) $('valVoiceRate').textContent = v.toFixed(2);
+    engine.gremlin.setVoicePrefs({ rate: v });
+    scheduleAutoSave();
+  });
+
+  syncVoiceControlsFromPrefs();
   $('gremlinTalkInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); runGremlinTalk(); } });
 
   // Navigation rapide depuis les 5 lobes du Cortex
@@ -7202,6 +8523,7 @@ brain.importBrain(sauvegarde);</pre>
           if (ev.type === 'fetching') $('gWebStatus').textContent = 'Chargement : ' + ev.url;
           else if (ev.type === 'learned') {
             $('gWebStatus').textContent = 'Appris : ' + (ev.title || ev.url) + ' (+' + ev.page.words + ' mots)';
+            maybeSpeakEvent('Page apprise : ' + (ev.title || 'web'));
             spawnGremlinFloater('✦', gremlinSmoothPos.x, gremlinSmoothPos.y - 0.16, '#2dd4bf');
             renderGremlinStats();
           } else if (ev.type === 'image' && ev.status === 'learned') {

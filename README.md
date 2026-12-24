@@ -1,5 +1,14 @@
 # NeuroCore v1.1 — Moteur neuronal impulsionnel (SNN) auto-apprenant
 
+### Nouveautés v1.5.0
+- **Parole du Gremlin (voix hybride + dialogue SNN)** :
+  - Plugin Capacitor Android natif zéro-dépendance (`android-native/GremlinNativePlugin.java`) utilisant `android.speech.tts.TextToSpeech` + repli `window.speechSynthesis` (navigateur/desktop) + bip expressif Web Audio API piloté par l'humeur (DA/NA/5-HT).
+  - Dialogue interactif `gremlin.converse(userText, { learn })` et parole spontanée `speakSpontaneous()` 100 % générés depuis `SequenceLearner`, animation synchrone de la bouche, tiroir **Voix & Parole** (Voix ON/OFF, événements, voix, pitch, rate, historique borné).
+- **Sauvegarde automatique multi-couches & récupération (`NeuroSaveManager`)** :
+  - Persistance sur **3 couches** : `IndexedDB` (`neurocore-db`), `localStorage`, et fichier interne Android natif atomique (`filesDir/neurocore_backups/`).
+  - Rotation automatique `current → backup_1 → backup_2 → backup_3`, checksum FNV-1a, garde anti-écrasement vide, récupération automatique si `current` est corrompu, flush sur `visibilitychange` / `pagehide` / `beforeunload` / Android `onPause`, et tiroir **Mémoire & Sauvegardes** avec restauration par snapshot.
+- **Benchmarks 12/12** et APK Android **v1.5.0 (`versionCode 6`)**.
+
 ### Nouveautés v1.4.0
 - **Apprentissage de la vision sur le web (images → 12×12 → WTA+STDP)** : `WebLearner` extrait automatiquement les images de contenu (`<img src/data-src/srcset>`, `og:image`, `twitter:image`, miniatures Wikipédia/Wikimedia), filtre les trackers/icônes/SVG UI, décode et recadre au centre en champ récepteur **12×12** (contraste + Sobel), puis entraîne `PatternLearner` et le lobe **Vision** du Gremlin SNN.
 - **Mini-galerie visuelle 12×12 & gestion CORS honnête** : intégrée dans le tiroir *Lire le web* du Gremlin et dans l'onglet *Texte & Web* (rendu 100% local depuis la signature neuronale stockée, zéro octet brut d'image dans `localStorage`/JSON, compteur explicite des images bloquées CORS).

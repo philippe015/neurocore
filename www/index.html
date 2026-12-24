@@ -887,6 +887,24 @@
   .web-img-sub { font-size:11px; color:var(--muted); font-family:var(--mono); }
   .web-img-link { font-size:11px; color:var(--accent); text-decoration:none; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; display:block; }
   .web-img-link:hover { text-decoration:underline; }
+  .gremlin-speech.speaking { border-color:rgba(56,189,248,0.85); box-shadow:0 0 0 2px rgba(56,189,248,0.22), 0 0 18px rgba(56,189,248,0.25); }
+  .gremlin-speech-row { display:flex; align-items:flex-start; justify-content:space-between; gap:8px; flex-wrap:wrap; }
+  .gremlin-speech-btns { display:flex; gap:6px; flex:0 0 auto; }
+  .save-pill { font-size:11px; font-family:var(--mono); padding:4px 9px; border-radius:999px; border:1px solid var(--border); background:rgba(15,23,42,0.72); color:var(--muted); display:inline-flex; align-items:center; gap:6px; max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .save-pill.ok { border-color:rgba(34,197,94,0.45); color:#86efac; }
+  .save-pill.dirty { border-color:rgba(245,158,11,0.5); color:#fcd34d; }
+  .save-pill.warn { border-color:rgba(248,113,113,0.55); color:#fca5a5; }
+  .voice-slider-row { display:flex; align-items:center; justify-content:space-between; gap:8px; font-size:12px; color:var(--muted); }
+  .voice-slider-row input[type="range"] { flex:1 1 120px; min-width:80px; accent-color:var(--accent); min-height:36px; }
+  .speech-hist-list { display:flex; flex-direction:column; gap:5px; max-height:150px; overflow-y:auto; padding-right:2px; }
+  .speech-hist-item { font-size:12px; padding:6px 8px; border-radius:8px; border:1px solid var(--border); background:rgba(15,23,42,0.5); line-height:1.35; }
+  .speech-hist-item.user { border-left:3px solid #38bdf8; }
+  .speech-hist-item.gremlin { border-left:3px solid #a78bfa; }
+  .snap-list { display:flex; flex-direction:column; gap:7px; margin-top:6px; }
+  .snap-item { display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; padding:8px 10px; border-radius:10px; border:1px solid var(--border); background:rgba(15,23,42,0.55); }
+  .snap-meta { min-width:0; flex:1 1 170px; }
+  .snap-title { font-size:12px; font-weight:700; color:var(--text); font-family:var(--mono); }
+  .snap-sub { font-size:11px; color:var(--muted); margin-top:2px; }
 </style>
 </head>
 <body>
@@ -897,8 +915,8 @@
       <div class="brand">
         <div class="brand-mark">NC</div>
         <div>
-          <h1>NeuroCore <span class="badge accent">SNN v1.4</span></h1>
-          <div class="brand-sub">SNN v1.4 · Texte, Vision Web &amp; Gremlin</div>
+          <h1>NeuroCore <span class="badge accent">SNN v1.5</span></h1>
+          <div class="brand-sub">SNN v1.5 · Voix du Gremlin, Vision Web &amp; Auto-sauvegarde</div>
         </div>
       </div>
       <div class="actions">
@@ -969,9 +987,22 @@
           <canvas id="gremlinCanvas" aria-label="Habitat interactif du Gremlin SNN"></canvas>
         </div>
 
-        <div class="gremlin-speech" aria-live="polite">
-          <div class="gremlin-speech-text" id="gremlinSpeechText">Bonjour ! Je suis prêt à explorer et apprendre avec mon vrai cerveau SNN.</div>
-          <div class="gremlin-speech-meta" id="gremlinSpeechMeta">Parole SNN réelle · 0 mots en mémoire</div>
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+          <span class="save-pill" id="gremlinSavePill">Auto-sauvegarde · initialisation…</span>
+          <span class="badge" id="gremlinVoicePill">Voix : détection…</span>
+        </div>
+
+        <div class="gremlin-speech" id="gremlinSpeechBox" aria-live="polite">
+          <div class="gremlin-speech-row">
+            <div style="flex:1 1 180px;min-width:0;">
+              <div class="gremlin-speech-text" id="gremlinSpeechText">Bonjour ! Je suis prêt à explorer et apprendre avec mon vrai cerveau SNN.</div>
+              <div class="gremlin-speech-meta" id="gremlinSpeechMeta">Parole SNN réelle · 0 mots en mémoire</div>
+            </div>
+            <div class="gremlin-speech-btns">
+              <button class="btn btn-sm btn-primary" id="btnGremlinSpeakNow" type="button" title="Faire parler le Gremlin depuis sa mémoire SNN">🗣 Parler</button>
+              <button class="btn btn-sm" id="btnGremlinVoiceStop" type="button" title="Arrêter la voix">⏹ Stop</button>
+            </div>
+          </div>
         </div>
 
         <div class="gremlin-actions">
@@ -983,9 +1014,10 @@
         </div>
 
         <div class="gremlin-talk-row">
-          <input id="gremlinTalkInput" type="text" placeholder="Parle-lui ou apprends-lui une phrase…">
-          <button class="btn btn-primary" id="btnGremlinTalk" type="button">Parler</button>
+          <input id="gremlinTalkInput" type="text" placeholder="Parler au Gremlin (ex. Bonjour, j'aime la science)…">
+          <button class="btn btn-primary" id="btnGremlinTalk" type="button">Envoyer &amp; parler</button>
         </div>
+        <label class="check-tap hint" style="margin-top:-2px;"><input id="chkGremlinLearnTalk" type="checkbox" checked><span>Apprendre ce que je lui dis (STDP)</span></label>
       </div>
 
       <div class="card">
@@ -1121,6 +1153,56 @@
             </div>
             <div class="web-status" id="gWebStatus">Hors ligne par défaut. Lancez une lecture à la demande.</div>
             <div class="web-img-gallery" id="gWebGallery" hidden></div>
+          </div>
+        </details>
+
+        <details class="cortex-drawer" id="drawerVoice">
+          <summary>🗣 Voix &amp; Parole du Gremlin</summary>
+          <div class="cortex-drawer-body">
+            <div class="row" style="justify-content:space-between;align-items:center;">
+              <span class="hint">Moteur actif :</span>
+              <span class="badge accent" id="voiceBackendBadge">Détection…</span>
+            </div>
+            <label class="check-tap"><input id="chkVoiceEnabled" type="checkbox" checked><span>Voix ON / OFF</span></label>
+            <label class="check-tap"><input id="chkVoiceEvents" type="checkbox"><span>Parler sur les événements (soin, alerte, web, réveil)</span></label>
+            <label class="check-tap"><input id="chkVoiceBeep" type="checkbox" checked><span>Bip expressif Web Audio (repli si TTS absent)</span></label>
+            <label class="hint">Voix sélectionnée
+              <select id="selVoiceList"><option value="">Automatique (français prioritaire)</option></select>
+            </label>
+            <div class="voice-slider-row">
+              <span>Hauteur (pitch)</span>
+              <input id="rngVoicePitch" type="range" min="0.5" max="2.0" step="0.05" value="1.15">
+              <strong id="valVoicePitch" style="font-family:var(--mono);min-width:34px;text-align:right;">1.15</strong>
+            </div>
+            <div class="voice-slider-row">
+              <span>Débit (rate)</span>
+              <input id="rngVoiceRate" type="range" min="0.5" max="2.0" step="0.05" value="1.00">
+              <strong id="valVoiceRate" style="font-family:var(--mono);min-width:34px;text-align:right;">1.00</strong>
+            </div>
+            <div class="row" style="gap:6px;">
+              <button class="btn btn-sm btn-primary" id="btnVoiceTest" type="button">Tester la voix</button>
+              <button class="btn btn-sm" id="btnVoiceStopDrawer" type="button">Arrêter</button>
+            </div>
+            <div>
+              <div class="hint" style="margin-bottom:4px;">Derniers échanges vocaux :</div>
+              <div class="speech-hist-list" id="gremlinSpeechHistoryList"><div class="hint">Aucun échange enregistré.</div></div>
+            </div>
+          </div>
+        </details>
+
+        <details class="cortex-drawer" id="drawerSave">
+          <summary>💾 Mémoire &amp; Sauvegardes automatiques</summary>
+          <div class="cortex-drawer-body">
+            <div class="hint" id="saveLayersStatus">Couches actives : détection…</div>
+            <div class="row" style="gap:6px;">
+              <button class="btn btn-sm btn-primary" id="btnSaveNowDrawer" type="button">Sauvegarder maintenant</button>
+              <button class="btn btn-sm" id="btnExportDrawer" type="button">Exporter JSON</button>
+              <button class="btn btn-sm" id="btnImportDrawer" type="button">Importer JSON</button>
+            </div>
+            <div>
+              <div class="hint" style="margin-bottom:4px;">Snapshots automatiques (vérifiés par checksum FNV-1a) :</div>
+              <div class="snap-list" id="saveSnapshotsList"><div class="hint">Aucun snapshot encore enregistré.</div></div>
+            </div>
           </div>
         </details>
       </div>
@@ -1451,21 +1533,148 @@ brain.importBrain(sauvegarde);</pre>
     clearTimeout(toast._t);
     toast._t = setTimeout(() => el.classList.remove('show'), 2600);
   }
-  function scheduleAutoSave() {
-    clearTimeout(saveTimer);
-    saveTimer = setTimeout(() => {
-      const ok = engine.saveToLocalStorage(STORAGE_KEY);
-      if (ok) {
-        const now = new Date().toLocaleTimeString('fr-FR');
-        $('autosaveStatus').textContent = 'Auto-sauvegarde effectuée à ' + now + ' (localStorage).';
-      }
-    }, 650);
+  function formatLayerCodes(layers) {
+    const map = { native: 'Native', idb: 'IDB', ls: 'LS' };
+    if (!Array.isArray(layers) || !layers.length) return 'local';
+    return layers.map(l => map[l] || l).join(' + ');
+  }
+  function updateSaveStatusUI(st) {
+    const pill = $('gremlinSavePill');
+    const note = $('autosaveStatus');
+    const layersTxt = formatLayerCodes(st.layers && st.layers.length ? st.layers : saveManager.adapters.map(a => a.name));
+    const timeStr = st.savedAt ? new Date(st.savedAt).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '';
+    let text = 'Auto-sauvegarde · ' + layersTxt;
+    let cls = 'save-pill';
+    if (st.state === 'dirty') {
+      text = 'Modifications en attente…';
+      cls = 'save-pill dirty';
+    } else if (st.state === 'saved' || st.state === 'loaded' || st.state === 'restored') {
+      text = 'Auto-sauvegarde · ' + (timeStr || 'OK') + ' · ' + layersTxt;
+      cls = 'save-pill ok';
+    } else if (st.state === 'recovered') {
+      text = 'Récupéré depuis ' + (st.recovery ? st.recovery.fromKey : 'sauvegarde') + ' !';
+      cls = 'save-pill warn';
+    } else if (st.state === 'guarded') {
+      text = 'Garde anti-écrasement active';
+      cls = 'save-pill warn';
+    } else if (st.state === 'error') {
+      text = 'Erreur sauvegarde locale';
+      cls = 'save-pill warn';
+    }
+    if (pill) { pill.textContent = text; pill.className = cls; }
+    if (note) note.textContent = text;
+    if (st.state === 'saved' || st.state === 'loaded' || st.state === 'recovered' || st.state === 'restored') {
+      renderSnapshotsList();
+    }
   }
 
-  // Restauration initiale éventuelle
-  if (engine.loadFromLocalStorage(STORAGE_KEY)) {
-    $('autosaveStatus').textContent = 'Cerveau restauré depuis la mémoire locale (localStorage).';
+  const saveManager = new window.NeuroCore.NeuroSaveManager(engine, {
+    debounceMs: 1200,
+    periodicMs: 30000,
+    onStatusChange: updateSaveStatusUI
+  });
+  saveManager.startPeriodicSafetyNet();
+
+  function scheduleAutoSave() {
+    saveManager.markDirty();
   }
+
+  async function renderSnapshotsList() {
+    const box = $('saveSnapshotsList');
+    const layEl = $('saveLayersStatus');
+    if (layEl) {
+      const labels = saveManager.getActiveLayerLabels();
+      const lastStr = saveManager._lastSavedAt ? new Date(saveManager._lastSavedAt).toLocaleTimeString('fr-FR') : '—';
+      layEl.textContent = 'Couches actives : ' + (labels.length ? labels.join(' · ') : 'aucune') + ' · Dernier enregistrement : ' + lastStr + (saveManager._lastChecksum ? ' · checksum ' + saveManager._lastChecksum + ' OK' : '');
+    }
+    if (!box) return;
+    try {
+      const list = await saveManager.listSnapshots();
+      box.replaceChildren();
+      if (!list.length) {
+        const p = document.createElement('div'); p.className = 'hint'; p.textContent = 'Aucun snapshot encore enregistré.';
+        box.appendChild(p);
+        return;
+      }
+      list.forEach((s) => {
+        const row = document.createElement('div'); row.className = 'snap-item';
+        const meta = document.createElement('div'); meta.className = 'snap-meta';
+        const title = document.createElement('div'); title.className = 'snap-title';
+        const dt = s.savedAt ? new Date(s.savedAt).toLocaleString('fr-FR', { hour: '2-digit', minute: '2-digit', second: '2-digit', day: '2-digit', month: '2-digit' }) : '—';
+        title.textContent = s.key + (s.valid ? ' · ✓ ' + s.checksum : ' · ⚠ CORROMPU');
+        const sub = document.createElement('div'); sub.className = 'snap-sub';
+        if (s.valid && s.summary) {
+          const ko = (s.bytes / 1024).toFixed(1) + ' Ko';
+          sub.textContent = dt + ' · ' + s.summary.gremlinName + ' · ' + s.summary.words + ' mots, ' + s.summary.patterns + ' motifs, ' + s.summary.webImages + ' img web · ' + ko + ' (' + formatLayerCodes(s.layers) + ')';
+        } else {
+          sub.textContent = 'Snapshot corrompu (non restaurable).';
+        }
+        meta.append(title, sub);
+        row.appendChild(meta);
+        if (s.valid) {
+          const btn = document.createElement('button');
+          btn.type = 'button'; btn.className = 'btn btn-sm'; btn.textContent = 'Restaurer';
+          btn.dataset.snapKey = s.key;
+          let armed = false;
+          btn.addEventListener('click', async () => {
+            if (!armed) {
+              armed = true;
+              btn.textContent = 'Confirmer ?';
+              btn.classList.add('btn-primary');
+              setTimeout(() => { armed = false; btn.textContent = 'Restaurer'; btn.classList.remove('btn-primary'); }, 4000);
+              return;
+            }
+            const res = await saveManager.restoreSnapshot(s.key);
+            if (res.ok) {
+              refreshAll();
+              if (typeof syncVoiceControlsFromPrefs === 'function') syncVoiceControlsFromPrefs();
+              toast('Snapshot « ' + s.key + ' » restauré (' + (res.summary ? res.summary.words : 0) + ' mots).');
+            } else {
+              toast('Impossible de restaurer : ' + (res.reason || 'erreur'));
+            }
+          });
+          row.appendChild(btn);
+        }
+        box.appendChild(row);
+      });
+    } catch (e) {}
+  }
+
+  // Déclencheurs de flush automatique (changement d'onglet, mise en veille, fermeture, pause Android)
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden' && saveManager.dirty) {
+      saveManager.flushSyncFallback();
+      saveManager.flushNow({ reason: 'visibility_hidden' });
+    }
+  });
+  window.addEventListener('pagehide', () => {
+    if (saveManager.dirty) {
+      saveManager.flushSyncFallback();
+      saveManager.flushNow({ reason: 'pagehide' });
+    }
+  });
+  window.addEventListener('beforeunload', () => {
+    if (saveManager.dirty) saveManager.flushSyncFallback();
+  });
+  try {
+    if (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.GremlinNative && typeof window.Capacitor.Plugins.GremlinNative.addListener === 'function') {
+      window.Capacitor.Plugins.GremlinNative.addListener('appPause', () => {
+        if (saveManager.dirty) saveManager.flushNow({ reason: 'android_pause' });
+      });
+    }
+  } catch (e) {}
+
+  // Restauration multi-couches au démarrage (Native / IndexedDB / localStorage + récupération auto)
+  saveManager.loadBest().then((res) => {
+    if (res && res.restored) {
+      refreshAll();
+      if (typeof syncVoiceControlsFromPrefs === 'function') syncVoiceControlsFromPrefs();
+      if (res.recoveredFromBackup) {
+        toast('⚠ Cerveau récupéré automatiquement depuis ' + res.key + ' (' + res.sourceLabel + ') !');
+      }
+    }
+    renderSnapshotsList();
+  }).catch(() => {});
 
   /* ===================== Navigation par onglets ===================== */
   const tabLabels = {
@@ -1492,16 +1701,18 @@ brain.importBrain(sauvegarde);</pre>
   });
 
   /* ===================== Barre supérieure & Persistance ===================== */
-  $('btnSave').addEventListener('click', () => {
-    const ok = engine.saveToLocalStorage(STORAGE_KEY);
-    if (ok) {
-      const now = new Date().toLocaleTimeString('fr-FR');
-      $('autosaveStatus').textContent = 'Sauvegarde manuelle à ' + now + '.';
-      toast('Cerveau sauvegardé localement.');
+  async function triggerManualSave() {
+    const res = await saveManager.flushNow({ reason: 'manual', force: true });
+    if (res && res.ok) {
+      toast('Cerveau sauvegardé (' + formatLayerCodes(res.layers) + ').');
     } else {
-      toast('Sauvegarde localStorage indisponible.');
+      toast('Sauvegarde locale indisponible.');
     }
-  });
+  }
+  $('btnSave').addEventListener('click', triggerManualSave);
+  if ($('btnSaveNowDrawer')) $('btnSaveNowDrawer').addEventListener('click', triggerManualSave);
+  if ($('btnExportDrawer')) $('btnExportDrawer').addEventListener('click', () => $('btnExport').click());
+  if ($('btnImportDrawer')) $('btnImportDrawer').addEventListener('click', () => $('btnImport').click());
 
   /* ===== Export JSON compatible Android WebView (modale multi-chemins) ===== */
   let exportPayload = null; // { json, filename, blob }
@@ -1606,12 +1817,14 @@ brain.importBrain(sauvegarde);</pre>
     const file = e.target.files && e.target.files[0];
     if (!file) return;
     const reader = new FileReader();
-    reader.onload = () => {
+    reader.onload = async () => {
       try {
+        await saveManager.backupBeforeAction('import');
         engine.importBrain(String(reader.result));
-        scheduleAutoSave();
+        await saveManager.flushNow({ reason: 'import', force: true });
         refreshAll();
-        toast('Cerveau importé avec succès.');
+        if (typeof syncVoiceControlsFromPrefs === 'function') syncVoiceControlsFromPrefs();
+        toast('Cerveau importé (sauvegarde précédente conservée en backup_1).');
       } catch (err) {
         toast('Erreur import JSON : ' + err.message);
       }
@@ -1620,14 +1833,15 @@ brain.importBrain(sauvegarde);</pre>
     e.target.value = '';
   });
 
-  $('btnReset').addEventListener('click', () => {
+  $('btnReset').addEventListener('click', async () => {
     if (agentTimer) { clearInterval(agentTimer); agentTimer = null; $('btnAgentToggle').textContent = 'Démarrer'; }
+    await saveManager.backupBeforeAction('reset');
     const fresh = new window.NeuroCore.NeuroCoreEngine({ seed: 2026 });
     engine.importBrain(fresh.exportBrain());
-    try { localStorage.removeItem(STORAGE_KEY); } catch (_) {}
-    $('autosaveStatus').textContent = 'Cerveau réinitialisé à zéro.';
+    await saveManager.flushNow({ reason: 'manual_reset', force: true });
     refreshAll();
-    toast('Tous les réseaux ont été réinitialisés.');
+    if (typeof syncVoiceControlsFromPrefs === 'function') syncVoiceControlsFromPrefs();
+    toast('Réseaux réinitialisés (ancien cerveau conservé dans backup_1).');
   });
 
   // Modale API
@@ -2327,6 +2541,7 @@ brain.importBrain(sauvegarde);</pre>
     $('gremlinStepBadge').textContent = b.agentSteps + ' pas';
     $('gremlinSpeechText').textContent = g.speech;
     $('gremlinSpeechMeta').textContent = 'Parole SNN réelle · ' + b.vocabWords + ' mots · ' + b.webPages + ' page(s) web';
+    if (typeof renderSpeechHistory === 'function') renderSpeechHistory();
 
     const pct = (v) => Math.round(v * 100) + '%';
     $('gaugeEnergyVal').textContent = pct(g.energy);
@@ -2698,11 +2913,35 @@ brain.importBrain(sauvegarde);</pre>
       ctx.beginPath(); ctx.arc(12, -21, 6, Math.PI * 1.15, Math.PI * 1.85); ctx.stroke();
     }
 
-    // Bouche expressive + petite quenotte malicieuse
+    // Halo synaptique autour du Gremlin pendant la parole
+    if (gremlinIsSpeaking) {
+      const pulse = 0.5 + 0.5 * Math.sin(gremlinAnimTime * 16);
+      ctx.save();
+      ctx.strokeStyle = 'rgba(56,189,248,' + (0.28 + pulse * 0.42).toFixed(2) + ')';
+      ctx.lineWidth = 2.2 + pulse * 1.6;
+      ctx.beginPath();
+      ctx.arc(0, -2, 39 + pulse * 5, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Bouche expressive + animation réelle pendant la parole
     ctx.strokeStyle = '#e2e8f0';
     ctx.lineWidth = 2.1;
     ctx.lineCap = 'round';
-    if (g.sleeping) {
+    if (gremlinIsSpeaking && !g.sleeping) {
+      const openH = 2.6 + Math.abs(Math.sin(gremlinAnimTime * 19)) * 6.4;
+      const openW = 5.4 + Math.abs(Math.cos(gremlinAnimTime * 13)) * 2.2;
+      ctx.fillStyle = '#0b1020';
+      ctx.beginPath();
+      ctx.ellipse(0, 7, openW, openH, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#f472b6';
+      ctx.beginPath();
+      ctx.ellipse(0, 7 + openH * 0.35, openW * 0.55, Math.max(1.2, openH * 0.32), 0, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (g.sleeping) {
       ctx.beginPath(); ctx.arc(0, 6, 3.2, 0, Math.PI * 2); ctx.stroke();
     } else if (g.mood === 'joyeuse' || g.mood === 'joueuse') {
       ctx.beginPath(); ctx.arc(0, 2, 8.5, 0.15 * Math.PI, 0.85 * Math.PI); ctx.stroke();
@@ -2818,7 +3057,7 @@ brain.importBrain(sauvegarde);</pre>
     renderGremlinStats();
     refreshTelemetryAndDiag();
     scheduleAutoSave();
-    toast('Baie d’énergie déposée dans l’habitat !');
+    maybeSpeakEvent('Miam, une baie d énergie !'); toast('Baie d’énergie déposée dans l’habitat !');
   });
   $('btnGremlinPlay').addEventListener('click', () => {
     engine.gremlin.play();
@@ -2847,21 +3086,183 @@ brain.importBrain(sauvegarde);</pre>
     toast(engine.gremlin.sleeping
       ? 'Sommeil activé : consolidation SNN (replay) en cours.'
       : engine.gremlin.name + ' se réveille plein d’énergie !');
+    if (!engine.gremlin.sleeping) maybeSpeakEvent('Je me réveille plein d énergie !');
   });
+  let gremlinIsSpeaking = false;
+  const gremlinVoice = new window.NeuroCore.GremlinVoice({
+    onSpeakingChange: (isSpk) => {
+      gremlinIsSpeaking = !!isSpk;
+      const box = $('gremlinSpeechBox');
+      if (box) box.classList.toggle('speaking', gremlinIsSpeaking);
+    },
+    onBackendReady: (st) => {
+      updateVoiceBackendUI(st);
+      populateVoiceSelect();
+    }
+  });
+
+  function updateVoiceBackendUI(st) {
+    const s = st || gremlinVoice.getStatus();
+    if ($('voiceBackendBadge')) $('voiceBackendBadge').textContent = s.label;
+    if ($('gremlinVoicePill')) {
+      const vp = engine.gremlin.voicePrefs || {};
+      $('gremlinVoicePill').textContent = (vp.enabled === false ? 'Voix : OFF' : s.label);
+    }
+  }
+
+  function populateVoiceSelect() {
+    const sel = $('selVoiceList');
+    if (!sel) return;
+    const curVal = (engine.gremlin.voicePrefs && engine.gremlin.voicePrefs.voiceURI) || '';
+    sel.replaceChildren();
+    const defOpt = document.createElement('option');
+    defOpt.value = '';
+    defOpt.textContent = 'Automatique (français prioritaire)';
+    sel.appendChild(defOpt);
+    (gremlinVoice.voices || []).forEach((v) => {
+      const opt = document.createElement('option');
+      opt.value = v.voiceURI;
+      opt.textContent = v.name + (v.lang ? ' (' + v.lang + ')' : '');
+      if (v.voiceURI === curVal) opt.selected = true;
+      sel.appendChild(opt);
+    });
+  }
+
+  function renderSpeechHistory() {
+    const box = $('gremlinSpeechHistoryList');
+    if (!box) return;
+    const items = (engine.gremlin && Array.isArray(engine.gremlin.speechHistory)) ? engine.gremlin.speechHistory.slice().reverse() : [];
+    box.replaceChildren();
+    if (!items.length) {
+      const d = document.createElement('div'); d.className = 'hint'; d.textContent = 'Aucun échange enregistré.';
+      box.appendChild(d);
+      return;
+    }
+    items.forEach((h) => {
+      const row = document.createElement('div');
+      row.className = 'speech-hist-item ' + (h.role === 'user' ? 'user' : 'gremlin');
+      const who = h.role === 'user' ? 'Vous' : engine.gremlin.name;
+      row.textContent = (h.ts ? '[' + h.ts + '] ' : '') + who + ' : ' + h.text;
+      box.appendChild(row);
+    });
+  }
+
+  function syncVoiceControlsFromPrefs() {
+    const vp = engine.gremlin.voicePrefs || {};
+    if ($('chkVoiceEnabled')) $('chkVoiceEnabled').checked = vp.enabled !== false;
+    if ($('chkVoiceEvents')) $('chkVoiceEvents').checked = !!vp.speakOnEvents;
+    if ($('chkVoiceBeep')) $('chkVoiceBeep').checked = vp.beepFallback !== false;
+    if ($('chkGremlinLearnTalk')) $('chkGremlinLearnTalk').checked = vp.learnFromUser !== false;
+    if ($('rngVoicePitch')) $('rngVoicePitch').value = String(vp.pitch ?? 1.15);
+    if ($('valVoicePitch')) $('valVoicePitch').textContent = Number(vp.pitch ?? 1.15).toFixed(2);
+    if ($('rngVoiceRate')) $('rngVoiceRate').value = String(vp.rate ?? 1.0);
+    if ($('valVoiceRate')) $('valVoiceRate').textContent = Number(vp.rate ?? 1.0).toFixed(2);
+    populateVoiceSelect();
+    updateVoiceBackendUI();
+    renderSpeechHistory();
+  }
+
+  function speakGremlinText(text, forceSpeak) {
+    const vp = engine.gremlin.voicePrefs || {};
+    if (!forceSpeak && vp.enabled === false) return;
+    const g = engine.gremlin;
+    const ag = engine.agent;
+    gremlinVoice.speak(text, {
+      rate: vp.rate || 1.0,
+      pitch: vp.pitch || 1.15,
+      voiceURI: vp.voiceURI || '',
+      lang: 'fr-FR',
+      mood: g.mood,
+      da: ag ? ag.lastDopamine : 0,
+      na: ag ? ag.noradrenaline : 0.3,
+      beepFallback: vp.beepFallback !== false
+    });
+  }
+
+  function maybeSpeakEvent(text) {
+    const vp = engine.gremlin.voicePrefs || {};
+    if (vp.enabled !== false && vp.speakOnEvents) {
+      speakGremlinText(text, false);
+    }
+  }
+
   function runGremlinTalk() {
     const inp = $('gremlinTalkInput');
     const txt = inp.value.trim();
     if (!txt) return;
-    const res = engine.gremlin.talk(txt);
+    const learnOpt = $('chkGremlinLearnTalk') ? $('chkGremlinLearnTalk').checked : true;
+    const res = engine.gremlin.converse(txt, { learn: learnOpt });
     inp.value = '';
     spawnGremlinFloater('♪', gremlinSmoothPos.x, gremlinSmoothPos.y - 0.16, '#38bdf8');
     renderGremlinStats();
+    renderSpeechHistory();
     renderSequence();
     refreshTelemetryAndDiag();
     scheduleAutoSave();
-    toast('Appris : ' + res.learnedTokens + ' token(s) · vocabulaire ' + res.vocabSize + ' mots.');
+    speakGremlinText(res.reply, false);
+    toast(learnOpt
+      ? 'Appris : ' + res.learnedTokens + ' token(s) · vocabulaire ' + res.vocabSize + ' mots.'
+      : 'Réponse SNN (apprentissage désactivé) · ' + res.vocabSize + ' mots.');
   }
   $('btnGremlinTalk').addEventListener('click', runGremlinTalk);
+
+  if ($('btnGremlinSpeakNow')) {
+    $('btnGremlinSpeakNow').addEventListener('click', () => {
+      const res = engine.gremlin.speakSpontaneous();
+      spawnGremlinFloater('🗣', gremlinSmoothPos.x, gremlinSmoothPos.y - 0.16, '#a78bfa');
+      renderGremlinStats();
+      renderSpeechHistory();
+      scheduleAutoSave();
+      speakGremlinText(res.reply, false);
+    });
+  }
+  function stopGremlinVoice() { gremlinVoice.stop(); }
+  if ($('btnGremlinVoiceStop')) $('btnGremlinVoiceStop').addEventListener('click', stopGremlinVoice);
+  if ($('btnVoiceStopDrawer')) $('btnVoiceStopDrawer').addEventListener('click', stopGremlinVoice);
+  if ($('btnVoiceTest')) {
+    $('btnVoiceTest').addEventListener('click', () => {
+      const sample = 'Bonjour ! Je suis ' + engine.gremlin.name + ', ton Gremlin à neurones impulsionnels.';
+      speakGremlinText(sample, true);
+    });
+  }
+
+  // Persistance immédiate des réglages voix dans engine.gremlin.voicePrefs
+  if ($('chkVoiceEnabled')) $('chkVoiceEnabled').addEventListener('change', (e) => {
+    engine.gremlin.setVoicePrefs({ enabled: e.target.checked });
+    if (!e.target.checked) gremlinVoice.stop();
+    updateVoiceBackendUI();
+    scheduleAutoSave();
+  });
+  if ($('chkVoiceEvents')) $('chkVoiceEvents').addEventListener('change', (e) => {
+    engine.gremlin.setVoicePrefs({ speakOnEvents: e.target.checked });
+    scheduleAutoSave();
+  });
+  if ($('chkVoiceBeep')) $('chkVoiceBeep').addEventListener('change', (e) => {
+    engine.gremlin.setVoicePrefs({ beepFallback: e.target.checked });
+    scheduleAutoSave();
+  });
+  if ($('chkGremlinLearnTalk')) $('chkGremlinLearnTalk').addEventListener('change', (e) => {
+    engine.gremlin.setVoicePrefs({ learnFromUser: e.target.checked });
+    scheduleAutoSave();
+  });
+  if ($('selVoiceList')) $('selVoiceList').addEventListener('change', (e) => {
+    engine.gremlin.setVoicePrefs({ voiceURI: e.target.value });
+    scheduleAutoSave();
+  });
+  if ($('rngVoicePitch')) $('rngVoicePitch').addEventListener('input', (e) => {
+    const v = Number(e.target.value) || 1.15;
+    if ($('valVoicePitch')) $('valVoicePitch').textContent = v.toFixed(2);
+    engine.gremlin.setVoicePrefs({ pitch: v });
+    scheduleAutoSave();
+  });
+  if ($('rngVoiceRate')) $('rngVoiceRate').addEventListener('input', (e) => {
+    const v = Number(e.target.value) || 1.0;
+    if ($('valVoiceRate')) $('valVoiceRate').textContent = v.toFixed(2);
+    engine.gremlin.setVoicePrefs({ rate: v });
+    scheduleAutoSave();
+  });
+
+  syncVoiceControlsFromPrefs();
   $('gremlinTalkInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); runGremlinTalk(); } });
 
   // Navigation rapide depuis les 5 lobes du Cortex
@@ -3023,6 +3424,7 @@ brain.importBrain(sauvegarde);</pre>
           if (ev.type === 'fetching') $('gWebStatus').textContent = 'Chargement : ' + ev.url;
           else if (ev.type === 'learned') {
             $('gWebStatus').textContent = 'Appris : ' + (ev.title || ev.url) + ' (+' + ev.page.words + ' mots)';
+            maybeSpeakEvent('Page apprise : ' + (ev.title || 'web'));
             spawnGremlinFloater('✦', gremlinSmoothPos.x, gremlinSmoothPos.y - 0.16, '#2dd4bf');
             renderGremlinStats();
           } else if (ev.type === 'image' && ev.status === 'learned') {
