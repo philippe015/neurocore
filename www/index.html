@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover">
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 64 64%27%3E%3Crect width=%2764%27 height=%2764%27 rx=%2714%27 fill=%27%230b0f14%27/%3E%3Crect x=%273%27 y=%273%27 width=%2758%27 height=%2758%27 rx=%2712%27 fill=%27none%27 stroke=%27%2338bdf8%27 stroke-width=%274%27/%3E%3Ctext x=%2732%27 y=%2741%27 font-family=%27monospace%27 font-size=%2724%27 font-weight=%27bold%27 fill=%27%2338bdf8%27 text-anchor=%27middle%27%3ENC%3C/text%3E%3C/svg%3E">
-<title>NeuroCore — Banc d'auto-apprentissage SNN</title>
+<title>NeuroCore v1.8 — Moteur d'auto-apprentissage SNN</title>
 <style>
   :root {
     --bg: #0b0f14;
@@ -744,6 +744,21 @@
     border-radius: 99px;
     transition: width 0.25s ease;
   }
+  .wm-strip { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; padding: 8px 10px; border-radius: 10px; background: rgba(15, 23, 42, 0.55); border: 1px solid rgba(148, 163, 184, 0.14); }
+  .wm-label { font-size: 11px; font-weight: 600; color: #94a3b8; letter-spacing: 0.02em; white-space: nowrap; }
+  .wm-chips { display: flex; flex-wrap: wrap; gap: 5px; flex: 1 1 140px; min-width: 0; }
+  .wm-chip { font-size: 11px; padding: 3px 8px; border-radius: 999px; background: rgba(56, 189, 248, 0.14); border: 1px solid rgba(56, 189, 248, 0.30); color: #e0f2fe; max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .wm-chip.kind-vision { background: rgba(168, 85, 247, 0.16); border-color: rgba(168, 85, 247, 0.35); color: #f3e8ff; }
+  .wm-chip.kind-web, .wm-chip.kind-curiosity { background: rgba(34, 197, 94, 0.14); border-color: rgba(34, 197, 94, 0.32); color: #dcfce7; }
+  .wm-chip.kind-anomaly { background: rgba(239, 68, 68, 0.18); border-color: rgba(239, 68, 68, 0.42); color: #fee2e2; }
+  .wm-chip.kind-touch { background: rgba(236, 72, 153, 0.15); border-color: rgba(236, 72, 153, 0.32); color: #fce7f3; }
+  .wm-empty { font-size: 11px; color: #64748b; font-style: italic; }
+  .eeg-box { margin-top: 10px; padding: 9px 10px; border-radius: 10px; background: rgba(9, 13, 20, 0.72); border: 1px solid rgba(56, 189, 248, 0.18); }
+  .eeg-head { display: flex; justify-content: space-between; align-items: center; gap: 6px; margin-bottom: 5px; font-size: 11px; color: #94a3b8; flex-wrap: wrap; }
+  .eeg-head strong { color: #38bdf8; font-weight: 600; }
+  #gremlinEegCanvas { width: 100%; height: 54px; display: block; border-radius: 6px; background: rgba(15, 23, 42, 0.65); }
+  .homeo-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; font-size: 11px; color: #cbd5e1; }
+  .homeo-pill { padding: 2px 7px; border-radius: 999px; background: rgba(30, 41, 59, 0.8); border: 1px solid rgba(148, 163, 184, 0.16); }
   .bio-stats-grid {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -987,8 +1002,8 @@
       <div class="brand">
         <div class="brand-mark">NC</div>
         <div>
-          <h1>NeuroCore <span class="badge accent">SNN v1.7</span></h1>
-          <div class="brand-sub">SNN v1.7 · Plein écran tactile, Curiosité &amp; Voix</div>
+          <h1>NeuroCore <span class="badge accent">SNN v1.8</span></h1>
+          <div class="brand-sub">SNN v1.8 · Homéostasie SFA, Mémoire active &amp; Optimisation</div>
         </div>
       </div>
       <div class="actions">
@@ -1093,6 +1108,10 @@
           <button class="btn btn-primary" id="btnGremlinTalk" type="button">Envoyer &amp; parler</button>
         </div>
         <label class="check-tap hint" style="margin-top:-2px;"><input id="chkGremlinLearnTalk" type="checkbox" checked><span>Apprendre ce que je lui dis (STDP)</span></label>
+        <div class="wm-strip" id="gremlinWmStrip" aria-label="Mémoire de travail active du Gremlin">
+          <span class="wm-label">⚡ Mémoire active :</span>
+          <div class="wm-chips" id="gremlinWmChips"><span class="wm-empty">en attente de stimulation…</span></div>
+        </div>
       </div>
 
       <div class="card">
@@ -1128,7 +1147,19 @@
           <div class="bio-stat"><span class="bio-stat-label">Mémoire apprise</span><span class="bio-stat-val" id="gStatMem">0 mots · 0 pages</span></div>
           <div class="bio-stat"><span class="bio-stat-label">Cycles de sommeil</span><span class="bio-stat-val" id="gStatSleep">0</span></div>
         </div>
-        <p class="hint" style="margin-top:2px;">Astuce : touche ou caresse directement le Gremlin dans son habitat ! Il suit ton doigt du regard et renforce ses synapses en temps réel.</p>
+        <div class="eeg-box" aria-label="Activité corticale EEG SNN et homéostasie">
+          <div class="eeg-head">
+            <span>🧠 Activité corticale (EEG SNN)</span>
+            <strong id="gEegHzLabel">0.0 Hz · SFA 0.000</strong>
+          </div>
+          <canvas id="gremlinEegCanvas" width="320" height="54" aria-label="Courbe EEG temps réel des décharges SNN"></canvas>
+          <div class="homeo-row">
+            <span class="homeo-pill" id="gHomeoDrift">Dérive : 0.000</span>
+            <span class="homeo-pill" id="gHomeoNeurons">Silencieux : 0 · Sat. : 0</span>
+            <span class="homeo-pill" id="gSleepSummary">Sommeil : —</span>
+          </div>
+        </div>
+        <p class="hint" style="margin-top:4px;">Astuce : touche ou caresse directement le Gremlin dans son habitat ! Il suit ton doigt du regard et renforce ses synapses en temps réel.</p>
       </div>
     </div>
 
@@ -1782,13 +1813,19 @@ brain.importBrain(sauvegarde);</pre>
 
   // Déclencheurs de flush automatique (changement d'onglet, mise en veille, fermeture, pause Android)
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'hidden') {
+    if (document.visibilityState === 'hidden' || document.hidden) {
+      appHidden = true;
+      if (window.__ncPerf) window.__ncPerf.pausedCount++;
+      if (typeof stopGremlinLoop === 'function') stopGremlinLoop();
       if (engine.curiosity) engine.curiosity.pauseForBackground();
       if (saveManager.dirty) {
         saveManager.flushSyncFallback();
         saveManager.flushNow({ reason: 'visibility_hidden' });
       }
-    } else if (document.visibilityState === 'visible') {
+    } else if (document.visibilityState === 'visible' && !document.hidden) {
+      appHidden = false;
+      if (window.__ncPerf) window.__ncPerf.resumedCount++;
+      if (typeof startGremlinLoop === 'function') startGremlinLoop();
       if (engine.curiosity) engine.curiosity.resumeFromBackground();
     }
   });
@@ -2706,7 +2743,46 @@ brain.importBrain(sauvegarde);</pre>
     $('gStat5HT').textContent = b.serotonin.toFixed(3);
     $('gStatSurprise').textContent = b.avgSurprise.toFixed(3);
     $('gStatMem').textContent = b.vocabWords + ' mots · ' + b.webPages + ' p.';
-    $('gStatSleep').textContent = String(g.sleepCycles);
+    setTextIfChanged($('gStatSleep'), String(g.sleepCycles));
+
+    // Mémoire de travail active (pastilles)
+    const wmBox = $('gremlinWmChips');
+    if (wmBox) {
+      const wm = g.workingMemory || [];
+      const wmSig = wm.map(it => it.kind + ':' + it.label + ':' + Math.round(it.weight * 10)).join('|');
+      if (wmBox.dataset.sig !== wmSig) {
+        wmBox.dataset.sig = wmSig;
+        wmBox.replaceChildren();
+        if (!wm.length) {
+          const sp = document.createElement('span');
+          sp.className = 'wm-empty';
+          sp.textContent = 'en attente de stimulation…';
+          wmBox.appendChild(sp);
+        } else {
+          for (let i = 0; i < wm.length; i++) {
+            const it = wm[i];
+            const chip = document.createElement('span');
+            chip.className = 'wm-chip kind-' + it.kind;
+            chip.style.opacity = String(Math.max(0.45, Math.min(1, 0.35 + it.weight * 0.7)));
+            chip.textContent = it.label;
+            chip.title = it.kind + ' · saillance ' + Math.round(it.weight * 100) + '%';
+            wmBox.appendChild(chip);
+          }
+        }
+      }
+    }
+
+    // EEG cortical + Homéostasie SFA + dernier sommeil
+    const hm = g.homeostasis || { homeostasisDrift: 0, meanAdaptation: 0, silentNeurons: 0, saturatedNeurons: 0 };
+    pushEegSample(b.firingRateHz || 0);
+    drawGremlinEeg(MOOD_COLORS[g.mood] || '#38bdf8');
+    setTextIfChanged($('gEegHzLabel'), (b.firingRateHz || 0).toFixed(1) + ' Hz · SFA ' + (hm.meanAdaptation || 0).toFixed(3));
+    setTextIfChanged($('gHomeoDrift'), 'Dérive : ' + (hm.homeostasisDrift || 0).toFixed(3));
+    setTextIfChanged($('gHomeoNeurons'), 'Silencieux : ' + (hm.silentNeurons || 0) + ' · Sat. : ' + (hm.saturatedNeurons || 0));
+    if (g.lastSleepReport) {
+      const sr = g.lastSleepReport;
+      setTextIfChanged($('gSleepSummary'), 'Sommeil : ' + (sr.episodesReplayed || 0) + ' rejeux · -' + (sr.synapsesPruned || 0) + ' syn.');
+    }
 
     // Cortex 5 lobes + Journal
     const cx = g.cortex;
@@ -2762,6 +2838,52 @@ brain.importBrain(sauvegarde);</pre>
     }
   }
 
+  function setTextIfChanged(el, txt) {
+    if (el && el.textContent !== txt) el.textContent = txt;
+  }
+
+  // Tampon circulaire fixe EEG cortical (0 allocation par frame)
+  const EEG_LEN = 72;
+  const eegBuf = new Float32Array(EEG_LEN);
+  let eegHead = 0;
+  let eegCount = 0;
+  function pushEegSample(hz) {
+    eegBuf[eegHead] = Math.max(0, Math.min(250, Number(hz) || 0));
+    eegHead = (eegHead + 1) % EEG_LEN;
+    if (eegCount < EEG_LEN) eegCount++;
+  }
+  function drawGremlinEeg(moodColor) {
+    const cv = $('gremlinEegCanvas');
+    if (!cv) return;
+    const ctx = cv.getContext('2d');
+    const W = cv.width, H = cv.height;
+    ctx.clearRect(0, 0, W, H);
+    // Ligne médiane discrète
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.14)';
+    ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(0, H * 0.5); ctx.lineTo(W, H * 0.5); ctx.stroke();
+    if (eegCount < 2) return;
+    let maxV = 40;
+    for (let i = 0; i < eegCount; i++) {
+      if (eegBuf[i] > maxV) maxV = eegBuf[i];
+    }
+    ctx.strokeStyle = moodColor || '#38bdf8';
+    ctx.lineWidth = 1.75;
+    ctx.beginPath();
+    const startIdx = eegCount < EEG_LEN ? 0 : eegHead;
+    for (let i = 0; i < eegCount; i++) {
+      const v = eegBuf[(startIdx + i) % EEG_LEN];
+      const x = (i / (EEG_LEN - 1)) * (W - 4) + 2;
+      const y = H - 5 - (v / maxV) * (H - 10);
+      if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+  }
+
+  let cachedBgKey = '';
+  let cachedBgGrad = null;
+  let cachedFloorGrad = null;
+
   function drawGremlinScene(dt) {
     const cv = $('gremlinCanvas');
     if (!cv || !engine.gremlin) return;
@@ -2795,24 +2917,28 @@ brain.importBrain(sauvegarde);</pre>
       gremlinBlinkOpen = Math.min(1, gremlinBlinkOpen + dt * 12);
     }
 
-    // 1. Arrière-plan habitat bio-numérique
-    const bgGrad = ctx.createRadialGradient(W * 0.5, H * 0.35, 18, W * 0.5, H * 0.55, W * 0.78);
-    if (g.sleeping) {
-      bgGrad.addColorStop(0, '#161b33');
-      bgGrad.addColorStop(1, '#070a12');
-    } else {
-      bgGrad.addColorStop(0, '#152438');
-      bgGrad.addColorStop(1, '#090d14');
+    // 1. Arrière-plan habitat bio-numérique (dégradés mis en cache par taille/état)
+    const horizon = H * 0.30;
+    const bgKey = W + 'x' + H + ':' + (g.sleeping ? 1 : 0);
+    if (bgKey !== cachedBgKey || !cachedBgGrad || !cachedFloorGrad) {
+      cachedBgKey = bgKey;
+      cachedBgGrad = ctx.createRadialGradient(W * 0.5, H * 0.35, 18, W * 0.5, H * 0.55, W * 0.78);
+      if (g.sleeping) {
+        cachedBgGrad.addColorStop(0, '#161b33');
+        cachedBgGrad.addColorStop(1, '#070a12');
+      } else {
+        cachedBgGrad.addColorStop(0, '#152438');
+        cachedBgGrad.addColorStop(1, '#090d14');
+      }
+      cachedFloorGrad = ctx.createLinearGradient(0, horizon, 0, H);
+      cachedFloorGrad.addColorStop(0, 'rgba(18, 28, 44, 0.0)');
+      cachedFloorGrad.addColorStop(1, g.sleeping ? 'rgba(30, 27, 65, 0.45)' : 'rgba(20, 42, 66, 0.42)');
     }
-    ctx.fillStyle = bgGrad;
+    ctx.fillStyle = cachedBgGrad;
     ctx.fillRect(0, 0, W, H);
 
     // Sol doux en perspective + grille synaptique légère
-    const horizon = H * 0.30;
-    const floorGrad = ctx.createLinearGradient(0, horizon, 0, H);
-    floorGrad.addColorStop(0, 'rgba(18, 28, 44, 0.0)');
-    floorGrad.addColorStop(1, g.sleeping ? 'rgba(30, 27, 65, 0.45)' : 'rgba(20, 42, 66, 0.42)');
-    ctx.fillStyle = floorGrad;
+    ctx.fillStyle = cachedFloorGrad;
     ctx.fillRect(0, horizon, W, H - horizon);
 
     ctx.strokeStyle = g.sleeping ? 'rgba(129, 140, 248, 0.09)' : 'rgba(56, 189, 248, 0.09)';
@@ -3036,9 +3162,12 @@ brain.importBrain(sauvegarde);</pre>
       // Iris teinté par l'humeur
       ctx.fillStyle = moodColor;
       ctx.beginPath(); ctx.arc(lookDx * 0.7, lookDy * 0.7, 6.4, 0, Math.PI * 2); ctx.fill();
-      // Pupille
+      // Pupille (dilatation réaliste pilotée par la noradrénaline / alerte vigilance)
+      const naVal = engine.agent ? (engine.agent.noradrenaline || 0.3) : 0.3;
+      const isAlertEye = !!(g.vigilanceState && g.vigilanceState.isAlert);
+      const pupilR = clamp(3.7 + (naVal - 0.3) * 2.6 + (isAlertEye ? 1.1 : 0), 3.4, 5.8);
       ctx.fillStyle = '#090d14';
-      ctx.beginPath(); ctx.arc(lookDx, lookDy, 3.9, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(lookDx, lookDy, pupilR, 0, Math.PI * 2); ctx.fill();
       // Reflets spéculaires
       ctx.fillStyle = '#ffffff';
       ctx.beginPath(); ctx.arc(lookDx - 2.3, lookDy - 2.5, 2.0, 0, Math.PI * 2); ctx.fill();
@@ -3845,21 +3974,44 @@ brain.importBrain(sauvegarde);</pre>
   $('btnGWebStop').addEventListener('click', () => { if (gWebAbort) gWebAbort.abort(); $('gWebStatus').textContent = 'Arrêt demandé…'; });
 
 
-  // Boucle de vie temps réel du Gremlin (SNN tick + animation 60 fps)
+  // Boucle de vie temps réel du Gremlin (pause propre en arrière-plan + HUD throttlé ~6 Hz)
   let lastFrameMs = performance.now();
+  let lastFsHudMs = 0;
+  let gremlinRafId = null;
+  let appHidden = !!document.hidden;
+  window.__ncPerf = { rafFrames: 0, hudUpdates: 0, pausedCount: 0, resumedCount: 0 };
+
   function gremlinFrame(now) {
+    gremlinRafId = null;
+    if (appHidden || document.hidden) return;
     const dt = Math.min(0.06, Math.max(0.008, (now - lastFrameMs) / 1000));
     lastFrameMs = now;
+    window.__ncPerf.rafFrames++;
     if (activeTab === 'gremlin' || gremlinFsOpen) {
       drawGremlinScene(dt);
-      if (gremlinFsOpen) updateFullscreenHud();
+      if (gremlinFsOpen && (now - lastFsHudMs >= 160)) {
+        lastFsHudMs = now;
+        updateFullscreenHud();
+      }
     }
-    requestAnimationFrame(gremlinFrame);
+    gremlinRafId = requestAnimationFrame(gremlinFrame);
   }
-  requestAnimationFrame(gremlinFrame);
+  function startGremlinLoop() {
+    if (gremlinRafId !== null || appHidden || document.hidden) return;
+    lastFrameMs = performance.now();
+    gremlinRafId = requestAnimationFrame(gremlinFrame);
+  }
+  function stopGremlinLoop() {
+    if (gremlinRafId !== null) {
+      cancelAnimationFrame(gremlinRafId);
+      gremlinRafId = null;
+    }
+  }
+  startGremlinLoop();
 
   let gremlinTickPhase = 0;
   setInterval(() => {
+    if (appHidden || document.hidden) return;
     if (!engine.gremlin) return;
     if (activeTab !== 'gremlin') return;
     if (!engine.gremlin.autonomous && !engine.gremlin.sleeping) return;
@@ -4143,16 +4295,17 @@ brain.importBrain(sauvegarde);</pre>
   }
   function updateFullscreenHud() {
     if (!gremlinFsOpen || !engine.gremlin) return;
+    if (window.__ncPerf) window.__ncPerf.hudUpdates++;
     const g = engine.gremlin.getState();
-    $('fsPillName').textContent = g.name + ' · ' + g.mood;
-    $('fsPillEnergy').textContent = 'Énergie ' + Math.round(g.energy * 100) + '%';
-    $('fsPillCortex').textContent = 'Cortex ' + (g.cortex ? g.cortex.indexPct : 0) + '%';
-    $('fsPillSave').textContent = ($('gremlinSavePill').textContent || 'Auto-sauvegarde').replace('Auto-sauvegarde · ', '💾 ');
-    $('fsPillCuriosity').textContent = ($('gremlinCuriosityPill').textContent || '🧭 Curiosité : OFF');
+    setTextIfChanged($('fsPillName'), g.name + ' · ' + g.mood);
+    setTextIfChanged($('fsPillEnergy'), 'Énergie ' + Math.round(g.energy * 100) + '%');
+    setTextIfChanged($('fsPillCortex'), 'Cortex ' + (g.cortex ? g.cortex.indexPct : 0) + '%');
+    setTextIfChanged($('fsPillSave'), ($('gremlinSavePill').textContent || 'Auto-sauvegarde').replace('Auto-sauvegarde · ', '💾 '));
+    setTextIfChanged($('fsPillCuriosity'), ($('gremlinCuriosityPill').textContent || '🧭 Curiosité : OFF'));
     const sp = $('fsSpeech');
-    sp.textContent = g.speech || '';
+    setTextIfChanged(sp, g.speech || '');
     sp.classList.toggle('speaking', !!gremlinIsSpeaking);
-    $('btnFsSleep').textContent = g.sleeping ? '☀ Réveil' : '🌙 Dormir';
+    setTextIfChanged($('btnFsSleep'), g.sleeping ? '☀ Réveil' : '🌙 Dormir');
   }
   function openGremlinFullscreen(fromGesture) {
     if (gremlinFsOpen) return;

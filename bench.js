@@ -1191,6 +1191,137 @@ async function test14() {
   console.log('');
 }
 
+
+/* ---------------------------------------------------------------------------
+ * TEST 15 : Homéostasie SFA, Mémoire de travail, Sommeil priorisé & Optimisations v1.8
+ * --------------------------------------------------------------------------- */
+async function test15() {
+  console.log('TEST 15 — Homéostasie SFA, Mémoire de travail, Sommeil priorisé & Optimisations v1.8');
+
+  // 1. Homéostasie + SFA sur simulation longue (3 000 ticks) + récupération sommeil
+  const net = new SpikingNetwork({ seed: 1801 });
+  const rng = new NeuroCore.SeededRNG(1801);
+  for (let i = 0; i < 64; i++) net.addNeuron({ type: 'E' });
+  for (let i = 0; i < 16; i++) net.addNeuron({ type: 'I' });
+  for (let i = 0; i < 80; i++) {
+    for (let j = 0; j < 80; j++) {
+      if (i !== j && rng.next() < 0.12) net.addSynapse(i, j, { w: 0.16, delay: 1 + (i % 3) });
+    }
+  }
+  const ext = new Float64Array(80);
+  for (let i = 0; i < 24; i++) ext[i] = 1.5;
+  const t0 = performance.now();
+  for (let t = 0; t < 3000; t++) net.step(ext, { learn: true, structural: true });
+  const elapsedMs = performance.now() - t0;
+  const telBeforeSleep = net.getTelemetry();
+  const homeoBefore = net.getHomeostasisMetrics();
+  const rec = net.recoverSleepAdaptation(0.60);
+  const homeoAfter = net.getHomeostasisMetrics();
+
+  const sfaStable = telBeforeSleep.firingRateHz >= 1 && telBeforeSleep.firingRateHz <= 250 &&
+    homeoBefore.meanAdaptation > 0.01 && rec.adaptationRecovered > 0.005 &&
+    homeoAfter.meanAdaptation < homeoBefore.meanAdaptation;
+
+  // 2. Mémoire de travail à court terme (dialogue + vision + web + anomalie + décroissance + curiosité)
+  const eng = new NeuroCoreEngine({ seed: 1802 });
+  eng.sequence.learnSequence('les dauphins nagent dans les océans profonds et chantent sous la lune bleue', { epochs: 3 });
+  const g1 = new Array(144).fill(0);
+  for (let i = 0; i < 12; i++) { g1[6 * 12 + i] = 1; g1[i * 12 + 6] = 1; }
+  eng.gremlin.observePattern(g1, { train: true, label: 'Étoile' });
+  eng.gremlin.onWebPageLearned({ title: 'Dauphin', words: 42, images: 1 });
+  eng.gremlin.converse('les dauphins chantent');
+  // Test anomalie → NA spike + trace mémoire de travail (plage nominale 0..100)
+  for (let i = 0; i < 45; i++) eng.gremlin.observeStreamValue(50 + 2 * Math.sin(i * 0.35));
+  eng.agent.noradrenaline = 0.35;
+  const naBefore = eng.agent.noradrenaline;
+  eng.gremlin.observeStreamValue(99);
+  const naAfter = eng.agent.noradrenaline;
+  const wmInitial = eng.gremlin.getWorkingMemory();
+  const hasChat = wmInitial.some(it => it.kind === 'chat');
+  const hasVision = wmInitial.some(it => it.kind === 'vision');
+  const hasWeb = wmInitial.some(it => it.kind === 'web');
+  const hasAnom = wmInitial.some(it => it.kind === 'anomaly');
+
+  // Boost intrinsèque CuriosityEngine sur un sujet présent dans la mémoire de travail
+  const scoreMatch = eng.curiosity.scoreItem({ topic: 'Dauphin', priority: 0.5, reasonType: 'seed' });
+  const scoreOther = eng.curiosity.scoreItem({ topic: 'Quartz', priority: 0.5, reasonType: 'seed' });
+  const curiosityBoostOk = scoreMatch > scoreOther;
+
+  // Décroissance exponentielle sur ticks
+  const wBeforeDecay = wmInitial[0].weight;
+  for (let i = 0; i < 40; i++) eng.gremlin.tick({ learn: false });
+  const wmAfter = eng.gremlin.getWorkingMemory();
+  const topAfter = wmAfter.find(it => it.label === wmInitial[0].label);
+  const decayOk = !topAfter || topAfter.weight < wBeforeDecay * 0.7;
+
+  // 3. Sommeil priorisé + élagage synaptique intelligent (conserve >= 2 synapses vitales par neurone)
+  for (let i = 0; i < 40; i++) eng.agent.step({ learn: true });
+  // Injecte quelques synapses faibles bruitées pour vérifier l'élagage ciblé sans détruire le réseau
+  for (let i = 0; i < 12; i++) {
+    const sIdx = eng.agent.net.addSynapse(i % 10, (i + 5) % eng.agent.net.neurons.length, { w: 0.006, delay: 7, plastic: true });
+    if (eng.agent.net.synapses[sIdx]) { eng.agent.net.synapses[sIdx].w = 0.006; eng.agent.net.synapses[sIdx].activity = 0.0; }
+  }
+  const sleepRep = eng.gremlin.consolidateSleepAll(5);
+  const sleepOk = sleepRep.episodesReplayed > 0 &&
+    sleepRep.synapsesPruned > 0 &&
+    typeof sleepRep.synapsesConsolidated === 'number' &&
+    sleepRep.adaptationRecovered >= 0 &&
+    sleepRep.stabilityGain >= 0 &&
+    eng.agent.net.getTelemetry().synapsesAlive > 40;
+
+  // 4. Rétro-compatibilité JSON v1.7 (neurones objets, sans workingMemory/sfa) -> v1.8 + compaction JSON + dirty-skip
+  const v18Json = eng.exportBrain();
+  const v18Bytes = Buffer.byteLength(v18Json, 'utf8');
+  const legacyObj = JSON.parse(v18Json);
+  legacyObj.version = '1.7.0';
+  delete legacyObj.gremlin.workingMemory;
+  delete legacyObj.gremlin.lastSleepReport;
+  // Reconstruit un réseau au format objet v1.7 pour tester la rétro-compatibilité stricte
+  for (const key of ['sequence', 'pattern', 'anomaly', 'agent']) {
+    const netObj = legacyObj[key].net;
+    delete netObj.neuronsFormat;
+    netObj.neurons = netObj.neurons.map(a => ({
+      id: a[0], type: a[1], group: a[2], v: a[3], vPeak: a[4], vBase: a[5],
+      theta: a[6], refrac: a[8], xPre: a[9], xPost: a[10], lastSpikeTick: a[11], avgRate: a[12], homeostatic: !!a[13]
+    }));
+    netObj.delayBuffer = netObj.delayBuffer.map(d => Array.isArray(d) ? d : [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+  }
+  const legacyBytes = Buffer.byteLength(JSON.stringify(legacyObj), 'utf8');
+  const restored = new NeuroCoreEngine({ seed: 99 });
+  restored.importBrain(legacyObj);
+  const compatOk = restored.gremlin.name === eng.gremlin.name &&
+    Array.isArray(restored.gremlin.workingMemory) &&
+    restored.agent.net.neurons.every(n => typeof n.sfa === 'number');
+  const compactOk = v18Bytes < legacyBytes * 0.85;
+
+  // NeuroSaveManager dirty-skip quand aucune modification
+  const memStore = new Map();
+  const memAd = {
+    name: 'mem', label: 'Mémoire',
+    available: () => true,
+    get: async (k) => memStore.has(k) ? memStore.get(k) : null,
+    put: async (k, v) => { memStore.set(k, String(v)); return true; },
+    remove: async (k) => { memStore.delete(k); }
+  };
+  const saveMgr = new NeuroCore.NeuroSaveManager(eng, { adapters: [memAd], debounceMs: 50, periodicMs: 0 });
+  await saveMgr.flushNow({ reason: 'init', force: true });
+  saveMgr.dirty = false;
+  const skipRes = await saveMgr.flushNow({ reason: 'idle' });
+  const dirtySkipOk = !!(skipRes && skipRes.ok && skipRes.skipped === true);
+
+  console.log('  SFA 3 000 pas : ' + elapsedMs.toFixed(1) + ' ms (' + Math.round(3000 / (elapsedMs / 1000)) + ' pas/s) | taux=' + telBeforeSleep.firingRateHz.toFixed(1) + ' Hz | adapt ' + homeoBefore.meanAdaptation + ' → ' + homeoAfter.meanAdaptation);
+  console.log('  Mémoire de travail : ' + wmInitial.length + ' traces (chat=' + hasChat + ', vision=' + hasVision + ', web=' + hasWeb + ', anom=' + hasAnom + ') | NA ' + naBefore.toFixed(2) + ' → ' + naAfter.toFixed(2));
+  console.log('  Sommeil priorisé : rejeux=' + sleepRep.episodesReplayed + ', élaguées=' + sleepRep.synapsesPruned + ', consolidées=' + sleepRep.synapsesConsolidated + ', récupSFA=' + sleepRep.adaptationRecovered);
+  console.log('  JSON v1.8 compact : ' + (v18Bytes / 1024).toFixed(1) + ' Ko vs format v1.7 ' + (legacyBytes / 1024).toFixed(1) + ' Ko (-' + ((1 - v18Bytes / legacyBytes) * 100).toFixed(1) + '%)');
+
+  check('Homéostasie + SFA stables sur 3 000 ticks + récupération au sommeil', sfaStable);
+  check('Mémoire de travail (dialogue, vision, web, anomalie) + pic NA + décroissance exponentielle', hasChat && hasVision && hasWeb && hasAnom && naAfter > naBefore && decayOk);
+  check('CuriosityEngine booste les sujets liés à la mémoire de travail active', curiosityBoostOk, scoreMatch.toFixed(2) + ' vs ' + scoreOther.toFixed(2));
+  check('Sommeil priorisé : rejeu + élagage synaptique intelligent + bilan honnête', sleepOk);
+  check('Rétro-compatibilité JSON v1.7 → v1.8 + compaction > 15% + dirty-skip NeuroSaveManager', compatOk && compactOk && dirtySkipOk, 'compat=' + compatOk + ', compact=' + compactOk + ', dirtySkip=' + dirtySkipOk);
+  console.log('');
+}
+
 test7().then(async () => {
   test8();
   await test9();
@@ -1199,8 +1330,9 @@ test7().then(async () => {
   await test12();
   await test13();
   await test14();
+  await test15();
   console.log('====================================================================');
-  console.log('  RÉSULTAT GLOBAL : ' + (allPassed ? 'TOUS LES BENCHMARKS RÉUSSIS (14/14)' : 'CERTAINS TESTS ONT ÉCHOUÉ'));
+  console.log('  RÉSULTAT GLOBAL : ' + (allPassed ? 'TOUS LES BENCHMARKS RÉUSSIS (15/15)' : 'CERTAINS TESTS ONT ÉCHOUÉ'));
   console.log('====================================================================');
   process.exit(allPassed ? 0 : 1);
 }).catch((e) => {

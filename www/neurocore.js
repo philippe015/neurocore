@@ -22,7 +22,8 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
 
-  const VERSION = '1.7.0';
+  const VERSION = '1.8.0';
+  function round4(v) { return typeof v === 'number' && Number.isFinite(v) ? Math.round(v * 10000) / 10000 : 0; }
 
   function clamp(v, lo, hi) {
     return v < lo ? lo : (v > hi ? hi : v);
@@ -112,6 +113,20 @@
       this.maxDelay = cfg.maxDelay || 8;
       this.ringSize = this.maxDelay + 2;
 
+      // Adaptation de fréquence de décharge (SFA — Spike-Frequency Adaptation) & homéostasie douce
+      this.sfaPlus = cfg.sfaPlus !== undefined ? cfg.sfaPlus : 0.012;
+      this.sfaDecay = cfg.sfaDecay !== undefined ? cfg.sfaDecay : 0.86;
+      this.sfaMax = cfg.sfaMax !== undefined ? cfg.sfaMax : 0.75;
+      this.thetaMin = cfg.thetaMin !== undefined ? cfg.thetaMin : 0.0;
+
+      // Table pré-calculée exp(-dt / tauPlus) pour éviter Math.exp() dans la boucle chaude STDP
+      this._causalExpTable = new Float64Array(this.maxDelay + 16);
+      for (let d = 0; d < this._causalExpTable.length; d++) {
+        this._causalExpTable[d] = Math.exp(-d / this.tauPlus);
+      }
+      this._aliveSyns = [];
+      this._aliveDirty = true;
+
       // Plasticité structurelle
       this.maxSynapses = cfg.maxSynapses || 4000;
       this.pruneThreshold = cfg.pruneThreshold !== undefined ? cfg.pruneThreshold : 0.015;
@@ -155,6 +170,7 @@
         v: 0.0,
         vPeak: 0.0,
         theta: o.theta || 0.0,
+        sfa: o.sfa || 0.0,
         vBase: o.vBase !== undefined ? o.vBase : this.vBase,
         refrac: 0,
         xPre: 0.0,
@@ -197,6 +213,7 @@
       this._outSyn[pre].push(idx);
       this._inSyn[post].push(idx);
       this._synMap.set(key, idx);
+      this._aliveDirty = true;
       return idx;
     }
 
@@ -242,93 +259,130 @@
      * @returns {number[]} indices des neurones ayant émis un potentiel d'action
      */
     step(externalCurrents, opts) {
-      const o = opts || {};
-      const learn = o.learn !== undefined ? o.learn : true;
-      const runStructural = o.structural !== undefined ? o.structural : learn;
+      const learn = opts && opts.learn !== undefined ? opts.learn : true;
+      const runStructural = opts && opts.structural !== undefined ? opts.structural : learn;
 
-      if (o.dopamine !== undefined && o.dopamine !== 0) {
-        this.dopamine = clamp(this.dopamine + o.dopamine, -3.0, 3.0);
-        this.stats.dopamineSum += o.dopamine;
+      if (opts && opts.dopamine !== undefined && opts.dopamine !== 0) {
+        this.dopamine = clamp(this.dopamine + opts.dopamine, -3.0, 3.0);
+        this.stats.dopamineSum += opts.dopamine;
         this.stats.dopamineEvents++;
       }
 
       this.tickCount++;
-      const slot = this.tickCount % this.ringSize;
-      const N = this.neurons.length;
+      const ringSize = this.ringSize;
+      const slot = this.tickCount % ringSize;
+      const neurons = this.neurons;
+      const delayBuf = this._delayBuffer;
+      const N = neurons.length;
       const fired = [];
+      const preDecay = this.preDecay;
+      const postDecay = this.postDecay;
+      const thetaDecay = this.thetaDecay;
+      const sfaDecay = this.sfaDecay;
+      const sfaPlus = this.sfaPlus;
+      const sfaMax = this.sfaMax;
+      const thetaMin = this.thetaMin;
+      const thetaMax = this.thetaMax;
+      const thetaPlus = this.thetaPlus;
+      const targetLow = this.targetRate * 0.25;
+      const targetHigh = this.targetRate * 2.2;
+      const leak = this.leak;
+      const vReset = this.vReset;
+      const refracAbs = this.refracAbs;
+      const tick = this.tickCount;
 
-      // 1. Intégration membranaire, fuite, courant synaptique retardé et déclenchement
+      // 1. Intégration membranaire, fuite, SFA, homéostasie douce et déclenchement
       for (let i = 0; i < N; i++) {
-        const n = this.neurons[i];
-        const synCurrent = this._delayBuffer[i][slot];
-        this._delayBuffer[i][slot] = 0.0;
+        const n = neurons[i];
+        const db = delayBuf[i];
+        const synCurrent = db[slot];
+        db[slot] = 0.0;
 
-        // Décroissance des traces STDP
-        n.xPre *= this.preDecay;
-        n.xPost *= this.postDecay;
+        if (n.xPre > 1e-6) n.xPre *= preDecay; else n.xPre = 0;
+        if (n.xPost > 1e-6) n.xPost *= postDecay; else n.xPost = 0;
+        if (n.sfa > 1e-5) n.sfa *= sfaDecay; else n.sfa = 0;
 
-        // Décroissance du seuil homéostatique adaptatif
         if (n.homeostatic) {
-          n.theta *= this.thetaDecay;
+          n.theta *= thetaDecay;
         }
 
-        let ext = 0.0;
-        if (externalCurrents) {
-          ext = externalCurrents[i] || 0.0;
-        }
+        const ext = externalCurrents ? (externalCurrents[i] || 0.0) : 0.0;
 
         if (n.refrac > 0) {
           n.refrac--;
-          n.v = this.vReset;
-          n.avgRate = n.avgRate * 0.985;
+          n.v = vReset;
+          n.avgRate *= 0.985;
           continue;
         }
 
-        // Équation membranaire à fuite
-        n.v = n.v * this.leak + synCurrent + ext;
-        // Plancher hyperpolarisant physiologique
-        if (n.v < -2.5) n.v = -2.5;
-        n.vPeak = n.v;
+        let v = n.v * leak + synCurrent + ext;
+        if (v < -2.5) v = -2.5;
+        n.v = v;
+        n.vPeak = v;
 
-        const thresh = n.vBase + n.theta;
-        if (n.v >= thresh) {
+        const thresh = n.vBase + n.theta + n.sfa;
+        if (v >= thresh) {
           fired.push(i);
-          n.v = this.vReset;
-          n.refrac = this.refracAbs;
-          n.xPre = Math.min(3.0, n.xPre + 1.0);
-          n.xPost = Math.min(3.0, n.xPost + 1.0);
-          n.lastSpikeTick = this.tickCount;
+          n.v = vReset;
+          n.refrac = refracAbs;
+          n.xPre = n.xPre + 1.0 > 3.0 ? 3.0 : n.xPre + 1.0;
+          n.xPost = n.xPost + 1.0 > 3.0 ? 3.0 : n.xPost + 1.0;
+          n.lastSpikeTick = tick;
           n.avgRate = n.avgRate * 0.985 + 0.015;
           if (n.homeostatic) {
-            n.theta = Math.min(this.thetaMax, n.theta + this.thetaPlus);
+            n.sfa = n.sfa + sfaPlus > sfaMax ? sfaMax : n.sfa + sfaPlus;
+            n.theta = n.theta + thetaPlus > thetaMax ? thetaMax : n.theta + thetaPlus;
           }
         } else {
-          n.avgRate = n.avgRate * 0.985;
-          // Légère récupération homéostatique si le neurone reste silencieux
-          if (n.homeostatic && n.avgRate < this.targetRate * 0.25 && n.theta > 0) {
-            n.theta = Math.max(0, n.theta - 0.0005);
+          n.avgRate *= 0.985;
+          if (n.homeostatic) {
+            if (n.avgRate < targetLow && n.theta > thetaMin) {
+              n.theta -= 0.0008;
+              if (n.theta < thetaMin) n.theta = thetaMin;
+            } else if (n.avgRate > targetHigh && n.theta < thetaMax) {
+              n.theta += 0.0008;
+              if (n.theta > thetaMax) n.theta = thetaMax;
+            }
           }
         }
       }
 
-      // 2. Récupération STP, vieillissement et modulation dopaminergique R-STDP
-      const hasDopamine = learn && Math.abs(this.dopamine) > 1e-4;
+      // 2. Récupération STP, vieillissement et modulation dopaminergique R-STDP (sur synapses actives compactées)
+      if (this._aliveDirty) {
+        const alive = [];
+        for (let i = 0; i < this.synapses.length; i++) {
+          if (this.synapses[i].alive) alive.push(this.synapses[i]);
+        }
+        this._aliveSyns = alive;
+        this._aliveDirty = false;
+      }
+      const aliveSyns = this._aliveSyns;
+      const S = aliveSyns.length;
+      const hasDopamine = learn && (this.dopamine > 1e-4 || this.dopamine < -1e-4);
+      const useSTP = this.useSTP;
       const stpRecD = this.dt / this.stpTauD;
       const stpRecF = this.dt / this.stpTauF;
-      for (let sIdx = 0; sIdx < this.synapses.length; sIdx++) {
-        const s = this.synapses[sIdx];
-        if (!s.alive) continue;
+      const stpU0 = this.stpU0;
+      const lrDop = this.lrMod * this.dopamine;
+      const eligDecay = this.eligDecay;
+
+      for (let sIdx = 0; sIdx < S; sIdx++) {
+        const s = aliveSyns[sIdx];
         s.age++;
-        s.activity *= 0.992;
-        if (this.useSTP) {
+        if (s.activity > 1e-5) s.activity *= 0.992; else s.activity = 0;
+        if (useSTP) {
           s.x += (1.0 - s.x) * stpRecD;
-          s.u += (this.stpU0 - s.u) * stpRecF;
+          s.u += (stpU0 - s.u) * stpRecF;
         }
-        if (s.modulatory) {
-          if (hasDopamine && Math.abs(s.e) > 1e-6) {
-            s.w = clamp(s.w + this.lrMod * this.dopamine * s.e, 0.0, s.wMax);
+        if (s.modulatory && s.e !== 0) {
+          if (hasDopamine && (s.e > 1e-6 || s.e < -1e-6)) {
+            let nw = s.w + lrDop * s.e;
+            if (nw < 0) nw = 0;
+            else if (nw > s.wMax) nw = s.wMax;
+            s.w = nw;
           }
-          s.e *= this.eligDecay;
+          s.e *= eligDecay;
+          if (s.e < 1e-7 && s.e > -1e-7) s.e = 0;
         }
       }
 
@@ -353,7 +407,7 @@
           }
 
           const current = sign * s.w * effFactor;
-          const arriveSlot = (this.tickCount + s.delay) % this.ringSize;
+          let arriveSlot = slot + s.delay; if (arriveSlot >= ringSize) arriveSlot -= ringSize;
           this._delayBuffer[s.post][arriveSlot] += current;
           s.activity = Math.min(5.0, s.activity + 0.25);
 
@@ -390,7 +444,7 @@
             if (dtSpike >= 1 && dtSpike <= this.maxDelay + 12) {
               // Bonus causal maximal quand dtSpike est proche du délai axonal
               const causalDt = Math.max(0, Math.abs(dtSpike - s.delay));
-              const causalTrace = Math.exp(-causalDt / this.tauPlus);
+              const causalTrace = causalDt < this._causalExpTable.length ? this._causalExpTable[causalDt] : Math.exp(-causalDt / this.tauPlus);
               const dw = this.aPlus * causalTrace;
               s.activity = Math.min(5.0, s.activity + 0.5);
               if (s.modulatory) {
@@ -494,7 +548,7 @@
         const s = this.synapses[i];
         if (!s.alive) continue;
         if (s.plastic && s.age >= this.pruneMinAge && s.w < this.pruneThreshold && s.activity < 0.08) {
-          s.alive = false;
+          s.alive = false; this._aliveDirty = true;
           this._synMap.delete(s.pre + ':' + s.post + ':' + s.delay);
           this.stats.pruned++;
         } else {
@@ -582,6 +636,7 @@
       }
       // 1 tick = 1 ms => avgRate (spikes/tick) * 1000 = Hz
       const meanHz = N > 0 ? (rateSum / N) * 1000 : 0;
+      const homeo = this.getHomeostasisMetrics();
       return {
         ticks: this.tickCount,
         neurons: N,
@@ -592,8 +647,102 @@
         meanWeight: aliveSyn > 0 ? weightSum / aliveSyn : 0,
         firingRateHz: meanHz,
         dopamine: this.dopamine,
-        totalSpikes: this.stats.totalSpikes
+        totalSpikes: this.stats.totalSpikes,
+        homeostasisDrift: homeo.homeostasisDrift,
+        meanAdaptation: homeo.meanAdaptation,
+        silentNeurons: homeo.silentNeurons,
+        saturatedNeurons: homeo.saturatedNeurons
       };
+    }
+
+    /** Métriques biologiques d'homéostasie & d'adaptation de seuil (SFA). */
+    getHomeostasisMetrics() {
+      const N = this.neurons.length;
+      if (N === 0) {
+        return { homeostasisDrift: 0, meanAdaptation: 0, silentNeurons: 0, saturatedNeurons: 0 };
+      }
+      let driftSum = 0;
+      let adaptSum = 0;
+      let silentNeurons = 0;
+      let saturatedNeurons = 0;
+      const satThresh = Math.max(0.18, this.targetRate * 3.5);
+      for (let i = 0; i < N; i++) {
+        const n = this.neurons[i];
+        driftSum += Math.abs(n.avgRate - this.targetRate);
+        adaptSum += (n.sfa || 0) + Math.max(0, n.theta || 0);
+        if (n.avgRate < 0.0005) silentNeurons++;
+        else if (n.avgRate > satThresh) saturatedNeurons++;
+      }
+      return {
+        homeostasisDrift: round4(driftSum / N),
+        meanAdaptation: round4(adaptSum / N),
+        silentNeurons,
+        saturatedNeurons
+      };
+    }
+
+    /** Récupération accélérée de la fatigue/adaptation (SFA + theta) pendant le sommeil. */
+    recoverSleepAdaptation(factor) {
+      const k = clamp(factor !== undefined ? factor : 0.55, 0.1, 0.9);
+      let recovered = 0;
+      let afterSfa = 0;
+      let afterTheta = 0;
+      const N = this.neurons.length;
+      for (let i = 0; i < N; i++) {
+        const n = this.neurons[i];
+        const prevSfa = n.sfa || 0;
+        const prevTheta = n.theta || 0;
+        n.sfa = prevSfa * (1 - k);
+        n.theta = prevTheta * (1 - k * 0.65);
+        recovered += Math.abs(prevSfa - n.sfa) + Math.abs(prevTheta - n.theta);
+        afterSfa += n.sfa;
+        afterTheta += Math.abs(n.theta);
+      }
+      return {
+        adaptationRecovered: round4(N > 0 ? recovered / N : 0),
+        meanSfaAfter: round4(N > 0 ? afterSfa / N : 0),
+        meanThetaAfter: round4(N > 0 ? afterTheta / N : 0)
+      };
+    }
+
+    /**
+     * Élagage synaptique intelligent (sommeil) :
+     * Supprime les synapses plastiques bruitées sous minWeight tout en préservant
+     * au moins keepMinPerNeuron connexions sortantes les plus fortes par neurone.
+     */
+    pruneWeakSynapses(opts) {
+      const o = opts || {};
+      const minWeight = o.minWeight !== undefined ? o.minWeight : Math.max(0.02, this.pruneThreshold * 1.4);
+      const keepMin = o.keepMinPerNeuron !== undefined ? o.keepMinPerNeuron : 2;
+      const maxPrune = o.maxPrune !== undefined ? o.maxPrune : 48;
+      let pruned = 0;
+      let kept = 0;
+
+      for (let pre = 0; pre < this._outSyn.length && pruned < maxPrune; pre++) {
+        const outs = this._outSyn[pre];
+        if (!outs || outs.length <= keepMin) continue;
+        const aliveList = [];
+        for (let k = 0; k < outs.length; k++) {
+          const s = this.synapses[outs[k]];
+          if (s && s.alive) aliveList.push(s);
+        }
+        if (aliveList.length <= keepMin) continue;
+        aliveList.sort((a, b) => b.w - a.w);
+        for (let idx = keepMin; idx < aliveList.length && pruned < maxPrune; idx++) {
+          const s = aliveList[idx];
+          if (s.plastic && s.w < minWeight && s.activity < 0.15) {
+            s.alive = false;
+            this.stats.pruned++;
+            this._aliveDirty = true;
+            pruned++;
+          } else {
+            kept++;
+          }
+        }
+      }
+      let aliveAfter = 0;
+      for (let i = 0; i < this.synapses.length; i++) if (this.synapses[i].alive) aliveAfter++;
+      return { pruned, kept, aliveAfter };
     }
 
     getWeightHistogram(bins) {
@@ -622,7 +771,7 @@
         aliveSyns.push([
           s.pre, s.post, s.w, s.wMax, s.delay,
           s.plastic ? 1 : 0, s.modulatory ? 1 : 0,
-          s.u, s.x, s.e, s.activity, s.age
+          round4(s.u), round4(s.x), round4(s.e), round4(s.activity), s.age
         ]);
       }
       return {
@@ -644,8 +793,23 @@
         dopamine: this.dopamine,
         stats: { ...this.stats },
         sproutRules: this.sproutRules.map(r => ({ ...r })),
-        neurons: this.neurons.map(n => ({ ...n })),
-        delayBuffer: this._delayBuffer.map(arr => Array.from(arr)),
+        neuronsFormat: 'tuple-v18',
+        neurons: this.neurons.map(n => [
+          n.id, n.type, n.group,
+          round4(n.v), round4(n.vPeak), n.vBase,
+          round4(n.theta), round4(n.sfa || 0),
+          n.refrac, round4(n.xPre), round4(n.xPost),
+          n.lastSpikeTick, round4(n.avgRate),
+          n.homeostatic ? 1 : 0
+        ]),
+        delayBuffer: this._delayBuffer.map(arr => {
+          let nonZero = false;
+          for (let k = 0; k < arr.length; k++) { if (arr[k] !== 0) { nonZero = true; break; } }
+          if (!nonZero) return 0;
+          const out = new Array(arr.length);
+          for (let k = 0; k < arr.length; k++) out[k] = round4(arr[k]);
+          return out;
+        }),
         synapses: aliveSyns
       };
     }
@@ -660,10 +824,18 @@
       net.stats = { ...(data.stats || { totalSpikes: 0, pruned: 0, sprouted: 0, dopamineSum: 0, dopamineEvents: 0 }) };
       net.sproutRules = (data.sproutRules || []).map(r => ({ ...r }));
       for (let i = 0; i < data.neurons.length; i++) {
-        const n = data.neurons[i];
-        net.addNeuron({ type: n.type, group: n.group, vBase: n.vBase, theta: n.theta, homeostatic: n.homeostatic });
-        Object.assign(net.neurons[i], n);
-        if (data.delayBuffer && data.delayBuffer[i]) {
+        const raw = data.neurons[i];
+        if (Array.isArray(raw)) {
+          net.addNeuron({ type: raw[1], group: raw[2], vBase: raw[5], theta: raw[6], sfa: raw[7] || 0, homeostatic: !!raw[13] });
+          const nn = net.neurons[i];
+          nn.id = raw[0]; nn.v = raw[3]; nn.vPeak = raw[4]; nn.refrac = raw[8];
+          nn.xPre = raw[9]; nn.xPost = raw[10]; nn.lastSpikeTick = raw[11]; nn.avgRate = raw[12];
+        } else {
+          net.addNeuron({ type: raw.type, group: raw.group, vBase: raw.vBase, theta: raw.theta, homeostatic: raw.homeostatic });
+          Object.assign(net.neurons[i], raw);
+          if (typeof net.neurons[i].sfa !== 'number') net.neurons[i].sfa = 0;
+        }
+        if (data.delayBuffer && Array.isArray(data.delayBuffer[i])) {
           net._delayBuffer[i] = Float64Array.from(data.delayBuffer[i]);
         }
       }
@@ -1966,33 +2138,41 @@
     consolidateSleep(cycles) {
       const nCycles = Math.max(1, Math.min(20, cycles || 6));
       let replayed = 0;
+      let synapsesConsolidated = 0;
       const N = this.net.neurons.length;
       const memLen = this.salienceMemory.length;
 
       if (memLen > 0) {
+        const prioritized = this.salienceMemory.slice().sort((a, b) => {
+          const sa = Math.abs(a.dopamine || 0) + (a.surprise || 0) + (a.reward !== undefined ? Math.abs(a.reward) : 0);
+          const sb = Math.abs(b.dopamine || 0) + (b.surprise || 0) + (b.reward !== undefined ? Math.abs(b.reward) : 0);
+          return sb - sa;
+        });
+        const ext = new Float64Array(N);
         for (let c = 0; c < nCycles; c++) {
-          const ep = this.salienceMemory[(memLen - 1 - (c % memLen))];
+          const ep = prioritized[c % prioritized.length];
           if (!ep || !ep.sensory || ep.sensory.length !== this.sensoryIds.length) continue;
           this.net.clearEligibility();
-          for (let t = 0; t < Math.min(6, this.decisionTicks); t++) {
-            const ext = new Float64Array(N);
+          const ticks = Math.min(6, this.decisionTicks);
+          const pop = this.motorPops[ep.chosenDir];
+          for (let t = 0; t < ticks; t++) {
+            ext.fill(0);
             for (let s = 0; s < this.sensoryIds.length; s++) {
               ext[this.sensoryIds[s]] = ep.sensory[s] * 0.85;
             }
-            // Légère réactivation hippocampique de la population motrice associée
-            const pop = this.motorPops[ep.chosenDir];
             if (pop) {
               for (let m = 0; m < pop.length; m++) ext[pop[m]] = 0.25;
             }
             this.net.step(ext, { learn: true, structural: false });
           }
-          const chosenSet = new Set(this.motorPops[ep.chosenDir] || []);
+          const chosenSet = new Set(pop || []);
           const softLr = this.net.lrMod * 0.35;
           for (let i = 0; i < this.net.synapses.length; i++) {
             const syn = this.net.synapses[i];
             if (!syn.alive || !syn.modulatory || !chosenSet.has(syn.post)) continue;
             if (syn.e > 1e-6) {
               syn.w = clamp(syn.w + softLr * ep.dopamine * syn.e, 0.02, syn.wMax);
+              synapsesConsolidated++;
             }
           }
           this._normalizeMotorCompartments();
@@ -2007,6 +2187,8 @@
       this.sleepCycles++;
       return {
         replayed,
+        episodesReplayed: replayed,
+        synapsesConsolidated,
         energy: Number(this.energy.toFixed(3)),
         serotonin: Number(this.serotonin.toFixed(3)),
         sleepCycles: this.sleepCycles
@@ -2379,6 +2561,15 @@
         ? o.speech
         : 'Bonjour ! Mes 5 lobes SNN sont prêts : parle-moi, montre-moi une forme, teste ma vigilance ou fais-moi lire le web !';
       this.sleepCycles = o.sleepCycles || 0;
+      this.workingMemory = Array.isArray(o.workingMemory)
+        ? o.workingMemory.slice(0, 10).map(item => ({
+            label: String(item.label || '').slice(0, 48),
+            kind: String(item.kind || 'chat'),
+            weight: clamp(Number(item.weight || 0.5), 0.05, 1.0),
+            ts: item.ts || Date.now()
+          })).filter(it => it.label)
+        : [];
+      this.lastSleepReport = o.lastSleepReport ? { ...o.lastSleepReport } : null;
       this.tickCount = o.tickCount || 0;
       this.scoldCooldown = 0;
       this.interactions = o.interactions ? { ...o.interactions } : { pets: 0, feeds: 0, plays: 0, scolds: 0, talks: 0 };
@@ -2525,6 +2716,7 @@
       this.curiosity = clamp(this.curiosity + 0.03 * k, 0, 1);
       this.engine.agent.step({ learn: true, manualDopamine: 0.85 * k });
       this.interactions.pets++;
+      this.pushWorkingMemory('Caresse', 'touch', 0.48);
       this._emit('pet', '♥');
       this.mood = this._computeMood();
       return this.getState();
@@ -2558,6 +2750,7 @@
       this.curiosity = clamp(this.curiosity + 0.14, 0, 1);
       this.engine.agent.noradrenaline = clamp(this.engine.agent.noradrenaline + 0.14, 0.08, 1.0);
       this.interactions.plays++;
+      this.pushWorkingMemory('Jeu', 'touch', 0.52);
       this._emit('play', '✦');
       this.mood = this._computeMood();
       return this.getState();
@@ -2574,6 +2767,46 @@
       this._log('motricite', '!', 'Signal négatif (DA−) envoyé au cortex moteur.');
       this.mood = 'boudeuse';
       return this.getState();
+    }
+
+    /** Ajoute ou réactive une trace dans la mémoire de travail à court terme (max 10). */
+    pushWorkingMemory(label, kind, salience) {
+      const clean = String(label || '').replace(/\s+/g, ' ').trim().slice(0, 48);
+      if (!clean || clean.length < 2) return null;
+      const key = clean.toLowerCase();
+      const w = clamp(salience !== undefined ? salience : 0.72, 0.10, 1.0);
+      const existing = this.workingMemory.find(it => it.label.toLowerCase() === key);
+      if (existing) {
+        existing.weight = clamp(Math.max(existing.weight, w) + 0.12, 0.10, 1.0);
+        existing.kind = kind || existing.kind;
+        existing.ts = Date.now();
+      } else {
+        this.workingMemory.unshift({ label: clean, kind: kind || 'chat', weight: w, ts: Date.now() });
+      }
+      this.workingMemory.sort((a, b) => b.weight - a.weight || b.ts - a.ts);
+      if (this.workingMemory.length > 10) this.workingMemory.length = 10;
+      return this.workingMemory[0];
+    }
+
+    /** Décroissance exponentielle de la mémoire de travail à chaque tick. */
+    decayWorkingMemory(rate) {
+      const r = rate !== undefined ? rate : 0.986;
+      if (!this.workingMemory.length) return;
+      for (let i = this.workingMemory.length - 1; i >= 0; i--) {
+        this.workingMemory[i].weight *= r;
+        if (this.workingMemory[i].weight < 0.06) {
+          this.workingMemory.splice(i, 1);
+        }
+      }
+    }
+
+    getWorkingMemory() {
+      return this.workingMemory.map(it => ({
+        label: it.label,
+        kind: it.kind,
+        weight: round4(it.weight),
+        ts: it.ts
+      }));
     }
 
     /**
@@ -2597,6 +2830,10 @@
       this.visionState.lastClusterId = res.clusterId;
       this.visionState.lastLabel = res.label;
       this.visionState.lastConfidence = Number((res.confidence || 0).toFixed(3));
+      this.pushWorkingMemory(res.label || ('Forme #' + res.clusterId), 'vision', o.train ? 0.85 : 0.68);
+      if (!recognized && this.engine.agent && this.engine.agent.net) {
+        this.engine.agent.net.dopamine = clamp(this.engine.agent.net.dopamine + 0.12, -3.0, 3.0);
+      }
       this.visionState.patternsObserved++;
       if (o.source === 'web-image') this.visionState.webImagesObserved++;
       const srcTag = o.source === 'web-image' ? 'Vision web' : 'Vision';
@@ -2640,7 +2877,8 @@
         this.vigilanceState.alertCooldown = 14;
         this.vigilanceState.anomaliesDetected++;
         this.curiosity = clamp(this.curiosity + 0.18, 0, 1);
-        this.engine.agent.noradrenaline = clamp(this.engine.agent.noradrenaline + 0.20, 0.08, 1.0);
+        this.engine.agent.noradrenaline = clamp(this.engine.agent.noradrenaline + 0.24, 0.08, 1.0);
+        this.pushWorkingMemory('Anomalie ' + (Number.isFinite(Number(value)) ? Number(value).toFixed(1) : String(value)), 'anomaly', 0.95);
         this.engine.agent.serotonin = clamp(this.engine.agent.serotonin - 0.14, 0.05, 1.0);
         this._emit('alert', '!');
         const valStr = Number.isFinite(Number(value)) ? Number(value).toFixed(1) : String(value);
@@ -2678,6 +2916,7 @@
       this.engine.agent.lastDopamine = dopaBonus;
       this._emit('web', '✦');
       this._log('web', '✦', 'Web : « ' + title + ' » (+' + words + ' mots).');
+      this.pushWorkingMemory(title, 'web', 0.88);
       if (this.engine.sequence.tokenToId.size >= 6) {
         const assoc = this.composeSpeech(title);
         if (assoc) this.speech = assoc;
@@ -2688,22 +2927,55 @@
 
     /** Consolidation multi-modules par sommeil (R-STDP replay + bilan réel des 5 lobes). */
     consolidateSleepAll(cycles) {
+      const nets = [this.engine.sequence.net, this.engine.pattern.net, this.engine.anomaly.net, this.engine.agent.net];
+      let driftBefore = 0;
+      for (let i = 0; i < nets.length; i++) driftBefore += nets[i].getHomeostasisMetrics().homeostasisDrift;
+      driftBefore /= nets.length;
+
       const rep = this.engine.agent.consolidateSleep(cycles || 5);
+
+      let adaptationRecovered = 0;
+      for (let i = 0; i < nets.length; i++) {
+        adaptationRecovered += nets[i].recoverSleepAdaptation(0.55).adaptationRecovered;
+      }
+      adaptationRecovered = round4(adaptationRecovered / nets.length);
+
+      let synapsesPruned = 0;
+      const agTel = this.engine.agent.net.getTelemetry();
+      if (agTel.synapsesAlive > 60) {
+        const pr = this.engine.agent.net.pruneWeakSynapses({ minWeight: 0.025, keepMinPerNeuron: 2, maxPrune: 32 });
+        synapsesPruned = pr.pruned;
+      }
+
+      let driftAfter = 0;
+      for (let i = 0; i < nets.length; i++) driftAfter += nets[i].getHomeostasisMetrics().homeostasisDrift;
+      driftAfter /= nets.length;
+      const stabilityGain = round4(Math.max(0, driftBefore - driftAfter) + adaptationRecovered * 0.5);
+
       const vocabWords = this.engine.sequence.tokenToId.size;
       const activeClusters = this.engine.pattern.clusterWins.filter(w => w > 0).length;
       const anomalySamples = this.engine.anomaly.samplesSeen || 0;
       const webPages = this.engine.web && Array.isArray(this.engine.web.history) ? this.engine.web.history.length : 0;
       this.sleepCycles++;
       this.energy = clamp(this.energy + 0.12, 0, 1);
-      this._log('sommeil', 'zZz', 'Sommeil : ' + rep.replayed + ' R-STDP · ' + vocabWords + ' mots · ' + activeClusters + ' formes · ' + webPages + ' p. web.');
-      return {
+      this.engine.agent.serotonin = clamp(this.engine.agent.serotonin + 0.05, 0.05, 1.0);
+      this.engine.agent.noradrenaline = clamp(this.engine.agent.noradrenaline * 0.90 + 0.05, 0.08, 1.0);
+      const report = {
         ...rep,
+        episodesReplayed: rep.episodesReplayed !== undefined ? rep.episodesReplayed : rep.replayed,
+        synapsesPruned,
+        synapsesConsolidated: rep.synapsesConsolidated || 0,
+        adaptationRecovered,
+        stabilityGain,
         vocabWords,
         activeClusters,
         anomalySamples,
         webPages,
         sleepCycles: this.sleepCycles
       };
+      this.lastSleepReport = report;
+      this._log('sommeil', 'zZz', 'Sommeil : ' + report.episodesReplayed + ' rejeux · ' + synapsesPruned + ' élaguées · récup SFA ' + adaptationRecovered + '.');
+      return report;
     }
 
     /** Bascule le sommeil : exécute une vraie consolidation multi-modules. */
@@ -2832,7 +3104,15 @@
         this.engine.agent.step({ learn: true, manualDopamine: bonus });
       }
 
-      const reply = this.composeSpeech(raw, { includeContext: true, maxWords: o.maxWords || 7 });
+      const topWmBefore = this.workingMemory.length > 0 ? this.workingMemory[0] : null;
+      const tokensRaw = raw.toLowerCase().replace(/[^a-zàâäéèêëïîôöùûüç0-9' -]/gi, ' ').split(/\s+/).filter(w => w.length >= 4);
+      const wmPrompt = (topWmBefore && topWmBefore.weight >= 0.35 && !raw.toLowerCase().includes(topWmBefore.label.toLowerCase()))
+        ? (raw + ' ' + topWmBefore.label)
+        : raw;
+      const reply = this.composeSpeech(wmPrompt, { includeContext: true, maxWords: o.maxWords || 7 });
+      if (tokensRaw.length > 0) {
+        this.pushWorkingMemory(tokensRaw[tokensRaw.length - 1], 'chat', 0.82);
+      }
       this.speech = reply;
       this.mood = this._computeMood();
       this._pushSpeechTurn('user', raw, res.tokensProcessed);
@@ -2944,6 +3224,7 @@
       const o = opts || {};
       const learn = o.learn !== undefined ? o.learn : true;
       this.tickCount++;
+      this.decayWorkingMemory(this.sleeping ? 0.992 : 0.986);
       if (this.scoldCooldown > 0) this.scoldCooldown--;
       if (this.vigilanceState.alertCooldown > 0) {
         this.vigilanceState.alertCooldown--;
@@ -3087,6 +3368,9 @@
         speech: this.speech,
         voicePrefs: { ...this.voicePrefs },
         speechHistory: this.speechHistory.slice(-16),
+        workingMemory: this.getWorkingMemory(),
+        lastSleepReport: this.lastSleepReport ? { ...this.lastSleepReport } : null,
+        homeostasis: this.engine.agent.net.getHomeostasisMetrics(),
         sleepCycles: this.sleepCycles,
         tickCount: this.tickCount,
         interactions: { ...this.interactions },
@@ -3132,7 +3416,9 @@
         webState: { ...this.webState },
         journal: this.journal.slice(-12),
         voicePrefs: { ...this.voicePrefs },
-        speechHistory: this.speechHistory.slice(-16)
+        speechHistory: this.speechHistory.slice(-16),
+        workingMemory: this.getWorkingMemory(),
+        lastSleepReport: this.lastSleepReport ? { ...this.lastSleepReport } : null
       };
     }
 
@@ -4225,8 +4511,8 @@
       };
     }
 
-    exportBrain() {
-      return JSON.stringify({
+    exportBrainObject() {
+      return {
         format: 'neurocore-brain',
         version: VERSION,
         exportedAt: new Date().toISOString(),
@@ -4238,7 +4524,11 @@
         web: this.web.toJSON(),
         gremlin: this.gremlin.toJSON(),
         curiosity: this.curiosity.toJSON()
-      });
+      };
+    }
+
+    exportBrain() {
+      return JSON.stringify(this.exportBrainObject());
     }
 
     importBrain(jsonStrOrObj) {
@@ -4787,8 +5077,7 @@
     }
 
     buildSnapshot(reason) {
-      const payloadJson = this.engine.exportBrain();
-      const payload = JSON.parse(payloadJson);
+      const payload = this.engine.exportBrainObject();
       const canonical = JSON.stringify(payload);
       const checksum = computeChecksum(canonical);
       const summary = NeuroSaveManager.summarizePayload(payload);
@@ -4941,6 +5230,7 @@
       clearTimeout(this._debounceTimer);
       this._debounceTimer = null;
       if (this._saving) return { ok: false, reason: 'busy' };
+      if (!this.dirty && !o.force && !o.forceRotate && this._lastSavedAt > 0 && (o.skipIfClean || o.reason === 'idle' || o.reason === 'periodic' || o.reason === 'auto')) return { ok: true, skipped: true, reason: 'clean' };
       this._saving = true;
       try {
         const { snap, json } = this.buildSnapshot(o.reason || 'auto');
@@ -5320,6 +5610,18 @@
       if (webImgs < 4 && (item.reasonType === 'wiki_link' || item.reasonType === 'chat_surprise')) {
         score += 0.2;
       }
+      // Boost intrinsèque si le sujet est lié à la mémoire de travail active du Gremlin
+      const wm = this.engine.gremlin && Array.isArray(this.engine.gremlin.workingMemory) ? this.engine.gremlin.workingMemory : [];
+      if (wm.length > 0 && item.topic) {
+        const lowTopic = String(item.topic).toLowerCase();
+        for (let i = 0; i < wm.length; i++) {
+          const wLabel = String(wm[i].label || '').toLowerCase();
+          if (wLabel.length >= 3 && (lowTopic.includes(wLabel) || wLabel.includes(lowTopic))) {
+            score += 0.35 * (wm[i].weight || 0.5);
+            break;
+          }
+        }
+      }
       return score;
     }
 
@@ -5436,8 +5738,9 @@
         if (this.engine.web.history.length > this.engine.web.historyMax) this.engine.web.history.shift();
         this.engine.web.totalPages++;
         this.engine.web.totalWords += wordsCount;
-        if (this.engine.gremlin && typeof this.engine.gremlin.notifyWebPageLearned === 'function') {
-          this.engine.gremlin.notifyWebPageLearned(webEntry);
+        if (this.engine.gremlin && typeof this.engine.gremlin.onWebPageLearned === 'function') {
+          this.engine.gremlin.onWebPageLearned(webEntry);
+          this.engine.gremlin.pushWorkingMemory(art.title || candidate.topic, 'curiosity', 0.86);
         }
         const wordsAdded = wordsCount;
 
