@@ -22,7 +22,7 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
 
-  const VERSION = '1.11.0';
+  const VERSION = '1.12.0';
   function round4(v) { return typeof v === 'number' && Number.isFinite(v) ? Math.round(v * 10000) / 10000 : 0; }
 
   function clamp(v, lo, hi) {
@@ -5377,6 +5377,7 @@
       this.web = new WebLearner(this, o.web || {});
       this.gremlin = new GremlinCreature(this, o.gremlin || {});
       this.curiosity = new CuriosityEngine(this, o.curiosity || {});
+      this.camera = new CameraVisionEngine(this, o.camera || {});
     }
 
     getTelemetry() {
@@ -5465,7 +5466,8 @@
         agent: this.agent.toJSON(),
         web: this.web.toJSON(),
         gremlin: this.gremlin.toJSON(),
-        curiosity: this.curiosity.toJSON()
+        curiosity: this.curiosity.toJSON(),
+        camera: this.camera.toJSON()
       };
     }
 
@@ -5487,6 +5489,7 @@
       this.web = WebLearner.fromJSON(this, data.web || null);
       this.gremlin = GremlinCreature.fromJSON(this, data.gremlin || null);
       this.curiosity = CuriosityEngine.fromJSON(this, data.curiosity || null);
+      this.camera = CameraVisionEngine.fromJSON(this, data.camera || null);
       return true;
     }
 
@@ -7558,6 +7561,617 @@
    *     (suivi du doigt, caresse, tapotement, double-tap, appui long, lancer).
    *     Ne dépend d'aucun DOM : testable en Node. L'UI applique les actions.
    * ========================================================================= */
+  /* =========================================================================
+   * 15. CameraVisionEngine (v1.12) — Vision caméra 100 % locale sur l'appareil
+   *     Éteinte par défaut (0 requête réseau, 0 accès matériel au démarrage).
+   *     Convertit le flux vidéo ou une photo en grille 12x12 (contraste+Sobel),
+   *     détecte le mouvement/changement de scène (AnomalyDetector + NA),
+   *     apprend & reconnaît des objets réels étiquetés (PatternLearner + STC).
+   * ========================================================================= */
+  class CameraVisionEngine {
+    constructor(engine, opts) {
+      const o = opts || {};
+      this.engine = engine;
+      this.enabled = false;
+      this.active = false;
+      this.facingMode = o.facingMode === 'user' ? 'user' : 'environment';
+      this.intervalMs = clamp(Number(o.intervalMs) || 1200, 300, 10000);
+      this.learnEnabled = o.learnEnabled !== undefined ? !!o.learnEnabled : true;
+      this.announceVoice = !!o.announceVoice;
+      this.announceCooldownMs = clamp(Number(o.announceCooldownMs) || 8500, 4000, 60000);
+      this.motionThreshold = clamp(Number(o.motionThreshold) || 0.22, 0.08, 0.8);
+
+      this.lastAnnounceAt = 0;
+      this.lastFrameAt = 0;
+      this.lastMotionSpikeAt = 0;
+      this.framesProcessed = Math.max(0, Number(o.framesProcessed) || 0);
+      this.motionScore = 0;
+      this.lastCluster = -1;
+      this.lastLabel = '';
+      this.lastConfidence = 0;
+      this.lastError = '';
+      this.statusNote = 'Caméra éteinte';
+      this.lastGrid = null;
+      this.prevGrid = null;
+
+      this.maxLabels = 64;
+      this.visionLabels = []; // [{ clusterId, label, count, lastSeenAt, prototype: number[144] }]
+
+      this.stream = null;
+      this.videoEl = null;
+      this.timer = null;
+      this._offscreenCanvas = null;
+      this.onFrame = typeof o.onFrame === 'function' ? o.onFrame : null;
+      this.onStateChange = typeof o.onStateChange === 'function' ? o.onStateChange : null;
+
+      if (Array.isArray(o.visionLabels)) {
+        for (let i = 0; i < o.visionLabels.length && this.visionLabels.length < this.maxLabels; i++) {
+          const it = o.visionLabels[i];
+          if (!it || !it.label) continue;
+          const clean = String(it.label).replace(/\s+/g, ' ').trim().slice(0, 36);
+          if (!clean) continue;
+          const proto = Array.isArray(it.prototype) && it.prototype.length === 144
+            ? it.prototype.map(v => Number(clamp(Number(v) || 0, 0, 1).toFixed(2)))
+            : null;
+          this.visionLabels.push({
+            clusterId: typeof it.clusterId === 'number' ? it.clusterId : -1,
+            label: clean,
+            count: Math.max(1, Number(it.count) || 1),
+            lastSeenAt: Number(it.lastSeenAt) || 0,
+            prototype: proto
+          });
+        }
+      }
+    }
+
+    _notifyState() {
+      if (typeof this.onStateChange === 'function') {
+        try { this.onStateChange(this.getState()); } catch (e) {}
+      }
+    }
+
+    setPrefs(patch) {
+      if (!patch || typeof patch !== 'object') return this.getState();
+      if (patch.facingMode === 'user' || patch.facingMode === 'environment') {
+        this.facingMode = patch.facingMode;
+      }
+      if (patch.intervalMs !== undefined) {
+        const nextMs = clamp(Number(patch.intervalMs) || 1200, 300, 10000);
+        const changed = nextMs !== this.intervalMs;
+        this.intervalMs = nextMs;
+        if (changed && this.active && this.timer) {
+          clearInterval(this.timer);
+          this.timer = setInterval(() => this._tickLiveVideo(), this.intervalMs);
+        }
+      }
+      if (patch.learnEnabled !== undefined) this.learnEnabled = !!patch.learnEnabled;
+      if (patch.announceVoice !== undefined) this.announceVoice = !!patch.announceVoice;
+      this._notifyState();
+      return this.getState();
+    }
+
+    _normalizeGrid(grid12) {
+      const g = new Float64Array(144);
+      if (!grid12) return g;
+      const len = Math.min(144, grid12.length || 0);
+      for (let i = 0; i < len; i++) {
+        g[i] = clamp(Number(grid12[i]) || 0, 0, 1);
+      }
+      return g;
+    }
+
+    computeMotion(grid12) {
+      if (!this.prevGrid || !grid12) return 0;
+      let sumAbs = 0;
+      for (let i = 0; i < 144; i++) {
+        sumAbs += Math.abs((grid12[i] || 0) - (this.prevGrid[i] || 0));
+      }
+      const meanAbs = sumAbs / 144;
+      return Number(clamp(meanAbs * 2.4, 0, 1).toFixed(3));
+    }
+
+    _cosineSimilarity(a, b) {
+      if (!a || !b || a.length < 144 || b.length < 144) return 0;
+      let dot = 0, na = 0, nb = 0;
+      for (let i = 0; i < 144; i++) {
+        const va = a[i] || 0;
+        const vb = b[i] || 0;
+        dot += va * vb;
+        na += va * va;
+        nb += vb * vb;
+      }
+      const denom = Math.sqrt(na) * Math.sqrt(nb);
+      return denom > 1e-8 ? dot / denom : 0;
+    }
+
+    _findBestPrototypeMatch(grid12) {
+      let best = null;
+      let bestSim = 0;
+      for (let i = 0; i < this.visionLabels.length; i++) {
+        const entry = this.visionLabels[i];
+        if (!entry.prototype || entry.prototype.length !== 144) continue;
+        const sim = this._cosineSimilarity(grid12, entry.prototype);
+        if (sim > bestSim) {
+          bestSim = sim;
+          best = entry;
+        }
+      }
+      if (best && bestSim >= 0.72) {
+        return { entry: best, similarity: Number(bestSim.toFixed(3)) };
+      }
+      return null;
+    }
+
+    _upsertVisionLabel(clusterId, label, grid12, nowMs) {
+      const clean = String(label || '').replace(/\s+/g, ' ').trim().slice(0, 36);
+      if (!clean) return null;
+      const lower = clean.toLowerCase();
+      let entry = this.visionLabels.find(it => it.label.toLowerCase() === lower);
+      const compactProto = Array.from(grid12, v => Number(clamp(v, 0, 1).toFixed(2)));
+      if (entry) {
+        entry.clusterId = clusterId;
+        entry.count++;
+        entry.lastSeenAt = nowMs;
+        if (entry.prototype && entry.prototype.length === 144) {
+          for (let i = 0; i < 144; i++) {
+            entry.prototype[i] = Number((entry.prototype[i] * 0.65 + compactProto[i] * 0.35).toFixed(2));
+          }
+        } else {
+          entry.prototype = compactProto;
+        }
+      } else {
+        entry = {
+          clusterId,
+          label: clean,
+          count: 1,
+          lastSeenAt: nowMs,
+          prototype: compactProto
+        };
+        this.visionLabels.unshift(entry);
+        if (this.visionLabels.length > this.maxLabels) {
+          this.visionLabels.sort((a, b) => (b.lastSeenAt || 0) - (a.lastSeenAt || 0));
+          this.visionLabels.length = this.maxLabels;
+        }
+      }
+      return entry;
+    }
+
+    _teachCameraDialogueSafe(question, answer) {
+      const gremlin = this.engine && this.engine.gremlin;
+      if (!gremlin || typeof gremlin.teachResponse !== 'function') return false;
+      const qTokens = tokenizeDialogue(question);
+      const normQ = qTokens.join(' ');
+      if (!normQ) return false;
+      const existing = (gremlin.dialogueMemory || []).find(it => it.qTokens && it.qTokens.join(' ') === normQ);
+      const isProtected = !!(existing && (
+        existing.source === 'correction' ||
+        existing.source === 'user' ||
+        existing.source === 'feedback' ||
+        (existing.source !== 'camera' && existing.weight >= 1.25)
+      ));
+      if (isProtected) return false;
+      gremlin.teachResponse(question, answer, {
+        source: 'camera',
+        weight: 1.12,
+        silent: true,
+        epochs: 2
+      });
+      return true;
+    }
+
+    /**
+     * Traite une grille 12x12 provenant de la caméra en direct, d'une photo ou d'un test unitaire.
+     */
+    processGrid12(grid12, opts) {
+      const o = opts || {};
+      const nowMs = typeof o.nowMs === 'number' ? o.nowMs : Date.now();
+      const g = this._normalizeGrid(grid12);
+
+      // 1. Détection réelle de mouvement / changement de scène
+      const motion = this.computeMotion(g);
+      this.motionScore = motion;
+      const motionSpike = this.prevGrid !== null && motion >= this.motionThreshold;
+      this.prevGrid = new Float64Array(g);
+      this.lastGrid = new Float64Array(g);
+
+      let anomalyRes = null;
+      if (this.engine && this.engine.anomaly) {
+        const val = Number((motion * 100).toFixed(2));
+        anomalyRes = this.engine.anomaly.observe(val, { learn: !motionSpike });
+        if (motionSpike) {
+          this.lastMotionSpikeAt = nowMs;
+          const boosted = {
+            ...anomalyRes,
+            isAnomaly: true,
+            surprise: Math.max(anomalyRes.surprise || 0, Number(clamp(motion * 1.4, 0.35, 1.0).toFixed(3)))
+          };
+          anomalyRes = boosted;
+          if (this.engine.gremlin) {
+            this.engine.gremlin.observeStreamValue(val, boosted);
+          } else if (this.engine.agent) {
+            this.engine.agent.noradrenaline = clamp(this.engine.agent.noradrenaline + 0.22, 0.08, 1.0);
+          }
+        }
+      }
+
+      // 2. Apprentissage / reconnaissance SNN (PatternLearner + GremlinCreature)
+      const doLearn = o.forceLearn !== undefined ? !!o.forceLearn : (this.learnEnabled || motionSpike);
+      const cleanLabel = o.label ? String(o.label).replace(/\s+/g, ' ').trim().slice(0, 36) : undefined;
+      const obs = this.engine.gremlin.observePattern(g, {
+        train: doLearn,
+        label: cleanLabel,
+        source: o.source || 'camera'
+      });
+
+      let matchedLabel = obs ? obs.label : '';
+      let matchedConf = obs ? (obs.confidence || 0) : 0;
+      let recognized = !!(obs && obs.recognized);
+      const cid = obs ? obs.clusterId : -1;
+
+      if (cleanLabel && cid >= 0) {
+        this._upsertVisionLabel(cid, cleanLabel, g, nowMs);
+        matchedLabel = cleanLabel;
+      } else {
+        const protoMatch = this._findBestPrototypeMatch(g);
+        const byCluster = cid >= 0 ? this.visionLabels.find(it => it.clusterId === cid) : null;
+        if (protoMatch && (!byCluster || protoMatch.similarity >= 0.78)) {
+          matchedLabel = protoMatch.entry.label;
+          matchedConf = Math.max(matchedConf, protoMatch.similarity);
+          recognized = true;
+          protoMatch.entry.count++;
+          protoMatch.entry.lastSeenAt = nowMs;
+        } else if (byCluster) {
+          matchedLabel = byCluster.label;
+          recognized = true;
+          byCluster.count++;
+          byCluster.lastSeenAt = nowMs;
+        }
+        if (recognized && matchedLabel && this.engine.gremlin) {
+          this.engine.gremlin.visionState.lastLabel = matchedLabel;
+          this.engine.gremlin.visionState.lastConfidence = Number(matchedConf.toFixed(3));
+          this.engine.gremlin.speech = 'Caméra : je reconnais « ' + matchedLabel + ' » (' + Math.round(matchedConf * 100) + ' %).';
+        }
+      }
+
+      if (this.engine.pattern) {
+        this.engine.pattern.lastGrid = Array.from(g);
+      }
+
+      this.lastFrameAt = nowMs;
+      this.framesProcessed++;
+      this.lastCluster = cid;
+      this.lastLabel = matchedLabel;
+      this.lastConfidence = Number(matchedConf.toFixed(3));
+
+      let announcementText = null;
+      if (this.announceVoice && (nowMs - this.lastAnnounceAt >= this.announceCooldownMs)) {
+        if (recognized && matchedLabel && !/^Cluster #/i.test(matchedLabel)) {
+          announcementText = 'Je vois ' + matchedLabel + '.';
+          this.lastAnnounceAt = nowMs;
+        } else if (motionSpike) {
+          announcementText = 'Oh ! Quelque chose a bougé devant moi.';
+          this.lastAnnounceAt = nowMs;
+        }
+      }
+
+      const out = {
+        clusterId: cid,
+        label: matchedLabel,
+        confidence: this.lastConfidence,
+        recognized,
+        motionScore: motion,
+        motionSpike,
+        anomaly: anomalyRes,
+        framesProcessed: this.framesProcessed,
+        announcementText,
+        grid: g
+      };
+
+      if (typeof this.onFrame === 'function') {
+        try { this.onFrame(out); } catch (e) {}
+      }
+      return out;
+    }
+
+    /**
+     * Enseigne un nom d'objet réel à une grille 12x12 avec plasticité STC renforcée,
+     * mémoire de travail et fiche dialogue Q->R sans écraser les réponses utilisateur.
+     */
+    teachGridLabel(grid12, label, opts) {
+      const o = opts || {};
+      const nowMs = typeof o.nowMs === 'number' ? o.nowMs : Date.now();
+      const clean = String(label || '').replace(/\s+/g, ' ').trim().slice(0, 36);
+      if (!clean) return { ok: false, error: 'Nom d’objet vide.' };
+      const g = this._normalizeGrid(grid12);
+      const pat = this.engine && this.engine.pattern;
+      const gremlin = this.engine && this.engine.gremlin;
+      if (!pat || !gremlin) return { ok: false, error: 'Moteur vision indisponible.' };
+
+      // 2 passes WTA + STDP + renforcement DA + capture STC pour ancrer l'objet
+      let res = pat.trainPattern(g);
+      res = pat.trainPattern(g);
+      pat.setClusterLabel(res.clusterId, clean);
+      pat.reinforce(res.clusterId, 0.9);
+      pat.net.captureTaggedSynapses(0.65);
+
+      const obs = gremlin.observePattern(g, { train: true, label: clean, source: 'camera-teach' });
+      const cid = obs ? obs.clusterId : res.clusterId;
+      const conf = obs ? obs.confidence : res.confidence;
+
+      const entry = this._upsertVisionLabel(cid, clean, g, nowMs);
+      this.lastGrid = new Float64Array(g);
+      this.lastCluster = cid;
+      this.lastLabel = clean;
+      this.lastConfidence = Number((conf || 0).toFixed(3));
+      this.lastFrameAt = nowMs;
+
+      gremlin.pushWorkingMemory(clean, 'vision', 0.95);
+      if (this.engine.agent && this.engine.agent.net) {
+        this.engine.agent.net.dopamine = clamp(this.engine.agent.net.dopamine + 0.35, -3.0, 3.0);
+      }
+
+      // Mémoire Q->R sûre (respecte toujours les réponses apprises par l'utilisateur)
+      this._teachCameraDialogueSafe(
+        'Que vois-tu ?',
+        'Je vois : ' + clean + ' devant la caméra.'
+      );
+      this._teachCameraDialogueSafe(
+        'À quoi ressemble ' + clean + ' ?',
+        'J’ai appris à reconnaître ' + clean + ' par la caméra (cluster #' + (cid + 1) + ').'
+      );
+
+      gremlin.speech = 'Objet appris par la caméra : « ' + clean + ' » !';
+      this._notifyState();
+      return {
+        ok: true,
+        clusterId: cid,
+        label: clean,
+        confidence: this.lastConfidence,
+        entry
+      };
+    }
+
+    teachCurrentView(label, opts) {
+      const g = this.lastGrid || (this.engine && this.engine.pattern && this.engine.pattern.lastGrid);
+      if (!g || g.length < 144) {
+        return { ok: false, error: 'Aucune image capturée. Active la caméra ou importe une photo d’abord.' };
+      }
+      return this.teachGridLabel(g, label, opts);
+    }
+
+    getVisionLabels() {
+      return this.visionLabels.slice().sort((a, b) => (b.lastSeenAt || 0) - (a.lastSeenAt || 0));
+    }
+
+    _getOffscreenCanvas() {
+      if (!this._offscreenCanvas && typeof document !== 'undefined') {
+        const cv = document.createElement('canvas');
+        cv.width = 48;
+        cv.height = 48;
+        this._offscreenCanvas = cv;
+      }
+      return this._offscreenCanvas;
+    }
+
+    captureFromVideo(videoEl, opts) {
+      const vid = videoEl || this.videoEl;
+      if (!vid) return null;
+      const vw = vid.videoWidth || vid.width || 0;
+      const vh = vid.videoHeight || vid.height || 0;
+      if (vw <= 0 || vh <= 0) return null;
+      const cv = this._getOffscreenCanvas();
+      if (!cv) return null;
+      const ctx = cv.getContext('2d', { willReadFrequently: true });
+      if (!ctx) return null;
+      const side = Math.min(vw, vh);
+      const sx = Math.floor((vw - side) / 2);
+      const sy = Math.floor((vh - side) / 2);
+      ctx.drawImage(vid, sx, sy, side, side, 0, 0, 48, 48);
+      const imgData = ctx.getImageData(0, 0, 48, 48);
+      const enc = imageDataToGrid12(imgData.data, 48, 48, (opts && opts.mode) || 'auto');
+      return this.processGrid12(enc.grid, opts);
+    }
+
+    captureFromImageElement(imgEl, opts) {
+      if (!imgEl) return null;
+      const iw = imgEl.naturalWidth || imgEl.width || 0;
+      const ih = imgEl.naturalHeight || imgEl.height || 0;
+      if (iw <= 0 || ih <= 0) return null;
+      const cv = this._getOffscreenCanvas();
+      if (!cv) return null;
+      const ctx = cv.getContext('2d', { willReadFrequently: true });
+      if (!ctx) return null;
+      const side = Math.min(iw, ih);
+      const sx = Math.floor((iw - side) / 2);
+      const sy = Math.floor((ih - side) / 2);
+      ctx.drawImage(imgEl, sx, sy, side, side, 0, 0, 48, 48);
+      const imgData = ctx.getImageData(0, 0, 48, 48);
+      const enc = imageDataToGrid12(imgData.data, 48, 48, (opts && opts.mode) || 'auto');
+      return this.processGrid12(enc.grid, { ...(opts || {}), source: 'camera-photo' });
+    }
+
+    _tickLiveVideo() {
+      if (!this.active || !this.videoEl) return;
+      try {
+        this.captureFromVideo(this.videoEl, { source: 'camera' });
+      } catch (e) {
+        this.lastError = 'Capture vidéo impossible : ' + (e && e.message ? e.message : String(e));
+      }
+    }
+
+    async start(videoEl, opts) {
+      const o = opts || {};
+      if (o.facingMode === 'user' || o.facingMode === 'environment') this.facingMode = o.facingMode;
+      this.stop('restart');
+      this.videoEl = videoEl || this.videoEl;
+      this.lastError = '';
+
+      // Permission Android native si plugin Capacitor disponible
+      try {
+        const cap = (typeof window !== 'undefined' && window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.GremlinNative) || null;
+        if (cap && typeof cap.requestCameraPermission === 'function') {
+          const perm = await cap.requestCameraPermission();
+          if (perm && perm.status === 'denied') {
+            this.lastError = 'Permission caméra refusée sur Android. Utilise « Importer photo » ou autorise la caméra dans les réglages.';
+            this.statusNote = 'Permission refusée';
+            this._notifyState();
+            return { ok: false, error: this.lastError };
+          }
+        }
+      } catch (e) {}
+
+      const md = (typeof navigator !== 'undefined' && navigator.mediaDevices) || null;
+      if (!md || typeof md.getUserMedia !== 'function') {
+        this.lastError = 'Caméra en direct indisponible dans ce navigateur. Utilise « Importer photo ».';
+        this.statusNote = 'Caméra indisponible';
+        this._notifyState();
+        return { ok: false, error: this.lastError };
+      }
+
+      let stream = null;
+      try {
+        stream = await md.getUserMedia({
+          video: {
+            facingMode: { ideal: this.facingMode },
+            width: { ideal: 320 },
+            height: { ideal: 240 }
+          },
+          audio: false
+        });
+      } catch (errFirst) {
+        try {
+          stream = await md.getUserMedia({ video: true, audio: false });
+        } catch (err) {
+          const name = err && err.name ? err.name : '';
+          if (name === 'NotAllowedError' || name === 'PermissionDeniedError') {
+            this.lastError = 'Accès à la caméra refusé. Tu peux autoriser la caméra ou utiliser « Importer photo ».';
+            this.statusNote = 'Permission refusée';
+          } else if (name === 'NotFoundError' || name === 'DevicesNotFoundError') {
+            this.lastError = 'Aucune caméra détectée sur cet appareil. Utilise « Importer photo ».';
+            this.statusNote = 'Aucune caméra';
+          } else {
+            this.lastError = 'Impossible d’ouvrir la caméra (' + (err && err.message ? err.message : name || 'erreur') + ').';
+            this.statusNote = 'Erreur caméra';
+          }
+          this._notifyState();
+          return { ok: false, error: this.lastError };
+        }
+      }
+
+      this.stream = stream;
+      this.enabled = true;
+      this.active = true;
+      this.statusNote = 'Caméra active (' + (this.facingMode === 'user' ? 'avant' : 'arrière') + ') · 100 % local';
+      if (this.videoEl) {
+        try {
+          this.videoEl.srcObject = stream;
+          this.videoEl.muted = true;
+          this.videoEl.playsInline = true;
+          const p = this.videoEl.play && this.videoEl.play();
+          if (p && typeof p.catch === 'function') p.catch(() => {});
+        } catch (e) {}
+      }
+
+      this.timer = setInterval(() => this._tickLiveVideo(), this.intervalMs);
+      this._notifyState();
+      return { ok: true, facingMode: this.facingMode };
+    }
+
+    stop(reason) {
+      if (this.timer) {
+        clearInterval(this.timer);
+        this.timer = null;
+      }
+      if (this.stream) {
+        try {
+          const tracks = typeof this.stream.getTracks === 'function' ? this.stream.getTracks() : [];
+          for (let i = 0; i < tracks.length; i++) {
+            try { if (typeof tracks[i].stop === 'function') tracks[i].stop(); } catch (e) {}
+          }
+        } catch (e) {}
+        this.stream = null;
+      }
+      if (this.videoEl) {
+        try { this.videoEl.srcObject = null; } catch (e) {}
+      }
+      this.active = false;
+      this.enabled = false;
+      if (reason === 'background') {
+        this.statusNote = 'Caméra coupée automatiquement en arrière-plan';
+      } else if (reason !== 'restart') {
+        this.statusNote = 'Caméra éteinte';
+      }
+      this._notifyState();
+      return true;
+    }
+
+    pauseForBackground() {
+      if (!this.active && !this.stream) return false;
+      return this.stop('background');
+    }
+
+    async toggleFacing(videoEl) {
+      this.facingMode = this.facingMode === 'environment' ? 'user' : 'environment';
+      if (this.active) {
+        return await this.start(videoEl || this.videoEl, { facingMode: this.facingMode });
+      }
+      this._notifyState();
+      return { ok: true, facingMode: this.facingMode };
+    }
+
+    getState() {
+      return {
+        enabled: this.enabled,
+        active: this.active,
+        facingMode: this.facingMode,
+        intervalMs: this.intervalMs,
+        learnEnabled: this.learnEnabled,
+        announceVoice: this.announceVoice,
+        framesProcessed: this.framesProcessed,
+        motionScore: this.motionScore,
+        lastCluster: this.lastCluster,
+        lastLabel: this.lastLabel,
+        lastConfidence: this.lastConfidence,
+        lastFrameAt: this.lastFrameAt,
+        lastError: this.lastError,
+        statusNote: this.statusNote,
+        labelsCount: this.visionLabels.length
+      };
+    }
+
+    toJSON() {
+      return {
+        prefs: {
+          facingMode: this.facingMode,
+          intervalMs: this.intervalMs,
+          learnEnabled: this.learnEnabled,
+          announceVoice: this.announceVoice
+        },
+        framesProcessed: this.framesProcessed,
+        visionLabels: this.visionLabels.slice(0, this.maxLabels).map(it => ({
+          clusterId: it.clusterId,
+          label: it.label,
+          count: it.count,
+          lastSeenAt: it.lastSeenAt,
+          prototype: it.prototype ? it.prototype.slice() : null
+        }))
+      };
+    }
+
+    static fromJSON(engine, data) {
+      if (!data || typeof data !== 'object') return new CameraVisionEngine(engine);
+      const prefs = data.prefs || {};
+      return new CameraVisionEngine(engine, {
+        facingMode: prefs.facingMode,
+        intervalMs: prefs.intervalMs,
+        learnEnabled: prefs.learnEnabled,
+        announceVoice: prefs.announceVoice,
+        framesProcessed: data.framesProcessed || 0,
+        visionLabels: Array.isArray(data.visionLabels) ? data.visionLabels : []
+      });
+    }
+  }
+
   class GremlinTouchController {
     constructor(opts) {
       const o = opts || {};
@@ -7776,6 +8390,7 @@
     canonicalTopicKey,
     isLowValueWikiTopic,
     CURIOSITY_MULTI_DOMAIN_SEEDS,
+    CameraVisionEngine,
     GremlinTouchController
   };
 }));

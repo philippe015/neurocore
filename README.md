@@ -1,5 +1,11 @@
 # NeuroCore v1.1 — Moteur neuronal impulsionnel (SNN) auto-apprenant
 
+### Nouveautés v1.12.0
+- **Vision caméra du téléphone 100 % locale (`CameraVisionEngine`)** : permet au Gremlin SNN d'observer notre monde en temps réel via la caméra avant/arrière du téléphone (ou par import/prise de photo), **éteinte par défaut au démarrage** (0 requête réseau, 0 accès matériel non sollicité, coupure automatique en arrière-plan sur `visibilitychange` et Android `appPause`).
+- **Apprentissage & reconnaissance d'objets réels** : encodage local en grille **12×12** (contraste + Sobel), entraînement WTA/STDP + **STC**, étiquetage d'objets (`🏷 Apprendre cet objet`, ex. *Tasse*, *Clavier*) avec mémoire de travail et fiche dialogue Q→R sûre (sans jamais écraser les réponses enseignées par l'utilisateur).
+- **Détection de mouvement / changement de scène** : différence inter-images L1 injectée dans `AnomalyDetector` déclenchant un vrai pic de noradrénaline (NA) et une réaction immédiate du Gremlin, avec **mini-PiP caméra en plein écran** (`📷 Caméra`) et mise à jour directe du cadre 12×12 de l'habitat.
+- **Android natif** : permission `android.permission.CAMERA` (+ `uses-feature required="false"`), méthodes Capacitor `checkCameraPermission` / `requestCameraPermission` dans `GremlinNativePlugin.java`, `allowBackup="false"`, **Benchmarks 19/19** et APK Android **v1.12.0 (`versionCode 13`)**.
+
 ### Nouveautés v1.11.0
 - **Synaptic Tagging & Capture (STC)** : synapses SNN à double échelle temporelle (`w` labile + ancre consolidée `wBase`, consolidation `consol` et étiquette `tag`) résistant à l'oubli catastrophique lors d'apprentissages séquentiels.
 - **STDP triplet, métaplasticité BCM & normalisation hétérosynaptique douce** : seuil glissant `bcmTheta`, bornage quadratique anti-saturation et protection des voies consolidées.

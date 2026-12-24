@@ -1,5 +1,6 @@
 package fr.neurocore.app;
 
+import android.Manifest;
 import android.content.Context;
 import android.os.Bundle;
 import android.speech.tts.TextToSpeech;
@@ -10,8 +11,11 @@ import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
+import com.getcapacitor.PermissionState;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
+import com.getcapacitor.annotation.Permission;
+import com.getcapacitor.annotation.PermissionCallback;
 
 import java.io.ByteArrayOutputStream;
 import java.io.File;
@@ -34,7 +38,15 @@ import java.util.regex.Pattern;
  *  2. Sauvegarde atomique de snapshots JSON dans context.getFilesDir()/neurocore_backups/
  *  3. Notification JS "appPause" dans handleOnPause() pour flush immédiat de la sauvegarde
  */
-@CapacitorPlugin(name = "GremlinNative")
+@CapacitorPlugin(
+    name = "GremlinNative",
+    permissions = {
+        @Permission(
+            alias = "camera",
+            strings = { Manifest.permission.CAMERA }
+        )
+    }
+)
 public class GremlinNativePlugin extends Plugin implements TextToSpeech.OnInitListener {
 
     private static final Pattern SAFE_KEY = Pattern.compile("^[a-zA-Z0-9_-]{1,32}$");
@@ -398,6 +410,54 @@ public class GremlinNativePlugin extends Plugin implements TextToSpeech.OnInitLi
         }
         JSObject res = new JSObject();
         res.put("backups", arr);
+        call.resolve(res);
+    }
+
+    private String permissionStateToString(PermissionState state) {
+        if (state == PermissionState.GRANTED) {
+            return "granted";
+        }
+        if (state == PermissionState.DENIED) {
+            return "denied";
+        }
+        return "prompt";
+    }
+
+    @PluginMethod
+    public void checkCameraPermission(PluginCall call) {
+        try {
+            PermissionState state = getPermissionState("camera");
+            JSObject res = new JSObject();
+            res.put("status", permissionStateToString(state));
+            call.resolve(res);
+        } catch (Exception e) {
+            JSObject res = new JSObject();
+            res.put("status", "prompt");
+            call.resolve(res);
+        }
+    }
+
+    @PluginMethod
+    public void requestCameraPermission(PluginCall call) {
+        try {
+            PermissionState state = getPermissionState("camera");
+            if (state == PermissionState.GRANTED) {
+                JSObject res = new JSObject();
+                res.put("status", "granted");
+                call.resolve(res);
+                return;
+            }
+            requestPermissionForAlias("camera", call, "cameraPermissionCallback");
+        } catch (Exception e) {
+            call.reject("Erreur permission caméra : " + e.getMessage());
+        }
+    }
+
+    @PermissionCallback
+    private void cameraPermissionCallback(PluginCall call) {
+        PermissionState state = getPermissionState("camera");
+        JSObject res = new JSObject();
+        res.put("status", permissionStateToString(state));
         call.resolve(res);
     }
 }

@@ -1673,6 +1673,116 @@ async function test18() {
   console.log('');
 }
 
+
+/* -------------------------------------------------------------------------
+ * TEST 19 : Vision caméra locale sur appareil (CameraVisionEngine v1.12)
+ *   - OFF par défaut (zéro accès matériel / réseau au démarrage)
+ *   - processGrid12 -> PatternLearner + STC + mise à jour habitat/visionState
+ *   - Étiquetage d'objets réels (« Tasse », « Clavier ») + reconnaissance ultérieure
+ *     + mémoire de travail & Q->R sans écraser les réponses enseignées utilisateur
+ *   - Détection de mouvement / changement de scène -> AnomalyDetector + pic NA
+ *   - Arrêt propre / arrière-plan libérant les pistes MediaStream
+ *   - Persistance JSON v1.12 (visionLabels, prefs) + rétro-compatibilité v1.11
+ * ------------------------------------------------------------------------- */
+function test19() {
+  console.log('TEST 19 — Vision caméra locale SNN (CameraVisionEngine v1.12)');
+  const eng = new NeuroCoreEngine({ seed: 1212 });
+  const cam = eng.camera;
+
+  // 1. OFF par défaut
+  const defaultOffOk = !!cam && cam.enabled === false && cam.active === false &&
+    cam.framesProcessed === 0 && cam.facingMode === 'environment';
+
+  // Deux motifs 12x12 bien distincts simulant « Tasse » (forme O) et « Clavier » (grille horizontale)
+  const rng = new SeededRNG(1212);
+  const gridTasse = generateShapeGrid('O', rng, 0.02);
+  const gridClavier = new Float64Array(144);
+  for (let y = 3; y <= 8; y++) {
+    for (let x = 1; x <= 10; x++) {
+      if ((y % 2 === 1) || (x === 1 || x === 10)) gridClavier[y * 12 + x] = 0.95;
+    }
+  }
+
+  // 2. processGrid12 -> PatternLearner + STC + habitat lastGrid
+  const beforeTagged = eng.pattern.net.getSynapticHealth().consolidatedCount + eng.pattern.net.getSynapticHealth().taggedCount;
+  const f1 = cam.processGrid12(gridTasse, { source: 'camera', nowMs: 1000 });
+  const afterTagged = eng.pattern.net.getSynapticHealth().consolidatedCount + eng.pattern.net.getSynapticHealth().taggedCount;
+  const processOk = f1 && f1.framesProcessed === 1 && eng.pattern.lastGrid && eng.pattern.lastGrid.length === 144 &&
+    eng.gremlin.visionState.patternsObserved >= 1 && afterTagged >= beforeTagged;
+
+  // 3. Protection des réponses Q->R utilisateur + apprentissage d'objets (« Tasse », « Clavier »)
+  eng.gremlin.teachResponse('Que vois-tu ?', 'Réponse personnalisée par Philippe.', { source: 'correction', silent: true });
+  const tTasse = cam.teachGridLabel(gridTasse, 'Tasse', { nowMs: 2000 });
+  const tClavier = cam.teachGridLabel(gridClavier, 'Clavier', { nowMs: 3000 });
+
+  // Vérifie que la réponse utilisateur sur « Que vois-tu ? » n'a PAS été écrasée,
+  // mais que « À quoi ressemble Tasse ? » a bien été enregistrée
+  const dmUser = eng.gremlin.dialogueMemory.find(d => d.q === 'Que vois-tu ?');
+  const dmObj = eng.gremlin.dialogueMemory.find(d => /tasse/i.test(d.q));
+  const dialogueSafeOk = !!dmUser && dmUser.a.includes('Philippe') && !!dmObj && /Tasse/i.test(dmObj.a);
+
+  // Reconnaissance ultérieure (sans apprentissage) des deux objets + mémoire de travail
+  const recTasse = cam.processGrid12(gridTasse, { forceLearn: false, nowMs: 4000 });
+  const recClavier = cam.processGrid12(gridClavier, { forceLearn: false, nowMs: 5000 });
+  const wmHasObjects = eng.gremlin.getWorkingMemory().some(w => /Tasse|Clavier/i.test(w.label));
+  const labelRecogOk = tTasse.ok && tClavier.ok &&
+    recTasse.recognized && recTasse.label === 'Tasse' &&
+    recClavier.recognized && recClavier.label === 'Clavier' && wmHasObjects;
+
+  // 4. Mouvement / changement de scène brusque -> AnomalyDetector + pic NA
+  for (let i = 0; i < 24; i++) eng.anomaly.observe(2.0, { learn: true });
+  cam.processGrid12(new Float64Array(144), { forceLearn: false, nowMs: 6000 }); // scène calme
+  const naBefore = eng.agent.noradrenaline;
+  const fullBright = new Float64Array(144).fill(0.95);
+  const spikeRes = cam.processGrid12(fullBright, { forceLearn: false, nowMs: 7000 });
+  const naAfter = eng.agent.noradrenaline;
+  const motionOk = spikeRes.motionScore >= 0.5 && spikeRes.motionSpike === true &&
+    spikeRes.anomaly && spikeRes.anomaly.isAnomaly === true && naAfter > naBefore;
+
+  // 5. Arrêt propre & pause en arrière-plan libérant les pistes MediaStream
+  let tracksStopped = 0;
+  cam.stream = {
+    getTracks: () => [{ stop: () => { tracksStopped++; } }, { stop: () => { tracksStopped++; } }]
+  };
+  cam.active = true;
+  cam.enabled = true;
+  cam.pauseForBackground();
+  const stopOk = tracksStopped === 2 && cam.active === false && cam.enabled === false && cam.stream === null;
+
+  // 6. Persistance JSON v1.12 + rétro-compatibilité v1.11 (sans champ camera)
+  cam.setPrefs({ facingMode: 'user', intervalMs: 600, announceVoice: true });
+  const exported = eng.exportBrain();
+  const engReloaded = new NeuroCoreEngine({ seed: 1213 });
+  engReloaded.importBrain(exported);
+  const persistV112Ok = engReloaded.camera.enabled === false &&
+    engReloaded.camera.active === false &&
+    engReloaded.camera.facingMode === 'user' &&
+    engReloaded.camera.intervalMs === 600 &&
+    engReloaded.camera.announceVoice === true &&
+    engReloaded.camera.visionLabels.length === 2 &&
+    engReloaded.camera.visionLabels.some(l => l.label === 'Tasse') &&
+    engReloaded.camera.visionLabels.some(l => l.label === 'Clavier');
+
+  const legacyV111 = JSON.parse(exported);
+  legacyV111.version = '1.11.0';
+  delete legacyV111.camera;
+  const engLegacy = new NeuroCoreEngine({ seed: 1214 });
+  engLegacy.importBrain(legacyV111);
+  const compatV111Ok = !!engLegacy.camera && engLegacy.camera.enabled === false &&
+    engLegacy.camera.visionLabels.length === 0;
+
+  console.log('  Caméra : frames=' + cam.framesProcessed + ' | objets=' + cam.visionLabels.map(v => v.label).join(', ') +
+    ' | mvt=' + spikeRes.motionScore.toFixed(2) + ' | NA ' + naBefore.toFixed(2) + '→' + naAfter.toFixed(2));
+  check('CameraVisionEngine éteint par défaut (0 appel matériel au démarrage)', defaultOffOk);
+  check('processGrid12 entraîne PatternLearner (STC) et met à jour visionState / habitat 12x12', processOk);
+  check('Étiquetage & reconnaissance d’objets (« Tasse », « Clavier ») + mémoire de travail', labelRecogOk);
+  check('Dialogue Q->R caméra sûr (respecte les réponses enseignées par l’utilisateur)', dialogueSafeOk);
+  check('Détection de mouvement / changement de scène -> AnomalyDetector + pic NA', motionOk);
+  check('pauseForBackground / stop libère proprement toutes les pistes MediaStream', stopOk);
+  check('Persistance JSON v1.12 (visionLabels & prefs) + rétro-compatibilité v1.11', persistV112Ok && compatV111Ok);
+  console.log('');
+}
+
 test7().then(async () => {
   test8();
   await test9();
@@ -1685,8 +1795,9 @@ test7().then(async () => {
   await test16();
   await test17();
   await test18();
+  test19();
   console.log('====================================================================');
-  console.log('  RÉSULTAT GLOBAL : ' + (allPassed ? 'TOUS LES BENCHMARKS RÉUSSIS (18/18)' : 'CERTAINS TESTS ONT ÉCHOUÉ'));
+  console.log('  RÉSULTAT GLOBAL : ' + (allPassed ? 'TOUS LES BENCHMARKS RÉUSSIS (19/19)' : 'CERTAINS TESTS ONT ÉCHOUÉ'));
   console.log('====================================================================');
   process.exit(allPassed ? 0 : 1);
 }).catch((e) => {

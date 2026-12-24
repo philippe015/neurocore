@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover">
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 64 64%27%3E%3Crect width=%2764%27 height=%2764%27 rx=%2714%27 fill=%27%230b0f14%27/%3E%3Crect x=%273%27 y=%273%27 width=%2758%27 height=%2758%27 rx=%2712%27 fill=%27none%27 stroke=%27%2338bdf8%27 stroke-width=%274%27/%3E%3Ctext x=%2732%27 y=%2741%27 font-family=%27monospace%27 font-size=%2724%27 font-weight=%27bold%27 fill=%27%2338bdf8%27 text-anchor=%27middle%27%3ENC%3C/text%3E%3C/svg%3E">
-<title>NeuroCore v1.9 — Banc d'auto-apprentissage SNN</title>
+<title>NeuroCore v1.12 — Banc d'auto-apprentissage SNN</title>
 <style>
   :root {
     --bg: #0b0f14;
@@ -1013,6 +1013,43 @@
   .cur-hist-title:hover { text-decoration:underline; }
   .cur-hist-meta { font-size:11px; color:var(--muted); display:flex; flex-wrap:wrap; gap:6px; align-items:center; }
   .cur-mini-cv { width:38px; height:38px; border-radius:6px; border:1px solid rgba(167,139,250,0.45); background:#0b1020; image-rendering:pixelated; flex:0 0 38px; }
+
+  /* Vision caméra locale (v1.12) */
+  .cam-section { display: flex; flex-direction: column; gap: 8px; padding-bottom: 10px; margin-bottom: 10px; border-bottom: 1px solid var(--border); }
+  .cam-header-badge { display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap; font-size: 12px; color: var(--muted); }
+  .cam-controls { display: flex; flex-wrap: wrap; gap: 6px; }
+  .cam-preview-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-start; }
+  .cam-video-wrap { position: relative; width: 132px; height: 132px; border-radius: 10px; overflow: hidden; border: 1px solid var(--border-strong); background: #070b11; flex: 0 0 auto; }
+  .cam-video-wrap video { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .cam-video-placeholder { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center; padding: 8px; font-size: 11px; color: var(--muted); background: rgba(7, 11, 17, 0.85); pointer-events: none; }
+  .cam-video-wrap.live .cam-video-placeholder { display: none; }
+  .cam-retina-box { display: flex; flex-direction: column; gap: 4px; align-items: flex-start; flex: 1 1 140px; min-width: 0; }
+  #camRetinaCanvas { width: 132px; height: 132px; border-radius: 10px; border: 1px solid var(--border-strong); background: #0b0f14; display: block; }
+  .cam-readout { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 8px; font-size: 11px; font-family: var(--mono); color: var(--text); width: 100%; }
+  .cam-readout span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .cam-status { font-size: 11.5px; color: var(--muted); line-height: 1.35; }
+  .cam-status.error { color: #fca5a5; }
+  .cam-status.live { color: #86efac; }
+  .cam-teach-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .cam-teach-row input { flex: 1 1 140px; min-width: 0; }
+  .cam-chips { display: flex; flex-wrap: wrap; gap: 5px; }
+  .cam-chip { font-size: 11px; font-family: var(--mono); padding: 3px 8px; border-radius: 999px; background: rgba(168, 85, 247, 0.16); border: 1px solid rgba(168, 85, 247, 0.38); color: #f3e8ff; }
+  .cam-opts-row { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; font-size: 12px; }
+  .cam-opts-row select { width: auto; min-height: 36px; }
+  /* Mini-PiP Caméra en Plein écran */
+  .fs-cam-pip { position: absolute; z-index: 6; top: calc(env(safe-area-inset-top, 0px) + 106px); left: max(10px, env(safe-area-inset-left, 0px)); width: min(210px, calc(100vw - 20px)); padding: 8px; display: none; flex-direction: column; gap: 6px; pointer-events: auto; }
+  .fs-cam-pip.open { display: flex; }
+  .fs-cam-pip-top { display: flex; gap: 6px; align-items: center; }
+  .fs-cam-pip video { width: 84px; height: 84px; border-radius: 8px; object-fit: cover; background: #070b11; border: 1px solid rgba(148,163,184,0.3); flex: 0 0 auto; }
+  .fs-cam-pip canvas { width: 48px; height: 48px; border-radius: 6px; background: #0b0f14; border: 1px solid rgba(168,85,247,0.4); flex: 0 0 auto; }
+  .fs-cam-pip-info { flex: 1 1 auto; min-width: 0; font-size: 11px; font-family: var(--mono); color: #e2e8f0; display: flex; flex-direction: column; gap: 3px; }
+  .fs-cam-pip-info span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .fs-cam-pip-btns { display: flex; gap: 4px; flex-wrap: wrap; }
+  .fs-cam-pip-btns .fs-btn { min-height: 36px; min-width: 36px; padding: 4px 8px; font-size: 12px; }
+  .fs-cam-pip-teach { display: none; gap: 4px; }
+  .fs-cam-pip-teach.open { display: flex; }
+  .fs-cam-pip-teach input { flex: 1 1 auto; min-width: 0; min-height: 36px; border-radius: 8px; border: 1px solid rgba(148,163,184,0.3); background: rgba(15,23,42,0.88); color: #f8fafc; padding: 0 8px; font-size: 12px; }
+
 </style>
 </head>
 <body>
@@ -1023,8 +1060,8 @@
       <div class="brand">
         <div class="brand-mark">NC</div>
         <div>
-          <h1>NeuroCore <span class="badge accent">SNN v1.9</span></h1>
-          <div class="brand-sub">SNN v1.9 · Dialogue rapide, Pack FR &amp; Habitat vivant</div>
+          <h1>NeuroCore <span class="badge accent">SNN v1.12</span></h1>
+          <div class="brand-sub">SNN v1.12 · Vision caméra locale, Synapses STC &amp; Habitat vivant</div>
         </div>
       </div>
       <div class="actions">
@@ -1264,8 +1301,54 @@
 
       <div class="cortex-drawers">
         <details class="cortex-drawer" id="drawerVision">
-          <summary>👁 Montrer une forme (Vision 12×12)</summary>
+          <summary>👁 Vision 12×12 &amp; Caméra du téléphone</summary>
           <div class="cortex-drawer-body">
+            <div class="cam-section" id="camSection">
+              <div class="cam-header-badge">
+                <strong>📷 Caméra en direct (100 % local)</strong>
+                <span class="badge" id="camStateBadge">OFF</span>
+              </div>
+              <div class="cam-controls">
+                <button class="btn btn-sm btn-primary" id="btnCamToggle" type="button">📷 Activer caméra</button>
+                <button class="btn btn-sm" id="btnCamFacing" type="button" title="Basculer caméra avant / arrière">🔄 Avant/Arrière</button>
+                <button class="btn btn-sm" id="btnCamSnap" type="button" title="Capturer et observer un instantané">📸 Observer</button>
+                <button class="btn btn-sm" id="btnCamUpload" type="button" title="Importer ou prendre une photo">🖼 Importer photo</button>
+                <input class="sr-file" id="camPhotoInput" type="file" accept="image/*" capture="environment">
+              </div>
+              <div class="cam-preview-row">
+                <div class="cam-video-wrap" id="camVideoWrap">
+                  <video id="camVideo" playsinline muted autoplay></video>
+                  <div class="cam-video-placeholder">Caméra éteinte<br>100 % local</div>
+                </div>
+                <div class="cam-retina-box">
+                  <canvas id="camRetinaCanvas" width="132" height="132" aria-label="Rétine SNN 12x12 caméra"></canvas>
+                </div>
+              </div>
+              <div class="cam-readout">
+                <span>Cluster : <strong id="camClusterOut">—</strong></span>
+                <span>Reconnu : <strong id="camLabelOut">—</strong></span>
+                <span>Mvt : <strong id="camMotionOut">0 %</strong></span>
+                <span>Images : <strong id="camFramesOut">0</strong></span>
+              </div>
+              <div class="cam-status" id="camStatusLine">Caméra éteinte · 0 donnée envoyée sur le réseau.</div>
+              <div class="cam-teach-row">
+                <input id="camObjLabel" type="text" maxlength="36" placeholder="Nom de l'objet (ex. Tasse)">
+                <button class="btn btn-sm btn-good" id="btnCamTeach" type="button">🏷 Apprendre cet objet</button>
+              </div>
+              <div class="cam-chips" id="camLabelsChips"></div>
+              <div class="cam-opts-row">
+                <label class="check-tap"><input id="chkCamLearn" type="checkbox" checked><span>Apprentissage continu (STC)</span></label>
+                <label class="check-tap"><input id="chkCamVoice" type="checkbox"><span>Annoncer à voix haute</span></label>
+                <label style="display:flex;align-items:center;gap:6px;">
+                  <span>Cadence :</span>
+                  <select id="selCamInterval" aria-label="Cadence caméra">
+                    <option value="2000">2 s</option>
+                    <option value="1200" selected>1,2 s</option>
+                    <option value="600">0,6 s</option>
+                  </select>
+                </label>
+              </div>
+            </div>
             <div class="g-vision-row">
               <canvas id="gremlinPadCanvas" width="132" height="132" aria-label="Grille 12x12 vision du Gremlin"></canvas>
               <div class="g-vision-tools">
@@ -1727,6 +1810,26 @@ brain.importBrain(sauvegarde);</pre>
         <button class="fs-icon-btn fs-glass" id="btnFsExit" type="button" aria-label="Quitter le plein écran">✕</button>
       </div>
     </div>
+    <div class="fs-cam-pip fs-glass" id="fsCamPip" aria-label="Aperçu caméra en direct">
+      <div class="fs-cam-pip-top">
+        <video id="fsCamVideo" playsinline muted autoplay></video>
+        <div class="fs-cam-pip-info">
+          <canvas id="fsCamGrid" width="48" height="48" aria-label="Grille 12x12 caméra plein écran"></canvas>
+          <span id="fsCamLabel">Caméra OFF</span>
+          <span id="fsCamMotion">Mvt 0 %</span>
+        </div>
+      </div>
+      <div class="fs-cam-pip-btns">
+        <button class="fs-btn" id="btnFsCamFacing" type="button" title="Avant/Arrière">🔄</button>
+        <button class="fs-btn" id="btnFsCamSnap" type="button" title="Observer maintenant">📸</button>
+        <button class="fs-btn" id="btnFsCamLabel" type="button" title="Nommer cet objet">🏷</button>
+        <button class="fs-btn" id="btnFsCamClose" type="button" title="Couper et fermer la caméra">✕</button>
+      </div>
+      <div class="fs-cam-pip-teach" id="fsCamTeachRow">
+        <input id="fsCamTeachInput" type="text" maxlength="36" placeholder="Nom (ex. Tasse)">
+        <button class="fs-btn" id="btnFsCamTeachSave" type="button">✓</button>
+      </div>
+    </div>
     <div class="fs-toast fs-glass" id="fsToast" role="status"></div>
     <div class="fs-speech fs-glass" id="fsSpeech" aria-live="polite"></div>
     <div class="fs-bottom">
@@ -1749,6 +1852,7 @@ brain.importBrain(sauvegarde);</pre>
         <button class="fs-btn" id="btnFsChat" type="button">💬 Discuter</button>
         <button class="fs-btn" id="btnFsCuriosity" type="button">🧭 Curiosité</button>
         <button class="fs-btn" id="btnFsSurprise" type="button" title="Sujet Wikipédia FR surprise">🎲 Surprise</button>
+        <button class="fs-btn" id="btnFsCamera" type="button" title="Activer la caméra locale en direct">📷 Caméra</button>
       </div>
     </div>
   </div>
@@ -1777,7 +1881,7 @@ brain.importBrain(sauvegarde);</pre>
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
 
-  const VERSION = '1.11.0';
+  const VERSION = '1.12.0';
   function round4(v) { return typeof v === 'number' && Number.isFinite(v) ? Math.round(v * 10000) / 10000 : 0; }
 
   function clamp(v, lo, hi) {
@@ -7132,6 +7236,7 @@ brain.importBrain(sauvegarde);</pre>
       this.web = new WebLearner(this, o.web || {});
       this.gremlin = new GremlinCreature(this, o.gremlin || {});
       this.curiosity = new CuriosityEngine(this, o.curiosity || {});
+      this.camera = new CameraVisionEngine(this, o.camera || {});
     }
 
     getTelemetry() {
@@ -7220,7 +7325,8 @@ brain.importBrain(sauvegarde);</pre>
         agent: this.agent.toJSON(),
         web: this.web.toJSON(),
         gremlin: this.gremlin.toJSON(),
-        curiosity: this.curiosity.toJSON()
+        curiosity: this.curiosity.toJSON(),
+        camera: this.camera.toJSON()
       };
     }
 
@@ -7242,6 +7348,7 @@ brain.importBrain(sauvegarde);</pre>
       this.web = WebLearner.fromJSON(this, data.web || null);
       this.gremlin = GremlinCreature.fromJSON(this, data.gremlin || null);
       this.curiosity = CuriosityEngine.fromJSON(this, data.curiosity || null);
+      this.camera = CameraVisionEngine.fromJSON(this, data.camera || null);
       return true;
     }
 
@@ -9313,6 +9420,617 @@ brain.importBrain(sauvegarde);</pre>
    *     (suivi du doigt, caresse, tapotement, double-tap, appui long, lancer).
    *     Ne dépend d'aucun DOM : testable en Node. L'UI applique les actions.
    * ========================================================================= */
+  /* =========================================================================
+   * 15. CameraVisionEngine (v1.12) — Vision caméra 100 % locale sur l'appareil
+   *     Éteinte par défaut (0 requête réseau, 0 accès matériel au démarrage).
+   *     Convertit le flux vidéo ou une photo en grille 12x12 (contraste+Sobel),
+   *     détecte le mouvement/changement de scène (AnomalyDetector + NA),
+   *     apprend & reconnaît des objets réels étiquetés (PatternLearner + STC).
+   * ========================================================================= */
+  class CameraVisionEngine {
+    constructor(engine, opts) {
+      const o = opts || {};
+      this.engine = engine;
+      this.enabled = false;
+      this.active = false;
+      this.facingMode = o.facingMode === 'user' ? 'user' : 'environment';
+      this.intervalMs = clamp(Number(o.intervalMs) || 1200, 300, 10000);
+      this.learnEnabled = o.learnEnabled !== undefined ? !!o.learnEnabled : true;
+      this.announceVoice = !!o.announceVoice;
+      this.announceCooldownMs = clamp(Number(o.announceCooldownMs) || 8500, 4000, 60000);
+      this.motionThreshold = clamp(Number(o.motionThreshold) || 0.22, 0.08, 0.8);
+
+      this.lastAnnounceAt = 0;
+      this.lastFrameAt = 0;
+      this.lastMotionSpikeAt = 0;
+      this.framesProcessed = Math.max(0, Number(o.framesProcessed) || 0);
+      this.motionScore = 0;
+      this.lastCluster = -1;
+      this.lastLabel = '';
+      this.lastConfidence = 0;
+      this.lastError = '';
+      this.statusNote = 'Caméra éteinte';
+      this.lastGrid = null;
+      this.prevGrid = null;
+
+      this.maxLabels = 64;
+      this.visionLabels = []; // [{ clusterId, label, count, lastSeenAt, prototype: number[144] }]
+
+      this.stream = null;
+      this.videoEl = null;
+      this.timer = null;
+      this._offscreenCanvas = null;
+      this.onFrame = typeof o.onFrame === 'function' ? o.onFrame : null;
+      this.onStateChange = typeof o.onStateChange === 'function' ? o.onStateChange : null;
+
+      if (Array.isArray(o.visionLabels)) {
+        for (let i = 0; i < o.visionLabels.length && this.visionLabels.length < this.maxLabels; i++) {
+          const it = o.visionLabels[i];
+          if (!it || !it.label) continue;
+          const clean = String(it.label).replace(/\s+/g, ' ').trim().slice(0, 36);
+          if (!clean) continue;
+          const proto = Array.isArray(it.prototype) && it.prototype.length === 144
+            ? it.prototype.map(v => Number(clamp(Number(v) || 0, 0, 1).toFixed(2)))
+            : null;
+          this.visionLabels.push({
+            clusterId: typeof it.clusterId === 'number' ? it.clusterId : -1,
+            label: clean,
+            count: Math.max(1, Number(it.count) || 1),
+            lastSeenAt: Number(it.lastSeenAt) || 0,
+            prototype: proto
+          });
+        }
+      }
+    }
+
+    _notifyState() {
+      if (typeof this.onStateChange === 'function') {
+        try { this.onStateChange(this.getState()); } catch (e) {}
+      }
+    }
+
+    setPrefs(patch) {
+      if (!patch || typeof patch !== 'object') return this.getState();
+      if (patch.facingMode === 'user' || patch.facingMode === 'environment') {
+        this.facingMode = patch.facingMode;
+      }
+      if (patch.intervalMs !== undefined) {
+        const nextMs = clamp(Number(patch.intervalMs) || 1200, 300, 10000);
+        const changed = nextMs !== this.intervalMs;
+        this.intervalMs = nextMs;
+        if (changed && this.active && this.timer) {
+          clearInterval(this.timer);
+          this.timer = setInterval(() => this._tickLiveVideo(), this.intervalMs);
+        }
+      }
+      if (patch.learnEnabled !== undefined) this.learnEnabled = !!patch.learnEnabled;
+      if (patch.announceVoice !== undefined) this.announceVoice = !!patch.announceVoice;
+      this._notifyState();
+      return this.getState();
+    }
+
+    _normalizeGrid(grid12) {
+      const g = new Float64Array(144);
+      if (!grid12) return g;
+      const len = Math.min(144, grid12.length || 0);
+      for (let i = 0; i < len; i++) {
+        g[i] = clamp(Number(grid12[i]) || 0, 0, 1);
+      }
+      return g;
+    }
+
+    computeMotion(grid12) {
+      if (!this.prevGrid || !grid12) return 0;
+      let sumAbs = 0;
+      for (let i = 0; i < 144; i++) {
+        sumAbs += Math.abs((grid12[i] || 0) - (this.prevGrid[i] || 0));
+      }
+      const meanAbs = sumAbs / 144;
+      return Number(clamp(meanAbs * 2.4, 0, 1).toFixed(3));
+    }
+
+    _cosineSimilarity(a, b) {
+      if (!a || !b || a.length < 144 || b.length < 144) return 0;
+      let dot = 0, na = 0, nb = 0;
+      for (let i = 0; i < 144; i++) {
+        const va = a[i] || 0;
+        const vb = b[i] || 0;
+        dot += va * vb;
+        na += va * va;
+        nb += vb * vb;
+      }
+      const denom = Math.sqrt(na) * Math.sqrt(nb);
+      return denom > 1e-8 ? dot / denom : 0;
+    }
+
+    _findBestPrototypeMatch(grid12) {
+      let best = null;
+      let bestSim = 0;
+      for (let i = 0; i < this.visionLabels.length; i++) {
+        const entry = this.visionLabels[i];
+        if (!entry.prototype || entry.prototype.length !== 144) continue;
+        const sim = this._cosineSimilarity(grid12, entry.prototype);
+        if (sim > bestSim) {
+          bestSim = sim;
+          best = entry;
+        }
+      }
+      if (best && bestSim >= 0.72) {
+        return { entry: best, similarity: Number(bestSim.toFixed(3)) };
+      }
+      return null;
+    }
+
+    _upsertVisionLabel(clusterId, label, grid12, nowMs) {
+      const clean = String(label || '').replace(/\s+/g, ' ').trim().slice(0, 36);
+      if (!clean) return null;
+      const lower = clean.toLowerCase();
+      let entry = this.visionLabels.find(it => it.label.toLowerCase() === lower);
+      const compactProto = Array.from(grid12, v => Number(clamp(v, 0, 1).toFixed(2)));
+      if (entry) {
+        entry.clusterId = clusterId;
+        entry.count++;
+        entry.lastSeenAt = nowMs;
+        if (entry.prototype && entry.prototype.length === 144) {
+          for (let i = 0; i < 144; i++) {
+            entry.prototype[i] = Number((entry.prototype[i] * 0.65 + compactProto[i] * 0.35).toFixed(2));
+          }
+        } else {
+          entry.prototype = compactProto;
+        }
+      } else {
+        entry = {
+          clusterId,
+          label: clean,
+          count: 1,
+          lastSeenAt: nowMs,
+          prototype: compactProto
+        };
+        this.visionLabels.unshift(entry);
+        if (this.visionLabels.length > this.maxLabels) {
+          this.visionLabels.sort((a, b) => (b.lastSeenAt || 0) - (a.lastSeenAt || 0));
+          this.visionLabels.length = this.maxLabels;
+        }
+      }
+      return entry;
+    }
+
+    _teachCameraDialogueSafe(question, answer) {
+      const gremlin = this.engine && this.engine.gremlin;
+      if (!gremlin || typeof gremlin.teachResponse !== 'function') return false;
+      const qTokens = tokenizeDialogue(question);
+      const normQ = qTokens.join(' ');
+      if (!normQ) return false;
+      const existing = (gremlin.dialogueMemory || []).find(it => it.qTokens && it.qTokens.join(' ') === normQ);
+      const isProtected = !!(existing && (
+        existing.source === 'correction' ||
+        existing.source === 'user' ||
+        existing.source === 'feedback' ||
+        (existing.source !== 'camera' && existing.weight >= 1.25)
+      ));
+      if (isProtected) return false;
+      gremlin.teachResponse(question, answer, {
+        source: 'camera',
+        weight: 1.12,
+        silent: true,
+        epochs: 2
+      });
+      return true;
+    }
+
+    /**
+     * Traite une grille 12x12 provenant de la caméra en direct, d'une photo ou d'un test unitaire.
+     */
+    processGrid12(grid12, opts) {
+      const o = opts || {};
+      const nowMs = typeof o.nowMs === 'number' ? o.nowMs : Date.now();
+      const g = this._normalizeGrid(grid12);
+
+      // 1. Détection réelle de mouvement / changement de scène
+      const motion = this.computeMotion(g);
+      this.motionScore = motion;
+      const motionSpike = this.prevGrid !== null && motion >= this.motionThreshold;
+      this.prevGrid = new Float64Array(g);
+      this.lastGrid = new Float64Array(g);
+
+      let anomalyRes = null;
+      if (this.engine && this.engine.anomaly) {
+        const val = Number((motion * 100).toFixed(2));
+        anomalyRes = this.engine.anomaly.observe(val, { learn: !motionSpike });
+        if (motionSpike) {
+          this.lastMotionSpikeAt = nowMs;
+          const boosted = {
+            ...anomalyRes,
+            isAnomaly: true,
+            surprise: Math.max(anomalyRes.surprise || 0, Number(clamp(motion * 1.4, 0.35, 1.0).toFixed(3)))
+          };
+          anomalyRes = boosted;
+          if (this.engine.gremlin) {
+            this.engine.gremlin.observeStreamValue(val, boosted);
+          } else if (this.engine.agent) {
+            this.engine.agent.noradrenaline = clamp(this.engine.agent.noradrenaline + 0.22, 0.08, 1.0);
+          }
+        }
+      }
+
+      // 2. Apprentissage / reconnaissance SNN (PatternLearner + GremlinCreature)
+      const doLearn = o.forceLearn !== undefined ? !!o.forceLearn : (this.learnEnabled || motionSpike);
+      const cleanLabel = o.label ? String(o.label).replace(/\s+/g, ' ').trim().slice(0, 36) : undefined;
+      const obs = this.engine.gremlin.observePattern(g, {
+        train: doLearn,
+        label: cleanLabel,
+        source: o.source || 'camera'
+      });
+
+      let matchedLabel = obs ? obs.label : '';
+      let matchedConf = obs ? (obs.confidence || 0) : 0;
+      let recognized = !!(obs && obs.recognized);
+      const cid = obs ? obs.clusterId : -1;
+
+      if (cleanLabel && cid >= 0) {
+        this._upsertVisionLabel(cid, cleanLabel, g, nowMs);
+        matchedLabel = cleanLabel;
+      } else {
+        const protoMatch = this._findBestPrototypeMatch(g);
+        const byCluster = cid >= 0 ? this.visionLabels.find(it => it.clusterId === cid) : null;
+        if (protoMatch && (!byCluster || protoMatch.similarity >= 0.78)) {
+          matchedLabel = protoMatch.entry.label;
+          matchedConf = Math.max(matchedConf, protoMatch.similarity);
+          recognized = true;
+          protoMatch.entry.count++;
+          protoMatch.entry.lastSeenAt = nowMs;
+        } else if (byCluster) {
+          matchedLabel = byCluster.label;
+          recognized = true;
+          byCluster.count++;
+          byCluster.lastSeenAt = nowMs;
+        }
+        if (recognized && matchedLabel && this.engine.gremlin) {
+          this.engine.gremlin.visionState.lastLabel = matchedLabel;
+          this.engine.gremlin.visionState.lastConfidence = Number(matchedConf.toFixed(3));
+          this.engine.gremlin.speech = 'Caméra : je reconnais « ' + matchedLabel + ' » (' + Math.round(matchedConf * 100) + ' %).';
+        }
+      }
+
+      if (this.engine.pattern) {
+        this.engine.pattern.lastGrid = Array.from(g);
+      }
+
+      this.lastFrameAt = nowMs;
+      this.framesProcessed++;
+      this.lastCluster = cid;
+      this.lastLabel = matchedLabel;
+      this.lastConfidence = Number(matchedConf.toFixed(3));
+
+      let announcementText = null;
+      if (this.announceVoice && (nowMs - this.lastAnnounceAt >= this.announceCooldownMs)) {
+        if (recognized && matchedLabel && !/^Cluster #/i.test(matchedLabel)) {
+          announcementText = 'Je vois ' + matchedLabel + '.';
+          this.lastAnnounceAt = nowMs;
+        } else if (motionSpike) {
+          announcementText = 'Oh ! Quelque chose a bougé devant moi.';
+          this.lastAnnounceAt = nowMs;
+        }
+      }
+
+      const out = {
+        clusterId: cid,
+        label: matchedLabel,
+        confidence: this.lastConfidence,
+        recognized,
+        motionScore: motion,
+        motionSpike,
+        anomaly: anomalyRes,
+        framesProcessed: this.framesProcessed,
+        announcementText,
+        grid: g
+      };
+
+      if (typeof this.onFrame === 'function') {
+        try { this.onFrame(out); } catch (e) {}
+      }
+      return out;
+    }
+
+    /**
+     * Enseigne un nom d'objet réel à une grille 12x12 avec plasticité STC renforcée,
+     * mémoire de travail et fiche dialogue Q->R sans écraser les réponses utilisateur.
+     */
+    teachGridLabel(grid12, label, opts) {
+      const o = opts || {};
+      const nowMs = typeof o.nowMs === 'number' ? o.nowMs : Date.now();
+      const clean = String(label || '').replace(/\s+/g, ' ').trim().slice(0, 36);
+      if (!clean) return { ok: false, error: 'Nom d’objet vide.' };
+      const g = this._normalizeGrid(grid12);
+      const pat = this.engine && this.engine.pattern;
+      const gremlin = this.engine && this.engine.gremlin;
+      if (!pat || !gremlin) return { ok: false, error: 'Moteur vision indisponible.' };
+
+      // 2 passes WTA + STDP + renforcement DA + capture STC pour ancrer l'objet
+      let res = pat.trainPattern(g);
+      res = pat.trainPattern(g);
+      pat.setClusterLabel(res.clusterId, clean);
+      pat.reinforce(res.clusterId, 0.9);
+      pat.net.captureTaggedSynapses(0.65);
+
+      const obs = gremlin.observePattern(g, { train: true, label: clean, source: 'camera-teach' });
+      const cid = obs ? obs.clusterId : res.clusterId;
+      const conf = obs ? obs.confidence : res.confidence;
+
+      const entry = this._upsertVisionLabel(cid, clean, g, nowMs);
+      this.lastGrid = new Float64Array(g);
+      this.lastCluster = cid;
+      this.lastLabel = clean;
+      this.lastConfidence = Number((conf || 0).toFixed(3));
+      this.lastFrameAt = nowMs;
+
+      gremlin.pushWorkingMemory(clean, 'vision', 0.95);
+      if (this.engine.agent && this.engine.agent.net) {
+        this.engine.agent.net.dopamine = clamp(this.engine.agent.net.dopamine + 0.35, -3.0, 3.0);
+      }
+
+      // Mémoire Q->R sûre (respecte toujours les réponses apprises par l'utilisateur)
+      this._teachCameraDialogueSafe(
+        'Que vois-tu ?',
+        'Je vois : ' + clean + ' devant la caméra.'
+      );
+      this._teachCameraDialogueSafe(
+        'À quoi ressemble ' + clean + ' ?',
+        'J’ai appris à reconnaître ' + clean + ' par la caméra (cluster #' + (cid + 1) + ').'
+      );
+
+      gremlin.speech = 'Objet appris par la caméra : « ' + clean + ' » !';
+      this._notifyState();
+      return {
+        ok: true,
+        clusterId: cid,
+        label: clean,
+        confidence: this.lastConfidence,
+        entry
+      };
+    }
+
+    teachCurrentView(label, opts) {
+      const g = this.lastGrid || (this.engine && this.engine.pattern && this.engine.pattern.lastGrid);
+      if (!g || g.length < 144) {
+        return { ok: false, error: 'Aucune image capturée. Active la caméra ou importe une photo d’abord.' };
+      }
+      return this.teachGridLabel(g, label, opts);
+    }
+
+    getVisionLabels() {
+      return this.visionLabels.slice().sort((a, b) => (b.lastSeenAt || 0) - (a.lastSeenAt || 0));
+    }
+
+    _getOffscreenCanvas() {
+      if (!this._offscreenCanvas && typeof document !== 'undefined') {
+        const cv = document.createElement('canvas');
+        cv.width = 48;
+        cv.height = 48;
+        this._offscreenCanvas = cv;
+      }
+      return this._offscreenCanvas;
+    }
+
+    captureFromVideo(videoEl, opts) {
+      const vid = videoEl || this.videoEl;
+      if (!vid) return null;
+      const vw = vid.videoWidth || vid.width || 0;
+      const vh = vid.videoHeight || vid.height || 0;
+      if (vw <= 0 || vh <= 0) return null;
+      const cv = this._getOffscreenCanvas();
+      if (!cv) return null;
+      const ctx = cv.getContext('2d', { willReadFrequently: true });
+      if (!ctx) return null;
+      const side = Math.min(vw, vh);
+      const sx = Math.floor((vw - side) / 2);
+      const sy = Math.floor((vh - side) / 2);
+      ctx.drawImage(vid, sx, sy, side, side, 0, 0, 48, 48);
+      const imgData = ctx.getImageData(0, 0, 48, 48);
+      const enc = imageDataToGrid12(imgData.data, 48, 48, (opts && opts.mode) || 'auto');
+      return this.processGrid12(enc.grid, opts);
+    }
+
+    captureFromImageElement(imgEl, opts) {
+      if (!imgEl) return null;
+      const iw = imgEl.naturalWidth || imgEl.width || 0;
+      const ih = imgEl.naturalHeight || imgEl.height || 0;
+      if (iw <= 0 || ih <= 0) return null;
+      const cv = this._getOffscreenCanvas();
+      if (!cv) return null;
+      const ctx = cv.getContext('2d', { willReadFrequently: true });
+      if (!ctx) return null;
+      const side = Math.min(iw, ih);
+      const sx = Math.floor((iw - side) / 2);
+      const sy = Math.floor((ih - side) / 2);
+      ctx.drawImage(imgEl, sx, sy, side, side, 0, 0, 48, 48);
+      const imgData = ctx.getImageData(0, 0, 48, 48);
+      const enc = imageDataToGrid12(imgData.data, 48, 48, (opts && opts.mode) || 'auto');
+      return this.processGrid12(enc.grid, { ...(opts || {}), source: 'camera-photo' });
+    }
+
+    _tickLiveVideo() {
+      if (!this.active || !this.videoEl) return;
+      try {
+        this.captureFromVideo(this.videoEl, { source: 'camera' });
+      } catch (e) {
+        this.lastError = 'Capture vidéo impossible : ' + (e && e.message ? e.message : String(e));
+      }
+    }
+
+    async start(videoEl, opts) {
+      const o = opts || {};
+      if (o.facingMode === 'user' || o.facingMode === 'environment') this.facingMode = o.facingMode;
+      this.stop('restart');
+      this.videoEl = videoEl || this.videoEl;
+      this.lastError = '';
+
+      // Permission Android native si plugin Capacitor disponible
+      try {
+        const cap = (typeof window !== 'undefined' && window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.GremlinNative) || null;
+        if (cap && typeof cap.requestCameraPermission === 'function') {
+          const perm = await cap.requestCameraPermission();
+          if (perm && perm.status === 'denied') {
+            this.lastError = 'Permission caméra refusée sur Android. Utilise « Importer photo » ou autorise la caméra dans les réglages.';
+            this.statusNote = 'Permission refusée';
+            this._notifyState();
+            return { ok: false, error: this.lastError };
+          }
+        }
+      } catch (e) {}
+
+      const md = (typeof navigator !== 'undefined' && navigator.mediaDevices) || null;
+      if (!md || typeof md.getUserMedia !== 'function') {
+        this.lastError = 'Caméra en direct indisponible dans ce navigateur. Utilise « Importer photo ».';
+        this.statusNote = 'Caméra indisponible';
+        this._notifyState();
+        return { ok: false, error: this.lastError };
+      }
+
+      let stream = null;
+      try {
+        stream = await md.getUserMedia({
+          video: {
+            facingMode: { ideal: this.facingMode },
+            width: { ideal: 320 },
+            height: { ideal: 240 }
+          },
+          audio: false
+        });
+      } catch (errFirst) {
+        try {
+          stream = await md.getUserMedia({ video: true, audio: false });
+        } catch (err) {
+          const name = err && err.name ? err.name : '';
+          if (name === 'NotAllowedError' || name === 'PermissionDeniedError') {
+            this.lastError = 'Accès à la caméra refusé. Tu peux autoriser la caméra ou utiliser « Importer photo ».';
+            this.statusNote = 'Permission refusée';
+          } else if (name === 'NotFoundError' || name === 'DevicesNotFoundError') {
+            this.lastError = 'Aucune caméra détectée sur cet appareil. Utilise « Importer photo ».';
+            this.statusNote = 'Aucune caméra';
+          } else {
+            this.lastError = 'Impossible d’ouvrir la caméra (' + (err && err.message ? err.message : name || 'erreur') + ').';
+            this.statusNote = 'Erreur caméra';
+          }
+          this._notifyState();
+          return { ok: false, error: this.lastError };
+        }
+      }
+
+      this.stream = stream;
+      this.enabled = true;
+      this.active = true;
+      this.statusNote = 'Caméra active (' + (this.facingMode === 'user' ? 'avant' : 'arrière') + ') · 100 % local';
+      if (this.videoEl) {
+        try {
+          this.videoEl.srcObject = stream;
+          this.videoEl.muted = true;
+          this.videoEl.playsInline = true;
+          const p = this.videoEl.play && this.videoEl.play();
+          if (p && typeof p.catch === 'function') p.catch(() => {});
+        } catch (e) {}
+      }
+
+      this.timer = setInterval(() => this._tickLiveVideo(), this.intervalMs);
+      this._notifyState();
+      return { ok: true, facingMode: this.facingMode };
+    }
+
+    stop(reason) {
+      if (this.timer) {
+        clearInterval(this.timer);
+        this.timer = null;
+      }
+      if (this.stream) {
+        try {
+          const tracks = typeof this.stream.getTracks === 'function' ? this.stream.getTracks() : [];
+          for (let i = 0; i < tracks.length; i++) {
+            try { if (typeof tracks[i].stop === 'function') tracks[i].stop(); } catch (e) {}
+          }
+        } catch (e) {}
+        this.stream = null;
+      }
+      if (this.videoEl) {
+        try { this.videoEl.srcObject = null; } catch (e) {}
+      }
+      this.active = false;
+      this.enabled = false;
+      if (reason === 'background') {
+        this.statusNote = 'Caméra coupée automatiquement en arrière-plan';
+      } else if (reason !== 'restart') {
+        this.statusNote = 'Caméra éteinte';
+      }
+      this._notifyState();
+      return true;
+    }
+
+    pauseForBackground() {
+      if (!this.active && !this.stream) return false;
+      return this.stop('background');
+    }
+
+    async toggleFacing(videoEl) {
+      this.facingMode = this.facingMode === 'environment' ? 'user' : 'environment';
+      if (this.active) {
+        return await this.start(videoEl || this.videoEl, { facingMode: this.facingMode });
+      }
+      this._notifyState();
+      return { ok: true, facingMode: this.facingMode };
+    }
+
+    getState() {
+      return {
+        enabled: this.enabled,
+        active: this.active,
+        facingMode: this.facingMode,
+        intervalMs: this.intervalMs,
+        learnEnabled: this.learnEnabled,
+        announceVoice: this.announceVoice,
+        framesProcessed: this.framesProcessed,
+        motionScore: this.motionScore,
+        lastCluster: this.lastCluster,
+        lastLabel: this.lastLabel,
+        lastConfidence: this.lastConfidence,
+        lastFrameAt: this.lastFrameAt,
+        lastError: this.lastError,
+        statusNote: this.statusNote,
+        labelsCount: this.visionLabels.length
+      };
+    }
+
+    toJSON() {
+      return {
+        prefs: {
+          facingMode: this.facingMode,
+          intervalMs: this.intervalMs,
+          learnEnabled: this.learnEnabled,
+          announceVoice: this.announceVoice
+        },
+        framesProcessed: this.framesProcessed,
+        visionLabels: this.visionLabels.slice(0, this.maxLabels).map(it => ({
+          clusterId: it.clusterId,
+          label: it.label,
+          count: it.count,
+          lastSeenAt: it.lastSeenAt,
+          prototype: it.prototype ? it.prototype.slice() : null
+        }))
+      };
+    }
+
+    static fromJSON(engine, data) {
+      if (!data || typeof data !== 'object') return new CameraVisionEngine(engine);
+      const prefs = data.prefs || {};
+      return new CameraVisionEngine(engine, {
+        facingMode: prefs.facingMode,
+        intervalMs: prefs.intervalMs,
+        learnEnabled: prefs.learnEnabled,
+        announceVoice: prefs.announceVoice,
+        framesProcessed: data.framesProcessed || 0,
+        visionLabels: Array.isArray(data.visionLabels) ? data.visionLabels : []
+      });
+    }
+  }
+
   class GremlinTouchController {
     constructor(opts) {
       const o = opts || {};
@@ -9531,6 +10249,7 @@ brain.importBrain(sauvegarde);</pre>
     canonicalTopicKey,
     isLowValueWikiTopic,
     CURIOSITY_MULTI_DOMAIN_SEEDS,
+    CameraVisionEngine,
     GremlinTouchController
   };
 }));
@@ -9661,7 +10380,7 @@ brain.importBrain(sauvegarde);</pre>
             const res = await saveManager.restoreSnapshot(s.key);
             if (res.ok) {
               refreshAll();
-              if (typeof syncVoiceControlsFromPrefs === 'function') syncVoiceControlsFromPrefs(); if (typeof bindCuriosityCallbacks === 'function') { bindCuriosityCallbacks(); syncCuriosityControlsFromEngine(); } if (typeof syncFullscreenPrefUI === 'function') syncFullscreenPrefUI();
+              if (typeof syncVoiceControlsFromPrefs === 'function') syncVoiceControlsFromPrefs(); if (typeof bindCuriosityCallbacks === 'function') { bindCuriosityCallbacks(); syncCuriosityControlsFromEngine(); } if (typeof syncFullscreenPrefUI === 'function') syncFullscreenPrefUI(); if (typeof bindCameraCallbacks === 'function') { bindCameraCallbacks(); syncCameraUI(); }
               toast('Snapshot « ' + s.key + ' » restauré (' + (res.summary ? res.summary.words : 0) + ' mots).');
             } else {
               toast('Impossible de restaurer : ' + (res.reason || 'erreur'));
@@ -9681,6 +10400,7 @@ brain.importBrain(sauvegarde);</pre>
       if (window.__ncPerf) window.__ncPerf.pausedCount++;
       if (typeof stopGremlinLoop === 'function') stopGremlinLoop();
       if (engine.curiosity) engine.curiosity.pauseForBackground();
+      if (engine.camera) { engine.camera.pauseForBackground(); if (typeof syncCameraUI === 'function') syncCameraUI(); }
       if (saveManager.dirty) {
         saveManager.flushSyncFallback();
         saveManager.flushNow({ reason: 'visibility_hidden' });
@@ -9693,6 +10413,7 @@ brain.importBrain(sauvegarde);</pre>
     }
   });
   window.addEventListener('pagehide', () => {
+    if (engine.camera) engine.camera.pauseForBackground();
     if (saveManager.dirty) {
       saveManager.flushSyncFallback();
       saveManager.flushNow({ reason: 'pagehide' });
@@ -9705,6 +10426,7 @@ brain.importBrain(sauvegarde);</pre>
     if (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.GremlinNative && typeof window.Capacitor.Plugins.GremlinNative.addListener === 'function') {
       window.Capacitor.Plugins.GremlinNative.addListener('appPause', () => {
         if (engine.curiosity) engine.curiosity.pauseForBackground();
+        if (engine.camera) { engine.camera.pauseForBackground(); if (typeof syncCameraUI === 'function') syncCameraUI(); }
         if (saveManager.dirty) saveManager.flushNow({ reason: 'android_pause' });
       });
     }
@@ -9714,7 +10436,7 @@ brain.importBrain(sauvegarde);</pre>
   saveManager.loadBest().then((res) => {
     if (res && res.restored) {
       refreshAll();
-      if (typeof syncVoiceControlsFromPrefs === 'function') syncVoiceControlsFromPrefs(); if (typeof bindCuriosityCallbacks === 'function') { bindCuriosityCallbacks(); syncCuriosityControlsFromEngine(); } if (typeof syncFullscreenPrefUI === 'function') syncFullscreenPrefUI();
+      if (typeof syncVoiceControlsFromPrefs === 'function') syncVoiceControlsFromPrefs(); if (typeof bindCuriosityCallbacks === 'function') { bindCuriosityCallbacks(); syncCuriosityControlsFromEngine(); } if (typeof syncFullscreenPrefUI === 'function') syncFullscreenPrefUI(); if (typeof bindCameraCallbacks === 'function') { bindCameraCallbacks(); syncCameraUI(); }
       if (res.recoveredFromBackup) {
         toast('⚠ Cerveau récupéré automatiquement depuis ' + res.key + ' (' + res.sourceLabel + ') !');
       }
@@ -9869,7 +10591,7 @@ brain.importBrain(sauvegarde);</pre>
         engine.importBrain(String(reader.result));
         await saveManager.flushNow({ reason: 'import', force: true });
         refreshAll();
-        if (typeof syncVoiceControlsFromPrefs === 'function') syncVoiceControlsFromPrefs(); if (typeof bindCuriosityCallbacks === 'function') { bindCuriosityCallbacks(); syncCuriosityControlsFromEngine(); } if (typeof syncFullscreenPrefUI === 'function') syncFullscreenPrefUI();
+        if (typeof syncVoiceControlsFromPrefs === 'function') syncVoiceControlsFromPrefs(); if (typeof bindCuriosityCallbacks === 'function') { bindCuriosityCallbacks(); syncCuriosityControlsFromEngine(); } if (typeof syncFullscreenPrefUI === 'function') syncFullscreenPrefUI(); if (typeof bindCameraCallbacks === 'function') { bindCameraCallbacks(); syncCameraUI(); }
         toast('Cerveau importé (sauvegarde précédente conservée en backup_1).');
       } catch (err) {
         toast('Erreur import JSON : ' + err.message);
@@ -9886,7 +10608,7 @@ brain.importBrain(sauvegarde);</pre>
     engine.importBrain(fresh.exportBrain());
     await saveManager.flushNow({ reason: 'manual_reset', force: true });
     refreshAll();
-    if (typeof syncVoiceControlsFromPrefs === 'function') syncVoiceControlsFromPrefs(); if (typeof bindCuriosityCallbacks === 'function') { bindCuriosityCallbacks(); syncCuriosityControlsFromEngine(); } if (typeof syncFullscreenPrefUI === 'function') syncFullscreenPrefUI();
+    if (typeof syncVoiceControlsFromPrefs === 'function') syncVoiceControlsFromPrefs(); if (typeof bindCuriosityCallbacks === 'function') { bindCuriosityCallbacks(); syncCuriosityControlsFromEngine(); } if (typeof syncFullscreenPrefUI === 'function') syncFullscreenPrefUI(); if (typeof bindCameraCallbacks === 'function') { bindCameraCallbacks(); syncCameraUI(); }
     toast('Réseaux réinitialisés (ancien cerveau conservé dans backup_1).');
   });
 
@@ -12623,6 +13345,274 @@ brain.importBrain(sauvegarde);</pre>
       setTimeout(() => openGremlinFullscreen(true), 0);
     }
   }, { capture: true });
+
+  /* =========================================================================
+   * Vision Caméra Locale (v1.12 — 100 % sur l'appareil, OFF par défaut)
+   * ========================================================================= */
+  function drawCameraRetinaCanvas(cv, grid) {
+    if (!cv) return;
+    const ctx = cv.getContext('2d');
+    if (!ctx) return;
+    const w = cv.width, h = cv.height;
+    const cw = w / 12, ch = h / 12;
+    ctx.fillStyle = '#0b0f14';
+    ctx.fillRect(0, 0, w, h);
+    if (!grid || grid.length < 144) return;
+    for (let y = 0; y < 12; y++) {
+      for (let x = 0; x < 12; x++) {
+        const v = Math.max(0, Math.min(1, Number(grid[y * 12 + x]) || 0));
+        if (v > 0.04) {
+          const r = Math.round(56 + 140 * v);
+          const g = Math.round(130 + 60 * v);
+          const b = Math.round(235 + 20 * v);
+          ctx.fillStyle = 'rgba(' + r + ',' + g + ',' + b + ',' + (0.22 + 0.78 * v).toFixed(2) + ')';
+          ctx.fillRect(x * cw + 0.5, y * ch + 0.5, Math.max(1, cw - 1), Math.max(1, ch - 1));
+        }
+      }
+    }
+  }
+
+  function renderCameraLabelsChips() {
+    const box = $('camLabelsChips');
+    if (!box || !engine.camera) return;
+    const list = engine.camera.getVisionLabels();
+    if (!list.length) {
+      box.innerHTML = '<span style="font-size:11px;color:var(--muted);">Aucun objet nommé pour le moment.</span>';
+      return;
+    }
+    box.innerHTML = list.slice(0, 18).map((it) => {
+      const safeLabel = String(it.label).replace(/[<>&"]/g, (ch) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;' }[ch]));
+      const cTxt = it.clusterId >= 0 ? ('#' + (it.clusterId + 1)) : '#?';
+      return '<span class="cam-chip">' + safeLabel + ' · ' + cTxt + ' (×' + it.count + ')</span>';
+    }).join('');
+  }
+
+  function syncCameraUI() {
+    const cam = engine.camera;
+    if (!cam) return;
+    const st = cam.getState();
+    const badge = $('camStateBadge');
+    if (badge) {
+      badge.textContent = st.active ? ('ON · ' + (st.facingMode === 'user' ? 'Avant' : 'Arrière')) : 'OFF';
+      badge.className = st.active ? 'badge good' : 'badge';
+    }
+    const btnToggle = $('btnCamToggle');
+    if (btnToggle) {
+      btnToggle.textContent = st.active ? '⏹ Couper caméra' : '📷 Activer caméra';
+      btnToggle.classList.toggle('btn-bad', st.active);
+      btnToggle.classList.toggle('btn-primary', !st.active);
+    }
+    const wrap = $('camVideoWrap');
+    if (wrap) wrap.classList.toggle('live', st.active);
+
+    const statusEl = $('camStatusLine');
+    if (statusEl) {
+      statusEl.textContent = st.lastError || st.statusNote || 'Caméra éteinte · 0 donnée envoyée sur le réseau.';
+      statusEl.className = 'cam-status' + (st.lastError ? ' error' : (st.active ? ' live' : ''));
+    }
+
+    if ($('camClusterOut')) $('camClusterOut').textContent = st.lastCluster >= 0 ? ('#' + (st.lastCluster + 1)) : '—';
+    if ($('camLabelOut')) $('camLabelOut').textContent = st.lastLabel || '—';
+    if ($('camMotionOut')) $('camMotionOut').textContent = Math.round((st.motionScore || 0) * 100) + ' %';
+    if ($('camFramesOut')) $('camFramesOut').textContent = String(st.framesProcessed || 0);
+
+    if ($('chkCamLearn')) $('chkCamLearn').checked = !!st.learnEnabled;
+    if ($('chkCamVoice')) $('chkCamVoice').checked = !!st.announceVoice;
+    if ($('selCamInterval')) $('selCamInterval').value = String(st.intervalMs || 1200);
+
+    const fsBtn = $('btnFsCamera');
+    if (fsBtn) fsBtn.classList.toggle('active', st.active);
+    const fsPip = $('fsCamPip');
+    if (fsPip) fsPip.classList.toggle('open', st.active);
+    const fsVid = $('fsCamVideo');
+    if (fsVid) {
+      if (st.active && cam.stream && fsVid.srcObject !== cam.stream) {
+        try {
+          fsVid.srcObject = cam.stream;
+          fsVid.muted = true;
+          fsVid.playsInline = true;
+          const p = fsVid.play && fsVid.play();
+          if (p && typeof p.catch === 'function') p.catch(() => {});
+        } catch (e) {}
+      } else if (!st.active && fsVid.srcObject) {
+        try { fsVid.srcObject = null; } catch (e) {}
+      }
+    }
+    if ($('fsCamLabel')) $('fsCamLabel').textContent = st.lastLabel ? ('👁 ' + st.lastLabel) : (st.active ? 'Caméra ON' : 'Caméra OFF');
+    if ($('fsCamMotion')) $('fsCamMotion').textContent = 'Mvt ' + Math.round((st.motionScore || 0) * 100) + ' %';
+
+    const grid = cam.lastGrid || (engine.pattern && engine.pattern.lastGrid);
+    drawCameraRetinaCanvas($('camRetinaCanvas'), grid);
+    drawCameraRetinaCanvas($('fsCamGrid'), grid);
+    renderCameraLabelsChips();
+  }
+
+  function handleCameraFrameResult(res) {
+    if (!res) return;
+    syncCameraUI();
+    if (res.motionSpike) {
+      spawnGremlinFloater('⚡', gremlinSmoothPos.x, gremlinSmoothPos.y - 0.18, '#f59e0b');
+    } else if (res.recognized) {
+      spawnGremlinFloater('👁', gremlinSmoothPos.x, gremlinSmoothPos.y - 0.16, '#a78bfa');
+    }
+    if (res.announcementText && typeof gremlinVoice !== 'undefined' && gremlinVoice && engine.gremlin.voicePrefs && engine.gremlin.voicePrefs.enabled) {
+      gremlinVoice.speak(res.announcementText);
+    }
+    renderGremlinStats();
+    renderPatterns();
+    refreshTelemetryAndDiag();
+    scheduleAutoSave();
+  }
+
+  function bindCameraCallbacks() {
+    if (!engine.camera) return;
+    engine.camera.onFrame = handleCameraFrameResult;
+    engine.camera.onStateChange = syncCameraUI;
+  }
+
+  async function toggleLiveCamera() {
+    if (!engine.camera) return;
+    bindCameraCallbacks();
+    if (engine.camera.active) {
+      engine.camera.stop('user');
+      syncCameraUI();
+      toast('Caméra coupée.');
+      return;
+    }
+    const res = await engine.camera.start($('camVideo'));
+    syncCameraUI();
+    if (res && res.ok) {
+      toast('Caméra activée (100 % local).');
+      setTimeout(() => {
+        if (engine.camera && engine.camera.active) {
+          engine.camera.captureFromVideo($('camVideo'), { source: 'camera' });
+        }
+      }, 350);
+    } else if (res && res.error) {
+      toast(res.error);
+    }
+  }
+
+  function teachCameraObjectName(rawLabel) {
+    if (!engine.camera) return;
+    const lbl = String(rawLabel || '').trim();
+    if (!lbl) {
+      toast('Entre un nom d’objet (ex. Tasse).');
+      return;
+    }
+    if (engine.camera.active && !engine.camera.lastGrid) {
+      engine.camera.captureFromVideo($('camVideo'), { source: 'camera' });
+    }
+    const res = engine.camera.teachCurrentView(lbl);
+    if (!res || !res.ok) {
+      toast((res && res.error) || 'Aucune image à étiqueter.');
+      return;
+    }
+    spawnGremlinFloater('🏷 ' + res.label, gremlinSmoothPos.x, gremlinSmoothPos.y - 0.18, '#22c55e');
+    syncCameraUI();
+    renderGremlinStats();
+    renderPatterns();
+    refreshTelemetryAndDiag();
+    scheduleAutoSave();
+    toast('Objet appris : ' + res.label + ' (cluster #' + (res.clusterId + 1) + ')');
+  }
+
+  if ($('btnCamToggle')) $('btnCamToggle').addEventListener('click', toggleLiveCamera);
+  if ($('btnCamFacing')) $('btnCamFacing').addEventListener('click', async () => {
+    if (!engine.camera) return;
+    await engine.camera.toggleFacing($('camVideo'));
+    syncCameraUI();
+    scheduleAutoSave();
+    toast('Caméra : ' + (engine.camera.facingMode === 'user' ? 'avant' : 'arrière'));
+  });
+  if ($('btnCamSnap')) $('btnCamSnap').addEventListener('click', () => {
+    if (!engine.camera) return;
+    if (engine.camera.active) {
+      const r = engine.camera.captureFromVideo($('camVideo'), { source: 'camera', forceLearn: true });
+      if (r) toast('Instantané observé : ' + r.label + ' (' + Math.round(r.confidence * 100) + ' %)');
+      else toast('Vidéo en cours d’initialisation…');
+    } else if (engine.camera.lastGrid) {
+      const r = engine.camera.processGrid12(engine.camera.lastGrid, { source: 'camera', forceLearn: true });
+      if (r) toast('Image observée : ' + r.label);
+    } else {
+      toast('Active la caméra ou importe une photo d’abord.');
+    }
+  });
+  if ($('btnCamUpload')) $('btnCamUpload').addEventListener('click', () => {
+    if ($('camPhotoInput')) $('camPhotoInput').click();
+  });
+  if ($('camPhotoInput')) $('camPhotoInput').addEventListener('change', (e) => {
+    const file = e.target && e.target.files && e.target.files[0];
+    if (!file || !engine.camera) return;
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      try {
+        bindCameraCallbacks();
+        const r = engine.camera.captureFromImageElement(img, { forceLearn: true });
+        if (r) {
+          toast('Photo observée : ' + r.label + ' (' + Math.round(r.confidence * 100) + ' %)');
+        }
+      } finally {
+        URL.revokeObjectURL(url);
+      }
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      toast('Impossible de lire cette image.');
+    };
+    img.src = url;
+    e.target.value = '';
+  });
+  if ($('btnCamTeach')) $('btnCamTeach').addEventListener('click', () => {
+    const inp = $('camObjLabel');
+    teachCameraObjectName(inp ? inp.value : '');
+    if (inp) inp.value = '';
+  });
+  if ($('chkCamLearn')) $('chkCamLearn').addEventListener('change', (e) => {
+    if (engine.camera) { engine.camera.setPrefs({ learnEnabled: e.target.checked }); scheduleAutoSave(); }
+  });
+  if ($('chkCamVoice')) $('chkCamVoice').addEventListener('change', (e) => {
+    if (engine.camera) { engine.camera.setPrefs({ announceVoice: e.target.checked }); scheduleAutoSave(); }
+  });
+  if ($('selCamInterval')) $('selCamInterval').addEventListener('change', (e) => {
+    if (engine.camera) { engine.camera.setPrefs({ intervalMs: Number(e.target.value) }); scheduleAutoSave(); }
+  });
+
+  // Plein écran — Caméra mini-PiP
+  if ($('btnFsCamera')) $('btnFsCamera').addEventListener('click', toggleLiveCamera);
+  if ($('btnFsCamClose')) $('btnFsCamClose').addEventListener('click', () => {
+    if (engine.camera) engine.camera.stop('user');
+    if ($('fsCamTeachRow')) $('fsCamTeachRow').classList.remove('open');
+    syncCameraUI();
+  });
+  if ($('btnFsCamFacing')) $('btnFsCamFacing').addEventListener('click', async () => {
+    if (!engine.camera) return;
+    await engine.camera.toggleFacing($('camVideo'));
+    syncCameraUI();
+  });
+  if ($('btnFsCamSnap')) $('btnFsCamSnap').addEventListener('click', () => {
+    if (!engine.camera || !engine.camera.active) return;
+    const r = engine.camera.captureFromVideo($('camVideo'), { source: 'camera', forceLearn: true });
+    if (r) showFsToast('👁 ' + r.label + ' (' + Math.round(r.confidence * 100) + ' %)');
+  });
+  if ($('btnFsCamLabel')) $('btnFsCamLabel').addEventListener('click', () => {
+    const row = $('fsCamTeachRow');
+    if (row) {
+      row.classList.toggle('open');
+      if (row.classList.contains('open') && $('fsCamTeachInput')) $('fsCamTeachInput').focus();
+    }
+  });
+  if ($('btnFsCamTeachSave')) $('btnFsCamTeachSave').addEventListener('click', () => {
+    const inp = $('fsCamTeachInput');
+    teachCameraObjectName(inp ? inp.value : '');
+    if (inp) inp.value = '';
+    if ($('fsCamTeachRow')) $('fsCamTeachRow').classList.remove('open');
+  });
+
+  bindCameraCallbacks();
+  syncCameraUI();
+
 })();
 </script>
 </body>

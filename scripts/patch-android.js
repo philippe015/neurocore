@@ -7,7 +7,7 @@
  *
  *  1. Vérifie que www/index.html et www/neurocore.js existent et sont valides.
  *  2. android/app/build.gradle : applicationId "fr.neurocore.app",
- *     versionCode 12, versionName "1.11.0".
+ *     versionCode 13, versionName "1.12.0".
  *  3. android/variables.gradle : minSdkVersion 23, compileSdkVersion 35,
  *     targetSdkVersion 35.
  *  4. android/app/src/main/AndroidManifest.xml : conserve INTERNET,
@@ -20,8 +20,8 @@ const path = require('path');
 
 const ROOT = path.resolve(__dirname, '..');
 const APP_ID = 'fr.neurocore.app';
-const VERSION_CODE = 12;
-const VERSION_NAME = '1.11.0';
+const VERSION_CODE = 13;
+const VERSION_NAME = '1.12.0';
 const SDK = { minSdkVersion: 23, compileSdkVersion: 35, targetSdkVersion: 35 };
 
 const changes = [];
@@ -129,6 +129,20 @@ function patchManifest() {
       t = t.replace(/<\/manifest>/, '    <uses-permission android:name="android.permission.INTERNET" />\n</manifest>');
     } else {
       errors.push(rel + ' : balise </manifest> introuvable');
+    }
+  }
+  if (!/android\.permission\.CAMERA/.test(t)) {
+    if (/<\/manifest>/.test(t)) {
+      t = t.replace(/<\/manifest>/, '    <uses-permission android:name="android.permission.CAMERA" />\n</manifest>');
+    } else {
+      errors.push(rel + ' : balise </manifest> introuvable pour permission CAMERA');
+    }
+  }
+  if (!/android\.hardware\.camera/.test(t)) {
+    if (/<\/manifest>/.test(t)) {
+      t = t.replace(/<\/manifest>/, '    <uses-feature android:name="android.hardware.camera" android:required="false" />\n</manifest>');
+    } else {
+      errors.push(rel + ' : balise </manifest> introuvable pour uses-feature camera');
     }
   }
   if (!/android\.intent\.action\.TTS_SERVICE/.test(t)) {
