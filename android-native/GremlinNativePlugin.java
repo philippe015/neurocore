@@ -45,6 +45,12 @@ import java.net.Inet6Address;
 import java.net.InetAddress;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.nio.charset.Charset;
+import java.nio.charset.CharsetDecoder;
+import java.nio.charset.CodingErrorAction;
+import java.nio.ByteBuffer;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
@@ -1060,6 +1066,40 @@ public class GremlinNativePlugin extends Plugin implements TextToSpeech.OnInitLi
             || "text/xml".equals(low);
     }
 
+
+    private static final Pattern CHARSET_HEADER_RE = Pattern.compile("(?i)charset\\s*=\\s*[\"' ]?([A-Za-z0-9._-]+)");
+    private static final Pattern CHARSET_META_RE = Pattern.compile("(?i)<meta[^>]+charset\\s*=\\s*[\"' ]?([A-Za-z0-9._-]+)");
+
+    private String decodeResponseBody(byte[] rawBytes, String contentType) {
+        if (rawBytes == null || rawBytes.length == 0) return "";
+        String charsetName = null;
+        if (contentType != null) {
+            Matcher m = CHARSET_HEADER_RE.matcher(contentType);
+            if (m.find()) charsetName = m.group(1).trim();
+        }
+        if (charsetName == null) {
+            int probeLen = Math.min(rawBytes.length, 2048);
+            String head = new String(rawBytes, 0, probeLen, StandardCharsets.ISO_8859_1);
+            Matcher m = CHARSET_META_RE.matcher(head);
+            if (m.find()) charsetName = m.group(1).trim();
+        }
+        if (charsetName != null && !charsetName.isEmpty()) {
+            try {
+                Charset cs = Charset.forName(charsetName);
+                return new String(rawBytes, cs);
+            } catch (Exception ignored) {}
+        }
+        // Strict UTF-8 first; fall back to ISO-8859-1 for legacy French pages
+        try {
+            CharsetDecoder dec = StandardCharsets.UTF_8.newDecoder()
+                .onMalformedInput(CodingErrorAction.REPORT)
+                .onUnmappableCharacter(CodingErrorAction.REPORT);
+            return dec.decode(ByteBuffer.wrap(rawBytes)).toString();
+        } catch (Exception e) {
+            return new String(rawBytes, StandardCharsets.ISO_8859_1);
+        }
+    }
+
     @PluginMethod
     public void fetchPublicPage(final PluginCall call) {
         final String startUrl = call.getString("url", "");
@@ -1080,7 +1120,7 @@ public class GremlinNativePlugin extends Plugin implements TextToSpeech.OnInitLi
                         conn.setRequestMethod("GET");
                         conn.setUseCaches(false);
                         conn.setDoInput(true);
-                        conn.setRequestProperty("User-Agent", "NeuroCore-Gremlin/1.14 (+https://github.com/philippe015/neurocore)");
+                        conn.setRequestProperty("User-Agent", "NeuroCoreBot/1.15 (Android; Educational SNN Companion)");
                         conn.setRequestProperty("Accept", "text/html, text/plain, application/json;q=0.9, */*;q=0.1");
                         conn.setRequestProperty("Accept-Language", "fr-FR,fr;q=0.9,en;q=0.6");
 
@@ -1148,7 +1188,7 @@ public class GremlinNativePlugin extends Plugin implements TextToSpeech.OnInitLi
                     res.put("status", status);
                     res.put("finalUrl", currentUrl.toString());
                     res.put("contentType", contentType != null ? contentType : "text/html");
-                    res.put("body", new String(baos.toByteArray(), StandardCharsets.UTF_8));
+                    res.put("body", decodeResponseBody(baos.toByteArray(), contentType));
                     res.put("byteLength", total);
                     res.put("truncated", truncated);
                     call.resolve(res);

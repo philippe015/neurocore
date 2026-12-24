@@ -1174,7 +1174,7 @@
   class SequenceLearner {
     constructor(opts) {
       const o = opts || {};
-      this.maxVocab = o.maxVocab || 240;
+      this.maxVocab = o.maxVocab || 800;
       this.stepTicks = o.stepTicks || 5; // 5 ticks entre deux tokens consécutifs
       this.net = new SpikingNetwork({
         seed: o.seed || 101,
@@ -1189,7 +1189,7 @@
         tauMinus: 6.0,
         wMax: 0.75,
         maxDelay: 10,
-        maxSynapses: 5000,
+        maxSynapses: o.maxSynapses || 12000,
         pruneThreshold: 0.02,
         pruneMinAge: 80,
         sproutThreshold: 0.2,
@@ -1374,10 +1374,12 @@
       const tokens = Array.isArray(textOrTokens)
         ? textOrTokens
         : SequenceLearner.tokenize(textOrTokens);
-      if (tokens.length === 0) return { tokensProcessed: 0, meanSurprise: this.lastSurprise };
+      if (tokens.length === 0) return { tokensProcessed: 0, vocabSize: this.idToToken.length, meanSurprise: this.lastSurprise, newSynapses: 0, reinforcedTransitions: 0, stcCaptured: 0 };
 
+      const synBefore = this.net.synapses.length;
       let surpriseSum = 0;
       let surpriseCount = 0;
+      let reinforcedTransitions = 0;
 
       for (let ep = 0; ep < epochs; ep++) {
         this.net.resetActivity();
@@ -1415,6 +1417,7 @@
           // Bourgeonnement ciblé des voies temporelles (délai 1-pas et délai 2-pas)
           if (prevId >= 0 && prevId !== nid) {
             this._ensureTransitionSynapses(prevId, nid, this.stepTicks);
+            reinforcedTransitions++;
           }
           if (prev2Id >= 0 && prev2Id !== nid) {
             this._ensureTransitionSynapses(prev2Id, nid, Math.min(this.net.maxDelay, this.stepTicks * 2));
@@ -1438,15 +1441,24 @@
         }
       }
 
-      // Consolidation STC légère pour ancrer les séquences répétées ou surprenantes contre l'oubli catastrophique
-      if (tokens.length >= 3 && (epochs >= 2 || (surpriseCount > 0 && (surpriseSum / surpriseCount) > 0.35))) {
-        this.net.captureTaggedSynapses(epochs >= 3 ? 0.75 : 0.45);
+      // Consolidation STC (modulée par la nouveauté / surprise) pour ancrer les séquences contre l'oubli catastrophique
+      let stcCaptured = 0;
+      const meanS = surpriseCount > 0 ? surpriseSum / surpriseCount : this.lastSurprise;
+      if (tokens.length >= 3 && (epochs >= 2 || meanS > 0.35 || o.prpStrength)) {
+        const prp = o.prpStrength !== undefined
+          ? clamp(Number(o.prpStrength), 0.2, 1.4)
+          : (epochs >= 3 ? 0.75 : 0.45);
+        const capRes = this.net.captureTaggedSynapses(prp);
+        stcCaptured = (capRes && typeof capRes.captured === 'number') ? capRes.captured : (typeof capRes === 'number' ? capRes : 0);
       }
 
       return {
         tokensProcessed: tokens.length * epochs,
         vocabSize: this.idToToken.length,
-        meanSurprise: surpriseCount > 0 ? surpriseSum / surpriseCount : this.lastSurprise
+        meanSurprise: meanS,
+        newSynapses: Math.max(0, this.net.synapses.length - synBefore),
+        reinforcedTransitions,
+        stcCaptured
       };
     }
 
@@ -1728,8 +1740,13 @@
     }
 
     static fromJSON(data) {
-      const sl = new SequenceLearner({ maxVocab: data.maxVocab, stepTicks: data.stepTicks });
+      const sl = new SequenceLearner({
+        maxVocab: Math.max(Number(data.maxVocab) || 0, 800),
+        stepTicks: data.stepTicks,
+        maxSynapses: 12000
+      });
       sl.net = SpikingNetwork.fromJSON(data.net);
+      sl.net.maxSynapses = Math.max(Number(sl.net.maxSynapses) || 0, 12000);
       sl.inhibId = data.inhibId;
       sl.idToToken = (data.idToToken || []).map(e => ({ ...e }));
       sl.tokenToId = new Map();
@@ -3254,7 +3271,7 @@
       this.starterLoaded = !!o.starterLoaded;
       this.habitatTheme = ['auto', 'day', 'sunset', 'night', 'neon'].includes(o.habitatTheme) ? o.habitatTheme : 'auto';
       this.dialogueMemory = Array.isArray(o.dialogueMemory)
-        ? o.dialogueMemory.slice(0, 120).map((it, idx) => {
+        ? o.dialogueMemory.slice(0, 240).map((it, idx) => {
             if (Array.isArray(it)) {
               const q = String(it[0] || '').slice(0, 140);
               const a = String(it[1] || '').slice(0, 220);
@@ -3810,6 +3827,7 @@
       if (/\b(merci|bravo|genial|super)\b/.test(low)) return 'thanks';
       if (/\b(comment vas|ca va|tu vas bien)\b/.test(low)) return 'how_are_you';
       if (/\b(qui es|ton nom|tu t'appelles|tu es qui)\b/.test(low)) return 'identity';
+      if (/\b(promenade|promener|porte web|voyage|balade|decouvert|decouvertes|raconte ton voyage|ou es-tu alle|ou es tu alle)\b/.test(low)) return 'portal_recall';
       if (/\b(qu'as-tu appris|qu as tu appris|que sais-tu|combien de mots)\b/.test(low)) return 'memory_recall';
       if (/\b(vu|forme|image|vision|dessin)\b/.test(low)) return 'vision_recall';
       if (/\b(web|wikipedia|article|page|lu)\b/.test(low)) return 'web_recall';
@@ -3848,9 +3866,13 @@
           ts: Date.now()
         };
         this.dialogueMemory.unshift(entry);
-        if (this.dialogueMemory.length > 120) {
-          this.dialogueMemory.sort((x, y) => (y.weight + y.uses * 0.1) - (x.weight + x.uses * 0.1));
-          this.dialogueMemory.length = 120;
+        if (this.dialogueMemory.length > 240) {
+          this.dialogueMemory.sort((x, y) => {
+            const px = (x.source === 'user' || x.source === 'correction') ? 3.0 : 0;
+            const py = (y.source === 'user' || y.source === 'correction') ? 3.0 : 0;
+            return (py + y.weight + y.uses * 0.12) - (px + x.weight + x.uses * 0.12);
+          });
+          this.dialogueMemory.length = 240;
         }
       }
 
@@ -3877,16 +3899,29 @@
      * Enregistre une connaissance Q->R synthétisée depuis une découverte web (CuriosityEngine)
      * sans jamais écraser une réponse enseignée ou appréciée par l'utilisateur.
      */
-    teachWebKnowledge(title, factSentence) {
+    teachWebKnowledge(title, factSentence, opts) {
+      const o = opts || {};
       const cleanTitle = String(title || '').replace(/\s+/g, ' ').trim();
       const rawFact = String(factSentence || '').replace(/\s+/g, ' ').trim();
-      if (!cleanTitle || rawFact.length < 24) return null;
-      const ans = cleanSpeechOutput(rawFact.slice(0, 210));
+      if (!cleanTitle || rawFact.length < 20) return null;
+      const ans = cleanSpeechOutput(rawFact.slice(0, 230));
       if (!ans || ans === '.') return null;
 
-      const q1 = 'Parle-moi de ' + cleanTitle;
-      const q2 = 'Qu’est-ce que ' + cleanTitle + ' ?';
-      const questions = [q1, q2];
+      const src = o.source || 'curiosity';
+      const questions = [
+        'Parle-moi de ' + cleanTitle,
+        'Qu’est-ce que ' + cleanTitle + ' ?',
+        'Que sais-tu sur ' + cleanTitle + ' ?'
+      ];
+      if (o.domain && String(o.domain).length >= 4) {
+        questions.push('Qu’as-tu découvert sur ' + String(o.domain).replace(/^www\./, '') + ' ?');
+      }
+      if (Array.isArray(o.concepts) && o.concepts.length > 0) {
+        const topC = String(o.concepts[0] || '').trim();
+        if (topC.length >= 4 && !cleanTitle.toLowerCase().includes(topC.toLowerCase())) {
+          questions.push('Parle-moi de ' + topC);
+        }
+      }
       let saved = null;
 
       for (let i = 0; i < questions.length; i++) {
@@ -3900,6 +3935,7 @@
           const isProtected = existing.source === 'user' || existing.source === 'correction' || existing.weight > 1.35;
           if (isProtected) continue;
           existing.a = ans;
+          existing.source = src;
           existing.ts = Date.now();
           saved = existing;
           continue;
@@ -3907,22 +3943,22 @@
         const entry = {
           id: 'dm_web_' + Date.now().toString(36) + '_' + this.dialogueMemory.length + '_' + i,
           q, qTokens, a: ans,
-          weight: 1.02,
+          weight: src === 'portal' ? 1.08 : 1.02,
           uses: 0,
-          source: 'curiosity',
+          source: src,
           ts: Date.now()
         };
         this.dialogueMemory.unshift(entry);
         saved = entry;
       }
 
-      if (this.dialogueMemory.length > 120) {
+      if (this.dialogueMemory.length > 240) {
         this.dialogueMemory.sort((x, y) => {
-          const px = (x.source === 'user' || x.source === 'correction') ? 2.5 : 0;
-          const py = (y.source === 'user' || y.source === 'correction') ? 2.5 : 0;
-          return (py + y.weight + y.uses * 0.1) - (px + x.weight + x.uses * 0.1);
+          const px = (x.source === 'user' || x.source === 'correction') ? 3.0 : (x.weight > 1.35 ? 2.0 : 0);
+          const py = (y.source === 'user' || y.source === 'correction') ? 3.0 : (y.weight > 1.35 ? 2.0 : 0);
+          return (py + y.weight + y.uses * 0.12) - (px + x.weight + x.uses * 0.12);
         });
-        this.dialogueMemory.length = 120;
+        this.dialogueMemory.length = 240;
       }
       return saved;
     }
@@ -4239,6 +4275,22 @@
         matchScore = assoc.score;
         assoc.pair.uses = (assoc.pair.uses || 0) + 1;
         this.lastDialogueMatchId = matchedPairId;
+      } else if (intent === 'portal_recall' && this.engine && this.engine.portal && Array.isArray(this.engine.portal.portalLog)) {
+        const stops = this.engine.portal.portalLog.filter(e => e && !e.poorContent);
+        if (stops.length > 0) {
+          const latest = stops[0];
+          const trail = stops.length >= 2
+            ? ('Pendant ma promenade, je suis passé de « ' + stops[1].title + ' » à « ' + latest.title + ' ». ')
+            : ('En promenade par la Porte Web, j’ai découvert « ' + latest.title + ' » (' + latest.domain + '). ');
+          const cList = Array.isArray(latest.concepts) && latest.concepts.length > 0
+            ? ('Concepts retenus : ' + latest.concepts.slice(0, 4).join(', ') + '. ')
+            : '';
+          const factStr = latest.fact ? latest.fact.slice(0, 170) : (latest.excerpt ? latest.excerpt.slice(0, 150) : '');
+          reply = cleanSpeechOutput((trail + cList + factStr).trim());
+        } else {
+          reply = 'Je n’ai pas encore fait de découverte exploitable en promenade. Ouvre la Porte Web pour que j’aille explorer !';
+        }
+        this.lastDialogueMatchId = null;
       } else if (intent === 'memory_recall' && (this.dialogueMemory.length > 0 || this.engine.sequence.tokenToId.size >= 6)) {
         const pages = this.engine.web && Array.isArray(this.engine.web.history) ? this.engine.web.history.length : 0;
         const wmList = this.workingMemory.slice(0, 3).map(it => it.label).join(', ');
@@ -4524,6 +4576,14 @@
           return { text: cleanSpeechOutput(frames[attempt % frames.length]), source: 'web', chain: gen.chain || [], seed: gen.seed || [title] };
         }
 
+        // 4b. Découverte fraîche de la Porte Web (SNN amorcé sur les nouveaux mots)
+        if (src === 'portal' && o.seedText && vocabSize >= 4) {
+          const gen = seq.generateFreeSequence(String(o.seedText), { temperature: effTemp, maxWords: 9, minWords: 3, topK: 7 });
+          if (gen && gen.text) {
+            return { text: cleanSpeechOutput(gen.text), source: 'portal', chain: gen.chain || [], seed: gen.seed || [] };
+          }
+        }
+
         // 5. État interne / humeur / ambiance habitat
         if (src === 'mood') {
           const theme = this.resolveHabitatTheme();
@@ -4569,7 +4629,7 @@
 
       // Choix de la séquence de sources candidates selon le mode
       let candidateSources = [];
-      if (o.source && ['snn', 'memory', 'vision', 'web', 'mood', 'question'].includes(o.source)) {
+      if (o.source && ['portal', 'snn', 'memory', 'vision', 'web', 'mood', 'question'].includes(o.source)) {
         candidateSources = [o.source, 'snn', 'mood', 'question'];
       } else if (o.wake) {
         candidateSources = ['mood', 'snn', 'memory'];
@@ -4737,7 +4797,10 @@
       const activeClusters = pat.clusterWins.filter(w => w > 0).length;
       const patternsSeen = pat.patternsSeen || 0;
       const anomalySamples = ano.samplesSeen || 0;
-      const webPages = web && Array.isArray(web.history) ? web.history.length : 0;
+      const portalPages = (this.engine.portal && Array.isArray(this.engine.portal.portalLog))
+        ? this.engine.portal.portalLog.filter(e => e && !e.poorContent).length
+        : 0;
+      const webPages = (web && Array.isArray(web.history) ? web.history.length : 0) + portalPages;
 
       const sLang = Math.min(1, vocabWords / 40);
       const sVis = Math.min(1, activeClusters / 4) * 0.6 + Math.min(1, patternsSeen / 12) * 0.4;
@@ -4964,7 +5027,7 @@
           serotonin: Number(ag.serotonin.toFixed(3)),
           avgSurprise: tel.avgSurprise,
           vocabWords: this.engine.sequence.tokenToId.size,
-          webPages: this.engine.web && Array.isArray(this.engine.web.history) ? this.engine.web.history.length : 0,
+          webPages: (this.engine.web && Array.isArray(this.engine.web.history) ? this.engine.web.history.length : 0) + (this.engine.portal && Array.isArray(this.engine.portal.portalLog) ? this.engine.portal.portalLog.filter(e => e && !e.poorContent).length : 0),
           agentSteps: ag.steps,
           motorSpikes: ag.lastMotorSpikes.slice()
         }
@@ -5007,7 +5070,7 @@
         fastLearn: this.fastLearn,
         starterLoaded: this.starterLoaded,
         habitatTheme: this.habitatTheme,
-        dialogueMemory: this.dialogueMemory.slice(0, 120).map(it => [it.q, it.a, round4(it.weight), it.uses || 0, it.source || 'user', it.ts || 0])
+        dialogueMemory: this.dialogueMemory.slice(0, 240).map(it => [it.q, it.a, round4(it.weight), it.uses || 0, it.source || 'user', it.ts || 0])
       };
     }
 
@@ -9137,6 +9200,10 @@
       links.push({ url: v.url, label: cleanLabel, domain: v.domain });
     };
 
+    const BOILERPLATE_LINE_RE = /\b(accepter les cookies|tout accepter|tout refuser|gérer mes choix|politique de confidentialité|mentions légales|conditions d['’]utilisation|se connecter|s['’]inscrire|mot de passe oublié|cookie policy|accept all cookies|privacy policy|sign in|log in|enable javascript|javascript is required|veuillez activer javascript|browser is not supported|access denied|cloudflare)\b/i;
+    const JS_SHELL_RE = /\b(enable javascript|javascript is required|veuillez activer javascript|you need to enable javascript|this app requires javascript|please turn javascript on|checking your browser|just a moment\.\.\.|access denied)\b/i;
+    let sentences = [];
+
     if (typeof DOMParser !== 'undefined') {
       try {
         const doc = new DOMParser().parseFromString(raw, 'text/html');
@@ -9148,10 +9215,36 @@
           const lbl = (a.textContent || '').trim();
           if (lbl.length >= 3) pushLink(href, lbl);
         }
-        const junk = doc.querySelectorAll('script, style, noscript, svg, template, iframe, nav, footer, aside');
+        const junk = doc.querySelectorAll('script, style, noscript, svg, template, iframe, nav, footer, header, aside, form, button, [role="navigation"], [role="banner"], [role="contentinfo"], [aria-modal="true"]');
         for (let i = 0; i < junk.length; i++) junk[i].remove();
-        const mainEl = doc.querySelector('article, main, [role="main"]') || doc.body;
-        text = (mainEl ? mainEl.textContent : '').replace(/\s+/g, ' ').trim();
+        const allEls = doc.querySelectorAll('[id], [class]');
+        for (let i = 0; i < allEls.length; i++) {
+          const el = allEls[i];
+          const sig = ((el.id || '') + ' ' + (typeof el.className === 'string' ? el.className : '')).toLowerCase();
+          if (/\b(cookie|consent|gdpr|rgpd|banner|popup|modal|sidebar|breadcrumb|menu-nav|newsletter|paywall)\b/.test(sig) && !/article|content|main/.test(sig)) {
+            el.remove();
+          }
+        }
+        const mainEl = doc.querySelector('article, main, [role="main"], .mw-parser-output') || doc.body;
+        if (mainEl) {
+          const blocks = mainEl.querySelectorAll('p, h1, h2, h3, blockquote, li');
+          const seen = new Set();
+          if (blocks.length > 0) {
+            for (let i = 0; i < blocks.length; i++) {
+              const line = (blocks[i].textContent || '').replace(/\s+/g, ' ').trim();
+              if (line.length < 24 || BOILERPLATE_LINE_RE.test(line)) continue;
+              const words = line.match(/[A-Za-zÀ-ÖØ-öø-ÿ][A-Za-zÀ-ÖØ-öø-ÿ'’-]*/g) || [];
+              if (words.length < 5) continue;
+              const k = line.toLowerCase();
+              if (seen.has(k)) continue;
+              seen.add(k);
+              sentences.push(line.slice(0, 600));
+            }
+          }
+          text = sentences.length > 0
+            ? sentences.join('\n')
+            : (mainEl.textContent || '').replace(/\s+/g, ' ').trim();
+        }
       } catch (e) {
         text = '';
       }
@@ -9160,8 +9253,12 @@
     if (!text) {
       const tm = /<title[^>]*>([\s\S]*?)<\/title>/i.exec(raw);
       if (tm) title = decodeHtmlEntities(tm[1]).replace(/\s+/g, ' ').trim().slice(0, 120);
-      const ex = extractTextFromHtml(raw);
-      text = (typeof ex === 'string') ? ex : String((ex && ex.text) || '');
+      const mainMatch = /<(article|main)\b[^>]*>([\s\S]*?)<\/\1>/i.exec(raw);
+      const targetHtml = (mainMatch && mainMatch[2] && mainMatch[2].length > 180) ? mainMatch[2] : raw;
+      const ex = extractTextFromHtml(targetHtml);
+      const rawSents = (ex && Array.isArray(ex.sentences)) ? ex.sentences : [];
+      sentences = rawSents.filter(s => !BOILERPLATE_LINE_RE.test(s));
+      text = sentences.length > 0 ? sentences.join('\n') : ((typeof ex === 'string') ? ex : String((ex && ex.text) || ''));
       if (!title && ex && ex.title) title = String(ex.title).trim().slice(0, 120);
       const linkRe = /<a\b[^>]*href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi;
       let m;
@@ -9171,11 +9268,100 @@
       }
     }
 
+    const cleanOut = text.replace(/[ \t]+/g, ' ').trim().slice(0, 6000);
+    const wordCount = (cleanOut.match(/[A-Za-zÀ-ÖØ-öø-ÿ]{3,}/g) || []).length;
+    const rawNoTags = raw.replace(/<script[\s\S]*?<\/script>/gi, ' ').replace(/<style[\s\S]*?<\/style>/gi, ' ').replace(/<[^>]+>/g, ' ');
+    const jsShellHit = JS_SHELL_RE.test(rawNoTags) || JS_SHELL_RE.test(cleanOut);
+    let poorContent = false;
+    let poorReason = '';
+    if (cleanOut.length < 55 || wordCount < 7) {
+      poorContent = true;
+      poorReason = jsShellHit
+        ? 'Page JavaScript / bandeau sans texte exploitable'
+        : 'Page trop pauvre en texte exploitable';
+    } else if (jsShellHit && cleanOut.length < 180) {
+      poorContent = true;
+      poorReason = 'Page JavaScript / protection anti-bot détectée';
+    }
+
     return {
       title: title || (baseUrl ? baseUrl.replace(/^https?:\/\//i, '').slice(0, 60) : 'Page web'),
-      text: text.slice(0, 6000),
-      links
+      text: cleanOut,
+      sentences,
+      links,
+      poorContent,
+      poorReason
     };
+  }
+
+  const PORTAL_STOPWORDS_FR = new Set([
+    'les','des','une','pour','dans','avec','plus','tout','tous','toute','toutes','cette','cet','ces',
+    'comme','mais','aussi','entre','vers','chez','sans','sous','après','avant','pendant','depuis',
+    'dont','elle','elles','nous','vous','leur','leurs','sont','être','avoir','fait','faire','peut',
+    'peuvent','très','bien','même','autre','autres','ainsi','donc','alors','encore','toujours','jamais',
+    'plusieurs','quelques','chaque','celui','celle','ceux','celles','lequel','laquelle','où','quand',
+    'comment','pourquoi','parce','page','site','article','wikipédia','wikipedia','wikivoyage','wiktionnaire',
+    'wikiquote','accueil','modifier','source','voir','lire','suite','cookies','cookie','javascript','http','https'
+  ]);
+
+  function extractPortalConcepts(title, text, maxCount) {
+    const lim = maxCount || 6;
+    const freq = new Map();
+    const addWords = (str, boost) => {
+      const toks = String(str || '').toLowerCase().match(/[a-zà-öø-ÿ]{4,}/g) || [];
+      for (let i = 0; i < toks.length; i++) {
+        const w = toks[i];
+        if (PORTAL_STOPWORDS_FR.has(w)) continue;
+        freq.set(w, (freq.get(w) || 0) + boost);
+      }
+    };
+    addWords(title, 3.0);
+    addWords(text, 1.0);
+    return Array.from(freq.entries())
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, lim)
+      .map(e => e[0]);
+  }
+
+  function extractSalientPortalFact(text, title) {
+    const clean = String(text || '').replace(/\s+/g, ' ').trim();
+    if (!clean) return '';
+    const sents = clean.split(/(?<=[.!?…])\s+/).map(s => s.trim()).filter(s => s.length >= 28);
+    if (sents.length === 0) return clean.slice(0, 210);
+    const titleWords = new Set((String(title || '').toLowerCase().match(/[a-zà-öø-ÿ]{4,}/g) || []));
+    let best = sents[0];
+    let bestScore = -1;
+    for (let i = 0; i < Math.min(sents.length, 6); i++) {
+      const s = sents[i];
+      if (s.length > 260) continue;
+      let sc = (i === 0 ? 1.5 : 1.0);
+      const low = s.toLowerCase();
+      for (const tw of titleWords) {
+        if (low.includes(tw)) sc += 1.2;
+      }
+      if (s.length >= 50 && s.length <= 210) sc += 0.8;
+      if (sc > bestScore) { bestScore = sc; best = s; }
+    }
+    return best.slice(0, 220);
+  }
+
+  /** Empreinte 12x12 déterministe (lexicale/sémantique) d'une page visitée pour le cortex PatternLearner. */
+  function buildPortalImprint12x12(title, concepts, domain) {
+    const grid = new Float64Array(144);
+    const seedStr = [String(title || ''), String(domain || ''), ...(Array.isArray(concepts) ? concepts : [])].join('|').toLowerCase();
+    let h = 2166136261 >>> 0;
+    for (let i = 0; i < seedStr.length; i++) {
+      h ^= seedStr.charCodeAt(i);
+      h = Math.imul(h, 16777619) >>> 0;
+    }
+    for (let k = 0; k < 20; k++) {
+      h = (Math.imul(h, 1664525) + 1013904223) >>> 0;
+      const x = (h >>> 16) % 6;
+      const y = (h >>> 24) % 12;
+      grid[y * 12 + x] = 1.0;
+      grid[y * 12 + (11 - x)] = 1.0;
+    }
+    return Array.from(grid);
   }
 
   const PORTAL_WIKI_SOURCES = {
@@ -9216,7 +9402,7 @@
       this.visitedUrls = new Set(Array.isArray(o.visitedUrls) ? o.visitedUrls.slice(-800) : []);
       this.visitedKeys = new Set(Array.isArray(o.visitedKeys) ? o.visitedKeys.slice(-800) : []);
       this.fingerprints = new Set(Array.isArray(o.fingerprints) ? o.fingerprints.slice(-800) : []);
-      this.portalLog = Array.isArray(o.portalLog) ? o.portalLog.slice(0, 20) : [];
+      this.portalLog = Array.isArray(o.portalLog) ? o.portalLog.slice(0, 30) : [];
       this._bookmarksCustomized = Array.isArray(o.bookmarks);
       this.bookmarks = Array.isArray(o.bookmarks) && o.bookmarks.length > 0
         ? o.bookmarks.slice(0, 20).map(b => ({ url: String(b.url || ''), label: String(b.label || b.url || '').slice(0, 72) })).filter(b => validatePublicUrl(b.url).ok)
@@ -9417,6 +9603,8 @@
           title: parsed.title,
           text: parsed.text,
           links: parsed.links,
+          poorContent: parsed.poorContent,
+          poorReason: parsed.poorReason,
           source: 'open',
           sourceLabel: 'Web ouvert (natif)'
         };
@@ -9439,6 +9627,8 @@
           title: parsed.title,
           text: parsed.text,
           links: parsed.links,
+          poorContent: parsed.poorContent,
+          poorReason: parsed.poorReason,
           source: 'open',
           sourceLabel: 'Web ouvert'
         };
@@ -9455,44 +9645,146 @@
 
     _ingestDiscovery(page) {
       const cleanText = String(page.text || '').replace(/\s+/g, ' ').trim();
-      const excerpt = cleanText.slice(0, 260);
-      const learnBody = (page.title ? page.title + '. ' : '') + cleanText.slice(0, 1200);
+      const wordCount = (cleanText.match(/[A-Za-zÀ-ÖØ-öø-ÿ]{3,}/g) || []).length;
+      const isPoor = Boolean(page.poorContent) || cleanText.length < 55 || wordCount < 7;
+      const g = this.engine.gremlin || null;
+      const seq = this.engine.sequence || null;
+      const cortexBefore = (g && typeof g.getCortexStatus === 'function') ? g.getCortexStatus().indexPct : 0;
 
-      const vocabBefore = this.engine.sequence ? this.engine.sequence.idToToken.length : 0;
-      let learnedTokens = 0;
-      if (this.engine.sequence && learnBody.trim().length > 0) {
-        const lr = this.engine.sequence.learnSequence(learnBody, { epochs: 2 });
-        learnedTokens = lr && (lr.tokens || lr.tokensLearned) ? (lr.tokens || lr.tokensLearned) : 0;
-      }
-      const vocabAfter = this.engine.sequence ? this.engine.sequence.idToToken.length : vocabBefore;
-      const newWords = Math.max(0, vocabAfter - vocabBefore);
-
-      // Alimente le Gremlin : mémoire de travail, dialogueMemory, dopamine, pensée spontanée
-      let reaction = 'Je viens de découvrir « ' + page.title + ' » !';
-      if (this.engine.gremlin) {
-        const g = this.engine.gremlin;
-        if (typeof g._pushWorkingMemory === 'function') {
-          g._pushWorkingMemory({ kind: 'web', label: page.title.slice(0, 48), detail: excerpt.slice(0, 120) });
-        }
-        const firstSent = excerpt.split(/(?<=[.!?])\s+/)[0] || excerpt.slice(0, 150);
-        if (typeof g.teachDialogue === 'function' && page.title && firstSent.length >= 20) {
-          g.teachDialogue('Que sais-tu sur ' + page.title + ' ?', firstSent, { source: 'portal', quiet: true });
-        }
-        g.curiosity = clamp((g.curiosity || 0.5) + 0.08, 0, 1);
-        g.mood = 'curieuse';
-        g.xp = (g.xp || 0) + 2;
-        if (typeof g.speakFreely === 'function') {
-          try {
-            const sp = g.speakFreely({ source: 'portal', seedText: page.title + ' ' + firstSent.slice(0, 80), quiet: true });
-            if (sp && sp.text) reaction = sp.text;
-          } catch (e) {}
-        }
-      }
-
-      // Enregistre les liens sortants dans la frontière de promenade
       if (Array.isArray(page.links) && page.links.length > 0) {
         const fresh = page.links.filter(l => l && l.url && !this.visitedUrls.has(l.url) && !this.discoveredLinks.some(d => d.url === l.url));
         this.discoveredLinks = fresh.concat(this.discoveredLinks).slice(0, 40);
+      }
+
+      if (isPoor) {
+        this._rememberVisit(page.url, page.title, cleanText.slice(0, 120));
+        this.sessionHops++;
+        const reason = page.poorReason || 'Page pauvre / JS requis — 0 fait retenu';
+        const entry = {
+          id: 'p-' + Date.now().toString(36) + '-' + this.sessionHops,
+          at: Date.now(),
+          url: page.url,
+          domain: page.domain,
+          title: page.title || page.domain || 'Page web',
+          excerpt: cleanText.slice(0, 160),
+          fact: '',
+          concepts: [],
+          prevTitle: this.currentStop && !this.currentStop.poorContent ? this.currentStop.title : null,
+          newWords: 0,
+          learnedTokens: 0,
+          newSynapses: 0,
+          reinforcedTransitions: 0,
+          novelty: 0,
+          cortexBefore,
+          cortexAfter: cortexBefore,
+          xpGain: 0,
+          poorContent: true,
+          poorReason: reason,
+          source: page.source || 'open',
+          sourceLabel: page.sourceLabel || 'Web ouvert',
+          hops: this.sessionHops,
+          linksCount: Array.isArray(page.links) ? page.links.length : 0,
+          reaction: reason + ' — 0 fait retenu.'
+        };
+        this.currentStop = entry;
+        this.portalLog.unshift(entry);
+        if (this.portalLog.length > 30) this.portalLog.length = 30;
+        this.outOfHome = true;
+        this.lastError = null;
+        this.lastStatusNote = '⚠️ ' + entry.title + ' : ' + reason + ' (0 fait retenu).';
+        if (typeof this.onDiscovery === 'function') {
+          try { this.onDiscovery(entry); } catch (e) {}
+        }
+        this._emit();
+        return entry;
+      }
+
+      const excerpt = cleanText.slice(0, 280);
+      const concepts = extractPortalConcepts(page.title, cleanText.slice(0, 1800), 6);
+      const salientFact = extractSalientPortalFact(cleanText, page.title);
+      const prevTitle = (this.currentStop && !this.currentStop.poorContent && this.currentStop.title && this.currentStop.title !== page.title)
+        ? this.currentStop.title
+        : null;
+      const journeyPrefix = prevTitle
+        ? ('Pendant ma promenade, je suis passé de ' + prevTitle + ' à ' + page.title + '. ')
+        : '';
+      const learnBody = (journeyPrefix + (page.title ? page.title + '. ' : '') + cleanText.slice(0, 1600)).trim();
+
+      const vocabBefore = seq ? seq.idToToken.length : 0;
+      const synBefore = seq ? seq.net.synapses.length : 0;
+      let learnedTokens = 0;
+      let newSynapses = 0;
+      let reinforcedTransitions = 0;
+      let novelty = 0.5;
+      if (seq && learnBody.length > 0) {
+        if (seq.maxVocab < 800) seq.maxVocab = 800;
+        if (seq.net && seq.net.maxSynapses < 12000) seq.net.maxSynapses = 12000;
+        const epochs = cleanText.length < 400 ? 4 : 3;
+        const lr = seq.learnSequence(learnBody, { epochs, prpStrength: 0.92 });
+        learnedTokens = lr && lr.tokensProcessed ? lr.tokensProcessed : 0;
+        newSynapses = lr && typeof lr.newSynapses === 'number' ? lr.newSynapses : Math.max(0, seq.net.synapses.length - synBefore);
+        reinforcedTransitions = lr && lr.reinforcedTransitions ? lr.reinforcedTransitions : 0;
+        novelty = round4(lr && typeof lr.meanSurprise === 'number' ? lr.meanSurprise : seq.lastSurprise);
+      }
+      const vocabAfter = seq ? seq.idToToken.length : vocabBefore;
+      const newWords = Math.max(0, vocabAfter - vocabBefore);
+
+      let reaction = 'Je viens de découvrir « ' + page.title + ' » !';
+      const xpGain = 2 + Math.min(8, Math.floor(newWords / 4) + (concepts.length >= 3 ? 2 : 0));
+      if (g) {
+        if (typeof g.pushWorkingMemory === 'function') {
+          g.pushWorkingMemory(page.title.slice(0, 48), 'web', 0.92);
+          for (let ci = 0; ci < Math.min(2, concepts.length); ci++) {
+            g.pushWorkingMemory(concepts[ci], 'web', 0.78);
+          }
+          if (prevTitle) {
+            g.pushWorkingMemory(prevTitle + ' → ' + page.title.slice(0, 24), 'web', 0.72);
+          }
+        }
+
+        if (typeof g.teachWebKnowledge === 'function' && page.title && salientFact.length >= 20) {
+          g.teachWebKnowledge(page.title, salientFact, {
+            source: 'portal',
+            domain: page.domain,
+            concepts
+          });
+        }
+
+        if (typeof g.observePattern === 'function') {
+          try {
+            const imprint = buildPortalImprint12x12(page.title, concepts, page.domain);
+            g.observePattern(imprint, { train: true, label: 'Empreinte: ' + page.title.slice(0, 24), source: 'portal' });
+          } catch (e) {}
+        }
+
+        if (typeof g.observeStreamValue === 'function') {
+          try {
+            const streamVal = clamp(0.2 + novelty * 0.75 + Math.min(0.2, newWords / 60), 0, 1);
+            g.observeStreamValue(streamVal);
+          } catch (e) {}
+        }
+
+        if (typeof g.onWebPageLearned === 'function') {
+          try {
+            g.onWebPageLearned({ title: page.title, url: page.url, words: Math.max(newWords, concepts.length), source: 'portal' });
+          } catch (e) {}
+        }
+        const dopaGain = clamp(0.25 + novelty * 0.45 + Math.min(0.35, newWords / 30), 0.2, 1.0);
+        if (this.engine.agent && this.engine.agent.net) {
+          this.engine.agent.net.dopamine = clamp((this.engine.agent.net.dopamine || 0) + dopaGain, -3.0, 3.0);
+          this.engine.agent.noradrenaline = clamp((this.engine.agent.noradrenaline || 0.2) + novelty * 0.14, 0.08, 1.0);
+        }
+        g.curiosity = clamp((g.curiosity || 0.5) + 0.06 + novelty * 0.08, 0, 1);
+        g.mood = 'curieuse';
+        g.xp = (g.xp || 0) + xpGain;
+
+        if (typeof g.speakFreely === 'function') {
+          try {
+            const seed = (page.title + ' ' + concepts.slice(0, 4).join(' ')).trim();
+            const sp = g.speakFreely({ source: 'portal', seedText: seed, quiet: true });
+            if (sp && sp.text) reaction = sp.text;
+          } catch (e) {}
+        }
       }
 
       this._rememberVisit(page.url, page.title, excerpt);
@@ -9505,8 +9797,19 @@
         domain: page.domain,
         title: page.title,
         excerpt,
+        fact: salientFact,
+        concepts,
+        prevTitle,
         newWords,
         learnedTokens,
+        newSynapses,
+        reinforcedTransitions,
+        novelty,
+        cortexBefore,
+        cortexAfter: cortexBefore,
+        xpGain,
+        poorContent: false,
+        poorReason: '',
         source: page.source || 'open',
         sourceLabel: page.sourceLabel || 'Web ouvert',
         hops: this.sessionHops,
@@ -9515,10 +9818,13 @@
       };
       this.currentStop = entry;
       this.portalLog.unshift(entry);
-      if (this.portalLog.length > 20) this.portalLog.length = 20;
+      if (this.portalLog.length > 30) this.portalLog.length = 30;
+      if (g && typeof g.getCortexStatus === 'function') {
+        entry.cortexAfter = g.getCortexStatus().indexPct;
+      }
       this.outOfHome = true;
       this.lastError = null;
-      this.lastStatusNote = 'Étape #' + this.sessionHops + ' · ' + page.title + ' (' + page.domain + ') · +' + newWords + ' mots.';
+      this.lastStatusNote = 'Étape #' + this.sessionHops + ' · ' + page.title + ' (+' + newWords + ' mots · +' + newSynapses + ' syn · Cortex ' + entry.cortexBefore + '%→' + entry.cortexAfter + '%).';
 
       if (typeof this.onDiscovery === 'function') {
         try { this.onDiscovery(entry); } catch (e) {}
@@ -9579,7 +9885,12 @@
             const nextLink = this.discoveredLinks.shift();
             if (!nextLink || this.visitedUrls.has(nextLink.url)) continue;
             try {
-              page = await this._fetchOpenUrl(nextLink.url);
+              const cand = await this._fetchOpenUrl(nextLink.url);
+              if (cand && cand.poorContent && this.discoveredLinks.length > 0) {
+                this._rememberVisit(cand.url, cand.title, '');
+                continue;
+              }
+              page = cand;
               break;
             } catch (e) {
               // Lien inaccessible/CORS → essayer le suivant
@@ -9683,7 +9994,7 @@
         currentStop: this.currentStop,
         discoveredCount: this.discoveredLinks.length,
         visitedCount: this.visitedUrls.size,
-        portalLog: this.portalLog.slice(0, 20),
+        portalLog: this.portalLog.slice(0, 30),
         bookmarks: this.bookmarks.slice(0, 20),
         lastError: this.lastError,
         lastStatusNote: this.lastStatusNote
@@ -9695,7 +10006,7 @@
       if (this.visitedUrls.size > 0) out.visitedUrls = Array.from(this.visitedUrls).slice(-800);
       if (this.visitedKeys.size > 0) out.visitedKeys = Array.from(this.visitedKeys).slice(-800);
       if (this.fingerprints.size > 0) out.fingerprints = Array.from(this.fingerprints).slice(-800);
-      if (this.portalLog.length > 0) out.portalLog = this.portalLog.slice(0, 20);
+      if (this.portalLog.length > 0) out.portalLog = this.portalLog.slice(0, 30);
       if (this._bookmarksCustomized) out.bookmarks = this.bookmarks.slice(0, 20);
       return out;
     }

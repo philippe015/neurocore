@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover">
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 64 64%27%3E%3Crect width=%2764%27 height=%2764%27 rx=%2714%27 fill=%27%230b0f14%27/%3E%3Crect x=%273%27 y=%273%27 width=%2758%27 height=%2758%27 rx=%2712%27 fill=%27none%27 stroke=%27%2338bdf8%27 stroke-width=%274%27/%3E%3Ctext x=%2732%27 y=%2741%27 font-family=%27monospace%27 font-size=%2724%27 font-weight=%27bold%27 fill=%27%2338bdf8%27 text-anchor=%27middle%27%3ENC%3C/text%3E%3C/svg%3E">
-<title>NeuroCore v1.14 — Banc d'auto-apprentissage SNN</title>
+<title>NeuroCore v1.15 — Banc d'auto-apprentissage SNN</title>
 <style>
   :root {
     --bg: #0b0f14;
@@ -1105,6 +1105,10 @@
   .fs-portal-row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
   .fs-portal-stop { font-size: 12px; color: #e2e8f0; line-height: 1.35; background: rgba(15, 23, 42, 0.62); border: 1px solid rgba(56, 189, 248, 0.24); border-radius: 10px; padding: 7px 9px; }
   .free-src-chip.src-portal { border-color: rgba(45, 212, 191, 0.45); background: rgba(45, 212, 191, 0.15); color: #99f6e4; }
+  .portal-learn-delta { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; padding: 6px 8px; border-radius: 8px; background: rgba(16, 185, 129, 0.12); border: 1px solid rgba(16, 185, 129, 0.34); color: #a7f3d0; font-size: 11px; font-family: var(--mono); }
+  .portal-learn-delta.poor { background: rgba(245, 158, 11, 0.12); border-color: rgba(245, 158, 11, 0.38); color: #fde68a; }
+  .portal-concepts { display: flex; flex-wrap: wrap; gap: 4px; }
+  .portal-concept-chip { font-size: 10px; padding: 2px 7px; border-radius: 999px; background: rgba(56, 189, 248, 0.14); border: 1px solid rgba(56, 189, 248, 0.34); color: #bae6fd; }
 </style>
 </head>
 <body>
@@ -1115,8 +1119,8 @@
       <div class="brand">
         <div class="brand-mark">NC</div>
         <div>
-          <h1>NeuroCore <span class="badge accent">SNN v1.14</span></h1>
-          <div class="brand-sub">SNN v1.14 · Porte Web libre, Sauvegarde externe &amp; Synapses STC</div>
+          <h1>NeuroCore <span class="badge accent">SNN v1.15</span></h1>
+          <div class="brand-sub">SNN v1.15 · Apprentissage Porte Web profond, Vocab 800 &amp; Synapses STC</div>
         </div>
       </div>
       <div class="actions">
@@ -1500,10 +1504,13 @@
                 <strong id="portalCurTitle">—</strong>
                 <span class="portal-domain-chip" id="portalCurDomain">—</span>
               </div>
+              <div class="portal-learn-delta" id="portalCurDelta">Bilan d’apprentissage de la promenade…</div>
+              <div class="portal-concepts" id="portalCurConcepts"></div>
               <div class="hint" id="portalCurExcerpt" style="margin:0;color:#cbd5e1;"></div>
               <div class="hint" id="portalCurReaction" style="margin:0;color:#99f6e4;"></div>
-              <div class="row" style="gap:6px;margin-top:2px;">
-                <button class="btn btn-sm" id="btnPortalOpenExt" type="button">🌐 Ouvrir dans le navigateur</button>
+              <div class="row" style="gap:6px;margin-top:2px;flex-wrap:wrap;">
+                <button class="btn btn-sm btn-primary" id="btnPortalAsk" type="button">💬 Lui demander</button>
+                <button class="btn btn-sm" id="btnPortalOpenExt" type="button">🌐 Ouvrir</button>
                 <span class="badge" id="portalCurMeta">+0 mots</span>
               </div>
             </div>
@@ -1990,6 +1997,7 @@ brain.importBrain(sauvegarde);</pre>
         <div class="fs-portal-row">
           <button class="fs-btn" id="btnFsPortalAuto" type="button">🚶 Auto OFF</button>
           <button class="fs-btn" id="btnFsPortalNext" type="button">⏭ Suivant</button>
+          <button class="fs-btn" id="btnFsPortalAsk" type="button">💬 Demander</button>
           <button class="fs-btn" id="btnFsPortalOpen" type="button">🌐 Ouvrir</button>
           <button class="fs-btn" id="btnFsPortalHome" type="button">🏠 Rentrer</button>
         </div>
@@ -5766,21 +5774,53 @@ brain.importBrain(sauvegarde);</pre>
     if ($('portalStatusLine')) {
       $('portalStatusLine').textContent = st.lastStatusNote || 'Porte fermée · Gremlin à la maison.';
     }
+    const vocabNow = engine.sequence ? engine.sequence.idToToken.length : 0;
+    const vocabCap = engine.sequence ? engine.sequence.maxVocab : 800;
     if ($('portalCurrentCard')) {
       if (st.currentStop) {
+        const cur = st.currentStop;
         $('portalCurrentCard').style.display = 'flex';
-        if ($('portalCurTitle')) $('portalCurTitle').textContent = st.currentStop.title;
-        if ($('portalCurDomain')) $('portalCurDomain').textContent = st.currentStop.domain;
-        if ($('portalCurExcerpt')) $('portalCurExcerpt').textContent = st.currentStop.excerpt || '';
-        if ($('portalCurReaction')) $('portalCurReaction').textContent = '💭 ' + (st.currentStop.reaction || '');
-        if ($('portalCurMeta')) $('portalCurMeta').textContent = '+' + (st.currentStop.newWords || 0) + ' mots · ' + (st.currentStop.linksCount || 0) + ' liens';
+        if ($('portalCurTitle')) $('portalCurTitle').textContent = cur.title;
+        if ($('portalCurDomain')) $('portalCurDomain').textContent = cur.domain;
+        if ($('portalCurDelta')) {
+          $('portalCurDelta').classList.toggle('poor', !!cur.poorContent);
+          if (cur.poorContent) {
+            $('portalCurDelta').textContent = '⚠️ ' + (cur.poorReason || 'Page pauvre / JS requis — 0 fait retenu');
+          } else {
+            const cCount = Array.isArray(cur.concepts) ? cur.concepts.length : 0;
+            const cBefore = cur.cortexBefore !== undefined ? cur.cortexBefore : 0;
+            const cAfter = cur.cortexAfter !== undefined ? cur.cortexAfter : cBefore;
+            $('portalCurDelta').textContent = '🧠 Bilan : +' + (cur.newWords || 0) + ' nouveaux mots · +' + (cur.newSynapses || 0) + ' synapses · +' + cCount + ' concepts · Cortex ' + cBefore + '% → ' + cAfter + '%';
+          }
+        }
+        if ($('portalCurConcepts')) {
+          const cBox = $('portalCurConcepts');
+          cBox.innerHTML = '';
+          (cur.concepts || []).slice(0, 6).forEach((c) => {
+            const sp = document.createElement('span');
+            sp.className = 'portal-concept-chip';
+            sp.textContent = '#' + c;
+            cBox.appendChild(sp);
+          });
+        }
+        if ($('portalCurExcerpt')) $('portalCurExcerpt').textContent = cur.fact || cur.excerpt || '';
+        if ($('portalCurReaction')) $('portalCurReaction').textContent = '💭 ' + (cur.reaction || '');
+        if ($('portalCurMeta')) $('portalCurMeta').textContent = 'Vocab ' + vocabNow + '/' + vocabCap + ' · ' + (cur.linksCount || 0) + ' liens';
+        if ($('btnPortalAsk')) $('btnPortalAsk').disabled = !!cur.poorContent;
       } else {
         $('portalCurrentCard').style.display = 'none';
       }
     }
     if ($('fsPortalStopInfo')) {
       if (st.currentStop) {
-        $('fsPortalStopInfo').innerHTML = '<strong>' + esc(st.currentStop.title) + '</strong> <span class="portal-domain-chip">' + esc(st.currentStop.domain) + '</span><br>' + esc(st.currentStop.reaction || st.currentStop.excerpt || '');
+        const cur = st.currentStop;
+        const deltaHtml = cur.poorContent
+          ? '<span style="color:#fde68a;">⚠️ Page pauvre — 0 fait retenu</span>'
+          : '<span style="color:#a7f3d0;">+' + (cur.newWords || 0) + ' mots · +' + (cur.newSynapses || 0) + ' syn · Cortex ' + (cur.cortexBefore || 0) + '%→' + (cur.cortexAfter || 0) + '%</span>';
+        const chipsHtml = (cur.concepts || []).slice(0, 4).map(c => '<span class="portal-concept-chip">#' + esc(c) + '</span>').join(' ');
+        $('fsPortalStopInfo').innerHTML = '<strong>' + esc(cur.title) + '</strong> <span class="portal-domain-chip">' + esc(cur.domain) + '</span><br>'
+          + deltaHtml + (chipsHtml ? '<div class="portal-concepts" style="margin-top:4px;">' + chipsHtml + '</div>' : '')
+          + '<div style="margin-top:4px;color:#99f6e4;">💭 ' + esc(cur.reaction || cur.fact || cur.excerpt || '') + '</div>';
       } else {
         $('fsPortalStopInfo').textContent = st.lastStatusNote || 'Porte fermée · Gremlin à la maison.';
       }
@@ -5824,11 +5864,18 @@ brain.importBrain(sauvegarde);</pre>
         logs.slice(0, 12).forEach((it) => {
           const card = document.createElement('div');
           card.className = 'portal-log-item';
+          const metaTxt = it.poorContent
+            ? '⚠️ Page pauvre (0 fait)'
+            : ('+' + (it.newWords || 0) + ' mots · +' + (it.newSynapses || 0) + ' syn · Cortex ' + (it.cortexBefore || 0) + '%→' + (it.cortexAfter || 0) + '%');
           card.innerHTML = '<div class="portal-log-top"><strong>' + esc(it.title) + '</strong><span class="portal-domain-chip">' + esc(it.domain) + '</span></div>'
-            + '<div class="hint" style="margin:0;color:#cbd5e1;">' + esc((it.excerpt || '').slice(0, 140)) + '</div>'
-            + '<div class="portal-log-top"><span class="hint" style="margin:0;">+' + (it.newWords || 0) + ' mots · ' + esc(it.sourceLabel || it.source) + '</span><button type="button" class="btn btn-sm" data-open-url="' + esc(it.url) + '">🌐 Ouvrir</button></div>';
+            + '<div class="hint" style="margin:0;color:#cbd5e1;">' + esc((it.fact || it.excerpt || '').slice(0, 140)) + '</div>'
+            + '<div class="portal-log-top"><span class="hint" style="margin:0;">' + esc(metaTxt) + '</span><span class="row" style="gap:4px;">'
+            + (it.poorContent ? '' : '<button type="button" class="btn btn-sm" data-ask-title="' + esc(it.title) + '">💬</button>')
+            + '<button type="button" class="btn btn-sm" data-open-url="' + esc(it.url) + '">🌐</button></span></div>';
           const btn = card.querySelector('[data-open-url]');
           if (btn) btn.addEventListener('click', () => openPortalExternalUrl(it.url));
+          const askBtn = card.querySelector('[data-ask-title]');
+          if (askBtn) askBtn.addEventListener('click', () => askGremlinAboutPortalTopic(it.title));
           box.appendChild(card);
         });
       }
@@ -5840,8 +5887,10 @@ brain.importBrain(sauvegarde);</pre>
     engine.portal.onUpdate = () => renderPortalUI();
     engine.portal.onDiscovery = (entry) => {
       if ($('emptyBrainRecoveryBar')) $('emptyBrainRecoveryBar').classList.remove('show');
+      if (saveManager && typeof saveManager.markDirty === 'function') saveManager.markDirty();
       scheduleAutoSave();
       refreshAll();
+      renderPortalUI();
       if (typeof syncFreeSpeechUI === 'function') syncFreeSpeechUI();
       if (entry && entry.reaction && typeof showFsSpeech === 'function') {
         showFsSpeech('🌐 ' + entry.title + ' — ' + entry.reaction);
@@ -5901,6 +5950,27 @@ brain.importBrain(sauvegarde);</pre>
     engine.portal.goHome();
     toast('🏠 Le Gremlin est rentré à la maison.');
   });
+  function askGremlinAboutPortalTopic(title, inFullscreen) {
+    const q = 'Parle-moi de ' + String(title || '').trim();
+    if (inFullscreen && $('fsChatInput')) {
+      if ($('fsPortalDrawer')) $('fsPortalDrawer').classList.remove('open');
+      if ($('gremlinFs')) $('gremlinFs').classList.remove('portal-open');
+      if ($('fsChat')) $('fsChat').classList.add('open');
+      if ($('gremlinFs')) $('gremlinFs').classList.add('chat-open');
+      $('fsChatInput').value = q;
+      if (typeof fsSendChat === 'function') fsSendChat();
+      return;
+    }
+    if ($('gremlinTalkInput')) {
+      $('gremlinTalkInput').value = q;
+      $('gremlinTalkInput').scrollIntoView({ behavior: 'smooth', block: 'center' });
+      if (typeof runGremlinTalk === 'function') runGremlinTalk();
+    }
+  }
+  if ($('btnPortalAsk')) $('btnPortalAsk').addEventListener('click', () => {
+    const cur = engine.portal && engine.portal.currentStop;
+    if (cur && cur.title) askGremlinAboutPortalTopic(cur.title, false);
+  });
   if ($('btnPortalOpenExt')) $('btnPortalOpenExt').addEventListener('click', () => {
     const cur = engine.portal && engine.portal.currentStop;
     if (cur && cur.url) openPortalExternalUrl(cur.url);
@@ -5925,6 +5995,10 @@ brain.importBrain(sauvegarde);</pre>
     else { engine.portal.startAuto({ immediate: true }); showFsToast('🌐 Promenade libre ON'); }
   });
   if ($('btnFsPortalNext')) $('btnFsPortalNext').addEventListener('click', runPortalNext);
+  if ($('btnFsPortalAsk')) $('btnFsPortalAsk').addEventListener('click', () => {
+    const cur = engine.portal && engine.portal.currentStop;
+    if (cur && cur.title) askGremlinAboutPortalTopic(cur.title, true);
+  });
   if ($('btnFsPortalOpen')) $('btnFsPortalOpen').addEventListener('click', () => {
     const cur = engine.portal && engine.portal.currentStop;
     if (cur && cur.url) openPortalExternalUrl(cur.url);

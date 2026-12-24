@@ -2079,6 +2079,142 @@ async function test21() {
   console.log('');
 }
 
+
+/* =========================================================================
+ * TEST 22 : Apprentissage profond Porte Web (vocab 800, multi-lobes, rappel, v1.15)
+ * ========================================================================= */
+async function test22() {
+  console.log('TEST 22 — Apprentissage profond Porte Web (vocab 800, STC, rappel chat & compat v1.14, v1.15)');
+  const t0 = Date.now();
+  const eng = new NeuroCoreEngine({ seed: 2201 });
+  const g = eng.gremlin;
+
+  // 1. Charge d'abord le Pack d'amorce FR (qui saturait l'ancien plafond 240/240 en v1.14)
+  g.loadStarterPackFR();
+  g.teachResponse('Quel est mon animal préféré ?', 'Ton animal préféré est le renard roux.', { source: 'user' });
+  const vocabAfterStarter = eng.sequence.idToToken.length;
+  const cortexAfterStarter = g.getCortexStatus().indexPct;
+  const dmAfterStarter = g.dialogueMemory.length;
+
+  // 2. HTML avec nav/footer/cookies + entités HTML à nettoyer + 3 étapes riches liées + 1 page JS pauvre
+  const mockPages = {
+    'https://example.org/kyoto':
+      '<html><head><title>Kyoto &amp; Temples</title></head><body>' +
+      '<nav><a href="/login">Se connecter</a> Accepter les cookies</nav>' +
+      '<div class="cookie-banner">Accepter les cookies et la politique de confidentialit&eacute;.</div>' +
+      '<article><p>Kyoto est une ancienne capitale imp&eacute;riale du Japon c&eacute;l&egrave;bre pour ses temples bouddhistes, ses jardins zen et ses sanctuaires shinto&iuml;stes comme Fushimi Inari.</p>' +
+      '<p>Ses quartiers historiques comme Gion perp&eacute;tuent l&#39;artisanat traditionnel, la c&eacute;r&eacute;monie du th&eacute; et les pavillons d&#39;or.</p>' +
+      '<a href="https://example.org/tardigrade">Explorer les tardigrades</a></article>' +
+      '<footer>Mentions l&eacute;gales &middot; Tout accepter</footer></body></html>',
+    'https://example.org/tardigrade':
+      '<html><head><title>Tardigrade</title></head><body><main>' +
+      '<p>Les tardigrades sont des animaux microscopiques extr&ecirc;mophiles capables de survivre au vide spatial, aux radiations intenses et &agrave; la d&eacute;shydratation totale gr&acirc;ce &agrave; la cryptobiose.</p>' +
+      '<a href="https://example.org/bioluminescence">Bioluminescence abyssale</a></main></body></html>',
+    'https://example.org/bioluminescence':
+      '<html><head><title>Bioluminescence abyssale</title></head><body><article>' +
+      '<p>La bioluminescence abyssale est produite par une r&eacute;action biochimique entre la lucif&eacute;rine et la lucif&eacute;rase chez les poissons-lanternes, les m&eacute;duses et les c&eacute;phalopodes des grands fonds oc&eacute;aniques.</p>' +
+      '</article></body></html>',
+    'https://example.org/spa-vide':
+      '<html><head><title>App SPA</title></head><body><div id="root">Please enable JavaScript to run this app.</div></body></html>'
+  };
+
+  eng.portal.fetchImpl = async (url) => ({
+    ok: !!mockPages[url],
+    status: mockPages[url] ? 200 : 404,
+    url,
+    text: async () => mockPages[url] || ''
+  });
+  eng.portal.setConfig({ mode: 'open' });
+
+  const parsedKyoto = NeuroCore.parseSafeHtml(mockPages['https://example.org/kyoto'], 'https://example.org/kyoto');
+  const htmlCleanOk = parsedKyoto.title === 'Kyoto & Temples' &&
+    parsedKyoto.text.includes('impériale') &&
+    parsedKyoto.text.includes("l'artisanat") &&
+    !/accepter les cookies|mentions légales|se connecter/i.test(parsedKyoto.text) &&
+    parsedKyoto.poorContent === false;
+
+  const s1 = await eng.portal.enterUrl('https://example.org/kyoto');
+  const s2 = await eng.portal.strollNext({ manual: true });
+  const s3 = await eng.portal.strollNext({ manual: true });
+  const stops = [s1.entry, s2.entry, s3.entry];
+
+  const totalNewWords = stops.reduce((acc, e) => acc + (e.newWords || 0), 0);
+  const totalNewSyn = stops.reduce((acc, e) => acc + (e.newSynapses || 0), 0);
+  const vocabAfterStroll = eng.sequence.idToToken.length;
+  const cortexAfterStroll = g.getCortexStatus().indexPct;
+  const dmAfterStroll = g.dialogueMemory.length;
+
+  const deepLearnOk = !!(s1.ok && s2.ok && s3.ok &&
+    stops.every(e => !e.poorContent && e.newWords > 0 && e.newSynapses > 0 && e.reinforcedTransitions > 0 && e.concepts.length >= 3) &&
+    vocabAfterStroll > 240 &&
+    vocabAfterStroll >= vocabAfterStarter + 30 &&
+    totalNewWords >= 30 &&
+    totalNewSyn >= 150 &&
+    cortexAfterStroll > cortexAfterStarter &&
+    dmAfterStroll > dmAfterStarter &&
+    eng.pattern.patternsSeen >= 3 &&
+    eng.anomaly.samplesSeen >= 3);
+
+  const rKyoto = g.talk('Parle-moi de Kyoto & Temples');
+  const rTardi = g.talk('Que sais-tu sur Tardigrade ?');
+  const rProm = g.talk('Qu’as-tu vu en promenade ?');
+  const rUser = g.talk('Quel est mon animal préféré ?');
+  const chatRecallOk = /japon|temples|bouddhistes|kyoto/i.test(rKyoto.reply) &&
+    /microscopiques|cryptobiose|spatial|tardigrades/i.test(rTardi.reply) &&
+    /promenade|bioluminescence|tardigrade/i.test(rProm.reply) &&
+    /renard roux/i.test(rUser.reply);
+
+  const vocabBeforePoor = eng.sequence.idToToken.length;
+  const sPoor = await eng.portal.enterUrl('https://example.org/spa-vide');
+  const poorHonestOk = !!(sPoor.ok && sPoor.entry &&
+    sPoor.entry.poorContent === true &&
+    sPoor.entry.newWords === 0 &&
+    sPoor.entry.xpGain === 0 &&
+    eng.sequence.idToToken.length === vocabBeforePoor);
+
+  const vocabAtExport = eng.sequence.idToToken.length;
+  const savedV15 = eng.exportBrain();
+  const savedObj = typeof savedV15 === 'string' ? JSON.parse(savedV15) : savedV15;
+  const jsonKb = JSON.stringify(savedObj).length / 1024;
+  const engRestored = new NeuroCoreEngine({ seed: 1 });
+  engRestored.importBrain(savedV15);
+  const persistV15Ok = engRestored.sequence.idToToken.length === vocabAtExport && vocabAtExport >= vocabAfterStroll &&
+    engRestored.sequence.maxVocab >= 800 &&
+    engRestored.portal.portalLog.length === 4 &&
+    engRestored.gremlin.dialogueMemory.length >= dmAfterStroll &&
+    jsonKb < 900;
+
+  const legacyV14 = JSON.parse(JSON.stringify(savedObj));
+  const seqObj = legacyV14.sequence || (legacyV14.modules && legacyV14.modules.sequence);
+  seqObj.maxVocab = 240;
+  seqObj.net.maxSynapses = 5000;
+  const engLegacy = new NeuroCoreEngine({ seed: 1 });
+  engLegacy.importBrain(legacyV14);
+  const vocabLegacyBefore = engLegacy.sequence.idToToken.length;
+  engLegacy.portal._ingestDiscovery({
+    url: 'https://example.org/aurore',
+    domain: 'example.org',
+    title: 'Aurore boréale',
+    text: 'Une aurore boréale illumine la magnétosphère polaire lorsque le vent solaire excite les atomes d oxygène et d azote en haute atmosphère.',
+    links: [],
+    source: 'open',
+    sourceLabel: 'Web ouvert'
+  });
+  const legacyUpgradeOk = engLegacy.sequence.maxVocab >= 800 &&
+    engLegacy.sequence.net.maxSynapses >= 12000 &&
+    engLegacy.sequence.idToToken.length > vocabLegacyBefore;
+
+  const elapsedMs = Date.now() - t0;
+  console.log('  Après Pack FR (' + vocabAfterStarter + ' mots, Cortex ' + cortexAfterStarter + '%) → 3 étapes Porte Web : +' + totalNewWords + ' mots (' + vocabAfterStroll + '/800), +' + totalNewSyn + ' synapses, Cortex ' + cortexAfterStroll + '%, JSON=' + jsonKb.toFixed(1) + ' Ko (' + elapsedMs + ' ms)');
+  console.log('  Rappel chat : Kyoto=« ' + rKyoto.reply.slice(0, 72) + '… » | Promenade=« ' + rProm.reply.slice(0, 72) + '… »');
+  check('Extraction HTML propre (nav/footer/cookies retirés, entités décodées)', htmlCleanOk);
+  check('Porte Web après Pack FR : +mots >240, +synapses, multi-lobes & Cortex % en hausse', deepLearnOk);
+  check('Rappel en chat des sujets & de la promenade (+ paires utilisateur préservées)', chatRecallOk);
+  check('Page pauvre / JS-shell signalée honnêtement (0 fait retenu, 0 faux gain)', poorHonestOk);
+  check('Persistance JSON v1.15 (>240 mots, compact) & déblocage auto des sauvegardes v1.14 (240→800)', persistV15Ok && legacyUpgradeOk);
+  console.log('');
+}
+
 test7().then(async () => {
   test8();
   await test9();
@@ -2094,8 +2230,9 @@ test7().then(async () => {
   test19();
   test20();
   await test21();
+  await test22();
   console.log('====================================================================');
-  console.log('  RÉSULTAT GLOBAL : ' + (allPassed ? 'TOUS LES BENCHMARKS RÉUSSIS (21/21)' : 'CERTAINS TESTS ONT ÉCHOUÉ'));
+  console.log('  RÉSULTAT GLOBAL : ' + (allPassed ? 'TOUS LES BENCHMARKS RÉUSSIS (22/22)' : 'CERTAINS TESTS ONT ÉCHOUÉ'));
   console.log('====================================================================');
   process.exit(allPassed ? 0 : 1);
 }).catch((e) => {
