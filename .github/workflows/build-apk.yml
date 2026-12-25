@@ -155,16 +155,16 @@ jobs:
             'APK Android de **NeuroCore v1.17.2** (versionCode 20), compilé automatiquement par GitHub Actions.' \
             '' \
             '**Correctifs dictée vocale Android v1.17.2 :**' \
-            '- **Visibilité Android 11–15 (`<queries>`)** : ajout de l'''intent `RECOGNIZE_SPEECH` et des fournisseurs vocaux système (`com.google.android.googlequicksearchbox`, `com.google.android.tts`, `com.google.android.as`).' \
+            '- **Visibilité Android 11–15 (`<queries>`)** : ajout de l’intent `RECOGNIZE_SPEECH` et des fournisseurs vocaux système (`com.google.android.googlequicksearchbox`, `com.google.android.tts`, `com.google.android.as`).' \
             '- **Récupération des résultats partiels & repli hors-ligne** : promotion automatique du dernier texte partiel entendu si Android renvoie `ERROR_NO_MATCH` / `ERROR_SPEECH_TIMEOUT`, repli automatique sur `createOnDeviceSpeechRecognizer` (Android 12+), et zéro bascule silencieuse en mode ambiant (`ambient_fallback` signalé clairement).' \
-            '- **Bouton 1 clic « 🗣️ Dictée système »** : lance la fenêtre vocale native Android (`RecognizerIntent.ACTION_RECOGNIZE_SPEECH`) en complément de l'''écoute directe.' \
+            '- **Bouton 1 clic « 🗣️ Dictée système »** : lance la fenêtre vocale native Android (`RecognizerIntent.ACTION_RECOGNIZE_SPEECH`) en complément de l’écoute directe.' \
             '- **Anti-écho assoupli & diagnostic lisible** : les réponses courtes françaises (« bonjour », « salut », « oui », « merci »…) ne sont plus filtrées à tort, ligne de diagnostic `Moteur : …` en direct et affichage de la réponse du Gremlin directement dans la carte micro.' \
             '- **Mise à jour directe par-dessus v1.14–v1.17.1** : même clé de signature fixe (aucune désinstallation, aucune perte de mémoire).' \
             '' \
-            "- Paquet : `fr.neurocore.app` — Android 6.0 (API 23) minimum, cible API 35." \
-            "- Commit : `$GITHUB_SHA`" \
-            "- SHA-256 APK : `$SHA`" \
-            "- Empreinte certificat SHA-256 : `$EXPECTED_CERT_SHA256`" \
+            "- Paquet : \`fr.neurocore.app\` — Android 6.0 (API 23) minimum, cible API 35." \
+            "- Commit : \`$GITHUB_SHA\`" \
+            "- SHA-256 APK : \`$SHA\`" \
+            "- Empreinte certificat SHA-256 : \`$EXPECTED_CERT_SHA256\`" \
             > dist/notes.md
           if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
             gh release upload "$RELEASE_TAG" "dist/$APK_NAME" "dist/$APK_NAME.sha256" --clobber
