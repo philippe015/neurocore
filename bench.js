@@ -2376,6 +2376,129 @@ async function test23() {
   console.log('');
 }
 
+
+/* ---------------------------------------------------------------------------
+ * TEST 24 : NeuroCore v1.17.0 — Écoute microphone, anti-écho TTS, énergie
+ *           ambiante, dialogue vocal FR, rétro-compatibilité & repli propre
+ * --------------------------------------------------------------------------- */
+async function test24() {
+  console.log('--- TEST 24 : v1.17.0 (Microphone, anti-écho TTS, ambiant, dialogue FR & repli) ---');
+  const t0 = Date.now();
+  const { GremlinMic } = NeuroCore;
+
+  // 1. Machine d'état micro (idle -> listening -> paused_tts -> listening -> idle) via plugin natif simulé
+  let fakeNow = 100000;
+  const listeners = {};
+  let startCalls = 0;
+  let stopCalls = 0;
+  const mockNative = {
+    micStatus: async () => ({ available: true, hasPermission: true, recognitionAvailable: true, audioRecordAvailable: true }),
+    requestMicPermission: async () => ({ available: true, hasPermission: true }),
+    startListening: async (opts) => { startCalls++; return { ok: true, mode: opts.energyOnly ? 'ambient' : 'speech' }; },
+    stopListening: async () => { stopCalls++; return { ok: true }; },
+    addListener: (ev, fn) => { listeners[ev] = fn; }
+  };
+
+  const stateHistory = [];
+  const acceptedTranscripts = [];
+  const mic = new GremlinMic({
+    nativePlugin: mockNative,
+    mode: 'dialogue',
+    continuous: true,
+    pauseOnTTS: true,
+    echoCooldownMs: 250,
+    now: () => fakeNow,
+    onStateChange: (st) => stateHistory.push(st.state),
+    onTranscript: (ev) => { if (ev.isFinal) acceptedTranscripts.push(ev.text); }
+  });
+
+  const initIdle = mic.state === 'idle' && mic.backend === 'android-native';
+  const rStart = await mic.start();
+  const startedListening = rStart.ok && mic.state === 'listening' && startCalls === 1;
+
+  // TTS démarre -> pause auto du micro
+  mic.notifyTTSState(true, 'Bonjour, j adore explorer la lumière des étoiles !');
+  const pausedDuringTTS = mic.state === 'paused_tts' && stopCalls >= 1;
+
+  // Un transcript pendant paused_tts est rejeté comme écho
+  const droppedWhilePaused = mic.processTranscript('Bonjour j adore explorer', true, { now: fakeNow + 50 });
+
+  // Fin de TTS -> reprise automatique après cooldown
+  fakeNow += 500;
+  mic.notifyTTSState(false, 'Bonjour, j adore explorer la lumière des étoiles !');
+  await new Promise(r => setTimeout(r, 320));
+  const resumedListening = mic.state === 'listening' && startCalls === 2;
+
+  // 2. Filtre anti-écho après TTS : rejette une phrase similaire dans la fenêtre, accepte une vraie question utilisateur
+  fakeNow += 450;
+  const echoAttempt = mic.processTranscript('Bonjour j adore explorer la lumière des étoiles', true, { now: fakeNow });
+  const realUserSpeech = mic.processTranscript('Quelle est ta constellation préférée ce soir ?', true, { now: fakeNow });
+  const echoFilterOk = !droppedWhilePaused.accepted && droppedWhilePaused.reason === 'echo' &&
+    !echoAttempt.accepted && echoAttempt.reason === 'echo' &&
+    realUserSpeech.accepted && acceptedTranscripts.length === 1 &&
+    mic.getStatus().echoDroppedCount >= 2;
+
+  await mic.stop();
+  const stoppedIdle = mic.state === 'idle';
+  const stateMachineOk = initIdle && startedListening && pausedDuringTTS && resumedListening && stoppedIdle &&
+    stateHistory.includes('listening') && stateHistory.includes('paused_tts') && stateHistory[stateHistory.length - 1] === 'idle';
+
+  // 3. Mode ambiant : lissage d'énergie, pic sonore / claquement -> réveil + éveil cortical + anti-spam cooldown
+  const eng = new NeuroCoreEngine({ seed: 117 });
+  eng.gremlin.sleeping = true;
+  const naBefore = eng.agent.noradrenaline;
+  const quietRes = eng.gremlin.observeSoundLevel({ norm: 0.08, peak: 0.10 }, { isEvent: false, now: 1000 });
+  const clapRes = eng.gremlin.observeSoundLevel({ norm: 0.84, peak: 0.90, kind: 'clap' }, { isEvent: true, now: 2000 });
+  const spamRes = eng.gremlin.observeSoundLevel({ norm: 0.88, peak: 0.92, kind: 'clap' }, { isEvent: true, now: 2600 });
+  const afterCooldownRes = eng.gremlin.observeSoundLevel({ norm: 0.62, peak: 0.65, kind: 'voice' }, { isEvent: true, now: 5000 });
+  const ambientOk = !quietRes.reacted &&
+    clapRes.reacted && clapRes.wokeUp && clapRes.mood === 'alerte' && !eng.gremlin.sleeping &&
+    eng.agent.noradrenaline > naBefore &&
+    !spamRes.reacted &&
+    afterCooldownRes.reacted && eng.gremlin.soundEventsCount === 2 &&
+    eng.gremlin.lastSoundLevel > 0.2;
+
+  // 4. Dialogue vocal FR -> apprentissage SNN + persistance micPrefs + rétro-compatibilité v1.16.0
+  const vocabBefore = eng.sequence.idToToken.length;
+  const histBefore = eng.gremlin.speechHistory.length;
+  const convRes = eng.gremlin.converse(acceptedTranscripts[0], { learn: true });
+  const speechLearnOk = Boolean(convRes && convRes.reply) &&
+    convRes.learnedTokens > 0 &&
+    eng.sequence.idToToken.length > vocabBefore &&
+    eng.gremlin.speechHistory.length >= histBefore + 2;
+
+  eng.gremlin.setMicPrefs({ mode: 'ambient', continuous: true, pauseOnTTS: false });
+  const exported117 = eng.exportBrain();
+  const engReload = new NeuroCoreEngine({ seed: 2 });
+  engReload.importBrain(exported117);
+  const micPrefsPersistOk = engReload.gremlin.micPrefs.mode === 'ambient' &&
+    engReload.gremlin.micPrefs.continuous === true &&
+    engReload.gremlin.micPrefs.pauseOnTTS === false;
+
+  const v116Legacy = JSON.parse(exported117);
+  v116Legacy.version = '1.16.0';
+  delete v116Legacy.gremlin.micPrefs;
+  const engLegacy = new NeuroCoreEngine({ seed: 3 });
+  engLegacy.importBrain(v116Legacy);
+  const v116CompatOk = engLegacy.gremlin.micPrefs.mode === 'dialogue' &&
+    engLegacy.gremlin.micPrefs.continuous === false &&
+    engLegacy.gremlin.micPrefs.pauseOnTTS === true;
+
+  // 5. Repli gracieux sans plugin natif ni Web Speech API (zéro crash)
+  const micNone = new GremlinMic({ nativePlugin: null });
+  const resNone = await micNone.start();
+  const fallbackOk = micNone.backend === 'none' && !resNone.ok && /indisponible/i.test(resNone.error || '') && micNone.state === 'error';
+
+  const elapsedMs = Date.now() - t0;
+  console.log('  States=[' + stateHistory.join('→') + '] | echoDropped=' + mic.getStatus().echoDroppedCount + ' | soundEvents=' + eng.gremlin.soundEventsCount + ' | vocab ' + vocabBefore + '→' + eng.sequence.idToToken.length + ' (' + elapsedMs + ' ms)');
+  check('Machine d\'état micro (idle → listening → paused_tts → listening → idle)', stateMachineOk);
+  check('Anti-écho TTS (filtre parole propre & accepte vraie parole utilisateur)', echoFilterOk);
+  check('Écoute ambiante (lissage énergie, réveil sur claquement, éveil NA, anti-spam cooldown)', ambientOk);
+  check('Dialogue vocal FR → apprentissage SNN + persistance micPrefs & rétro-compat v1.16', speechLearnOk && micPrefsPersistOk && v116CompatOk);
+  check('Repli gracieux sans plugin natif ni Web Speech API (zéro crash)', fallbackOk);
+  console.log('');
+}
+
 test7().then(async () => {
   test8();
   await test9();
@@ -2393,8 +2516,9 @@ test7().then(async () => {
   await test21();
   await test22();
   await test23();
+  await test24();
   console.log('====================================================================');
-  console.log('  RÉSULTAT GLOBAL : ' + (allPassed ? 'TOUS LES BENCHMARKS RÉUSSIS (23/23)' : 'CERTAINS TESTS ONT ÉCHOUÉ'));
+  console.log('  RÉSULTAT GLOBAL : ' + (allPassed ? 'TOUS LES BENCHMARKS RÉUSSIS (24/24)' : 'CERTAINS TESTS ONT ÉCHOUÉ'));
   console.log('====================================================================');
   process.exit(allPassed ? 0 : 1);
 }).catch((e) => {

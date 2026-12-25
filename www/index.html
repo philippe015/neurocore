@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover">
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 64 64%27%3E%3Crect width=%2764%27 height=%2764%27 rx=%2714%27 fill=%27%230b0f14%27/%3E%3Crect x=%273%27 y=%273%27 width=%2758%27 height=%2758%27 rx=%2712%27 fill=%27none%27 stroke=%27%2338bdf8%27 stroke-width=%274%27/%3E%3Ctext x=%2732%27 y=%2741%27 font-family=%27monospace%27 font-size=%2724%27 font-weight=%27bold%27 fill=%27%2338bdf8%27 text-anchor=%27middle%27%3ENC%3C/text%3E%3C/svg%3E">
-<title>NeuroCore v1.16 — Banc d'auto-apprentissage SNN</title>
+<title>NeuroCore v1.17 — Banc d'auto-apprentissage SNN</title>
 <style>
   :root {
     --bg: #0b0f14;
@@ -1116,6 +1116,26 @@
   .portal-learn-delta.poor { background: rgba(245, 158, 11, 0.12); border-color: rgba(245, 158, 11, 0.38); color: #fde68a; }
   .portal-concepts { display: flex; flex-wrap: wrap; gap: 4px; }
   .portal-concept-chip { font-size: 10px; padding: 2px 7px; border-radius: 999px; background: rgba(56, 189, 248, 0.14); border: 1px solid rgba(56, 189, 248, 0.34); color: #bae6fd; }
+
+  /* ===== Microphone & Écoute vocale FR (v1.17) ===== */
+  .mic-card { display: flex; flex-direction: column; gap: 7px; padding: 10px 11px; border-radius: 12px; background: rgba(15, 23, 42, 0.72); border: 1px solid rgba(56, 189, 248, 0.24); margin-top: 2px; }
+  .mic-card.listening { border-color: rgba(34, 197, 94, 0.55); box-shadow: 0 0 0 1px rgba(34, 197, 94, 0.25), 0 0 18px rgba(34, 197, 94, 0.14); }
+  .mic-card.paused-tts { border-color: rgba(245, 158, 11, 0.50); }
+  .mic-card.error { border-color: rgba(251, 113, 133, 0.55); }
+  .mic-head { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .mic-head select { flex: 1 1 140px; min-width: 0; min-height: 36px; border-radius: 9px; border: 1px solid rgba(148, 163, 184, 0.28); background: rgba(11, 15, 20, 0.88); color: #f8fafc; padding: 0 8px; font-size: 12px; }
+  .mic-vu-row { display: flex; align-items: center; gap: 8px; }
+  .mic-vu-track { flex: 1 1 auto; height: 8px; border-radius: 999px; background: rgba(11, 15, 20, 0.92); border: 1px solid rgba(148, 163, 184, 0.22); overflow: hidden; }
+  .mic-vu-fill { height: 100%; width: 0%; border-radius: 999px; background: linear-gradient(90deg, #38bdf8 0%, #22c55e 65%, #f59e0b 90%, #fb7185 100%); transition: width 70ms linear; }
+  .mic-vu-label { font-family: var(--mono); font-size: 11px; color: var(--muted); min-width: 34px; text-align: right; }
+  .mic-transcript { font-size: 12px; line-height: 1.38; color: #e2e8f0; background: rgba(11, 15, 20, 0.72); border: 1px solid rgba(148, 163, 184, 0.18); border-radius: 9px; padding: 7px 9px; min-height: 34px; word-break: break-word; }
+  .mic-transcript.interim { color: #bae6fd; font-style: italic; }
+  .mic-opts { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; }
+  .fs-mic-bar { display: none; flex-direction: column; gap: 5px; width: min(94vw, 460px); padding: 8px 11px; border-radius: 13px; margin-bottom: 6px; pointer-events: auto; }
+  .fs-mic-bar.open { display: flex; }
+  .gremlin-fs.mic-open .fs-speech { opacity: 0; pointer-events: none; }
+  .fs-mic-bar-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; color: #e2e8f0; }
+  .fs-mic-text { font-size: 12px; color: #bae6fd; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 </style>
 </head>
 <body>
@@ -1126,8 +1146,8 @@
       <div class="brand">
         <div class="brand-mark">NC</div>
         <div>
-          <h1>NeuroCore <span class="badge accent">SNN v1.16</span></h1>
-          <div class="brand-sub">SNN v1.16 · Marges Android 15, Mémoire 2 000 mots &amp; Sauvegarde externe</div>
+          <h1>NeuroCore <span class="badge accent">SNN v1.17</span></h1>
+          <div class="brand-sub">SNN v1.17 · Micro vocal FR, Mémoire 2 000 mots &amp; Sauvegarde externe</div>
         </div>
       </div>
       <div class="actions">
@@ -1269,6 +1289,27 @@
           <button class="btn btn-primary" id="btnGremlinTalk" type="button">Envoyer &amp; parler</button>
         </div>
         <label class="check-tap hint" style="margin-top:-2px;"><input id="chkGremlinLearnTalk" type="checkbox" checked><span>Apprendre ce que je lui dis (STDP)</span></label>
+
+        <div class="mic-card" id="gremlinMicCard" aria-label="Écoute par le microphone">
+          <div class="mic-head">
+            <button class="btn btn-sm btn-primary" id="btnGremlinMicToggle" type="button" aria-pressed="false">🎙️ Écouter</button>
+            <span class="badge" id="gremlinMicStatusBadge">Micro : inactif</span>
+            <select id="selGremlinMicMode" aria-label="Mode d'écoute microphone">
+              <option value="dialogue" selected>Dialogue vocal (FR)</option>
+              <option value="ambient">Écoute ambiante (énergie)</option>
+            </select>
+          </div>
+          <div class="mic-vu-row" aria-label="Niveau sonore du microphone">
+            <div class="mic-vu-track"><div class="mic-vu-fill" id="gremlinMicVuFill"></div></div>
+            <span class="mic-vu-label" id="gremlinMicVuLabel">0 %</span>
+          </div>
+          <div class="mic-transcript" id="gremlinMicTranscript" aria-live="polite">Micro en veille. Touche « 🎙️ Écouter » pour parler au Gremlin.</div>
+          <div class="mic-opts">
+            <label class="check-tap hint" style="margin:0;"><input id="chkGremlinMicContinuous" type="checkbox"><span>Écoute continue</span></label>
+            <label class="check-tap hint" style="margin:0;"><input id="chkGremlinMicPauseTTS" type="checkbox" checked><span>Pause auto pendant la parole</span></label>
+          </div>
+          <div class="hint" style="margin:0;font-size:11px;">Écoute locale active uniquement sur appui · aucun audio enregistré ni envoyé par l'app (la dictée utilise le service vocal Android si activé).</div>
+        </div>
         <div class="wm-strip" id="gremlinWmStrip" aria-label="Mémoire de travail active du Gremlin">
           <span class="wm-label">⚡ Mémoire active :</span>
           <div class="wm-chips" id="gremlinWmChips"><span class="wm-empty">en attente de stimulation…</span></div>
@@ -1998,6 +2039,14 @@ brain.importBrain(sauvegarde);</pre>
     <div class="fs-toast fs-glass" id="fsToast" role="status"></div>
     <div class="fs-speech fs-glass" id="fsSpeech" aria-live="polite"></div>
     <div class="fs-bottom">
+      <div class="fs-mic-bar fs-glass" id="fsMicBar" aria-live="polite">
+        <div class="fs-mic-bar-top">
+          <span id="fsMicStatus">🎙️ Écoute…</span>
+          <div class="mic-vu-track" style="max-width:140px;"><div class="mic-vu-fill" id="fsMicVuFill"></div></div>
+          <button class="fs-btn" id="btnFsMicStop" type="button" style="min-height:32px;padding:2px 9px;font-size:12px;">⏹ Stop</button>
+        </div>
+        <div class="fs-mic-text" id="fsMicText">Parle au Gremlin…</div>
+      </div>
       <div class="fs-portal-drawer fs-glass" id="fsPortalDrawer" aria-label="Porte Web plein écran">
         <div class="fs-portal-row">
           <input id="fsPortalUrl" type="url" placeholder="https://… (URL publique libre)">
@@ -2037,6 +2086,7 @@ brain.importBrain(sauvegarde);</pre>
         <button class="fs-btn" id="btnFsToolFeed" type="button" data-tool="feed">🍎 Nourrir</button>
         <button class="fs-btn" id="btnFsToolPlay" type="button" data-tool="play">🎾 Jouer</button>
         <button class="fs-btn" id="btnFsSpeak" type="button">🗣 Parler</button>
+        <button class="fs-btn" id="btnFsMic" type="button" title="Écouter par le microphone">🎙️ Micro</button>
         <button class="fs-btn" id="btnFsSleep" type="button">🌙 Dormir</button>
         <button class="fs-btn" id="btnFsChat" type="button">💬 Discuter</button>
         <button class="fs-btn" id="btnFsCuriosity" type="button">🧭 Curiosité</button>
@@ -2211,6 +2261,9 @@ brain.importBrain(sauvegarde);</pre>
     if (document.visibilityState === 'hidden' || document.hidden) {
       appHidden = true;
       if (window.__ncPerf) window.__ncPerf.pausedCount++;
+      if (typeof gremlinMic !== 'undefined' && gremlinMic && gremlinMic.state !== 'idle') {
+        try { gremlinMic.stop(); } catch (e) {}
+      }
       if (typeof stopGremlinLoop === 'function') stopGremlinLoop();
       if (engine.gremlin) engine.gremlin.pauseFreeSpeechForBackground();
       if (engine.curiosity) engine.curiosity.pauseForBackground();
@@ -2247,6 +2300,9 @@ brain.importBrain(sauvegarde);</pre>
         if (engine.gremlin) engine.gremlin.pauseFreeSpeechForBackground();
         if (engine.curiosity) engine.curiosity.pauseForBackground();
         if (engine.portal) engine.portal.pauseForBackground();
+        if (typeof gremlinMic !== 'undefined' && gremlinMic && gremlinMic.state !== 'idle') {
+          try { gremlinMic.stop(); } catch (e) {}
+        }
         if (engine.camera) { engine.camera.pauseForBackground(); if (typeof syncCameraUI === 'function') syncCameraUI(); }
         if (saveManager.dirty) saveManager.flushNow({ reason: 'android_pause' });
       });
@@ -4149,6 +4205,9 @@ brain.importBrain(sauvegarde);</pre>
       gremlinIsSpeaking = !!isSpk;
       const box = $('gremlinSpeechBox');
       if (box) box.classList.toggle('speaking', gremlinIsSpeaking);
+      if (typeof gremlinMic !== 'undefined' && gremlinMic) {
+        gremlinMic.notifyTTSState(gremlinIsSpeaking, gremlinVoice.lastSpokenText || '');
+      }
     },
     onBackendReady: (st) => {
       updateVoiceBackendUI(st);
@@ -4222,6 +4281,9 @@ brain.importBrain(sauvegarde);</pre>
     if (!forceSpeak && vp.enabled === false) return;
     const g = engine.gremlin;
     const ag = engine.agent;
+    if (typeof gremlinMic !== 'undefined' && gremlinMic) {
+      gremlinMic.notifyTTSState(true, text);
+    }
     gremlinVoice.speak(text, {
       rate: vp.rate || 1.0,
       pitch: vp.pitch || 1.15,
@@ -4261,6 +4323,194 @@ brain.importBrain(sauvegarde);</pre>
       : 'Réponse SNN (apprentissage désactivé) · ' + res.vocabSize + ' mots.');
   }
   $('btnGremlinTalk').addEventListener('click', runGremlinTalk);
+
+  // ===== Microphone & Dialogue vocal FR (v1.17) =====
+  let gremlinMic = null;
+  function updateMicUI(st) {
+    const s = st || (gremlinMic ? gremlinMic.getStatus() : { state: 'idle', mode: 'dialogue', level: 0, lastError: '' });
+    const card = $('gremlinMicCard');
+    const btn = $('btnGremlinMicToggle');
+    const badge = $('gremlinMicStatusBadge');
+    const fsBtn = $('btnFsMic');
+    const fsBar = $('fsMicBar');
+    const fsStatus = $('fsMicStatus');
+    const active = s.state === 'listening' || s.state === 'processing' || s.state === 'paused_tts';
+
+    if (card) {
+      card.classList.toggle('listening', s.state === 'listening' || s.state === 'processing');
+      card.classList.toggle('paused-tts', s.state === 'paused_tts');
+      card.classList.toggle('error', s.state === 'error');
+    }
+    if (btn) {
+      btn.textContent = active ? '⏹️ Arrêter' : '🎙️ Écouter';
+      btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+      btn.classList.toggle('btn-bad', active);
+      btn.classList.toggle('btn-primary', !active);
+    }
+    if (badge) {
+      let lbl = 'Micro : inactif';
+      if (s.state === 'listening') lbl = s.mode === 'ambient' ? 'Ambiant : écoute…' : 'Écoute…';
+      else if (s.state === 'processing') lbl = 'Analyse vocale…';
+      else if (s.state === 'paused_tts') lbl = 'En pause (voix)';
+      else if (s.state === 'error') lbl = 'Erreur micro';
+      badge.textContent = lbl;
+      badge.className = 'badge' + (s.state === 'listening' || s.state === 'processing' ? ' good' : (s.state === 'paused_tts' ? ' accent' : (s.state === 'error' ? ' bad' : '')));
+    }
+    if (fsBtn) fsBtn.classList.toggle('active', active);
+    if (fsBar) fsBar.classList.toggle('open', active);
+    if ($('gremlinFullscreen')) $('gremlinFullscreen').classList.toggle('mic-open', active);
+    if (fsStatus) {
+      fsStatus.textContent = s.state === 'paused_tts'
+        ? '⏸ En pause (voix)'
+        : (s.mode === 'ambient' ? '🔊 Écoute ambiante…' : '🎙️ Écoute…');
+    }
+    if (s.state === 'error' && s.lastError && $('gremlinMicTranscript')) {
+      $('gremlinMicTranscript').classList.remove('interim');
+      $('gremlinMicTranscript').textContent = 'Erreur : ' + s.lastError;
+    }
+  }
+
+  function updateMicLevelUI(ev) {
+    const pct = Math.round(Math.max(0, Math.min(1, Number(ev && ev.norm) || 0)) * 100);
+    if ($('gremlinMicVuFill')) $('gremlinMicVuFill').style.width = pct + '%';
+    if ($('gremlinMicVuLabel')) $('gremlinMicVuLabel').textContent = pct + ' %';
+    if ($('fsMicVuFill')) $('fsMicVuFill').style.width = pct + '%';
+  }
+
+  function syncMicPrefsUI() {
+    const mp = (engine.gremlin && engine.gremlin.micPrefs) || { mode: 'dialogue', continuous: false, pauseOnTTS: true };
+    if ($('selGremlinMicMode')) $('selGremlinMicMode').value = mp.mode === 'ambient' ? 'ambient' : 'dialogue';
+    if ($('chkGremlinMicContinuous')) $('chkGremlinMicContinuous').checked = !!mp.continuous;
+    if ($('chkGremlinMicPauseTTS')) $('chkGremlinMicPauseTTS').checked = mp.pauseOnTTS !== false;
+    if (gremlinMic) {
+      gremlinMic.setOptions({ mode: mp.mode, continuous: !!mp.continuous, pauseOnTTS: mp.pauseOnTTS !== false, lang: mp.lang || 'fr-FR' });
+      updateMicUI(gremlinMic.getStatus());
+    }
+  }
+
+  function handleMicFinalSpeech(text) {
+    const clean = String(text || '').trim();
+    if (!clean) return;
+    if ($('gremlinMicTranscript')) {
+      $('gremlinMicTranscript').classList.remove('interim');
+      $('gremlinMicTranscript').textContent = 'Entendu : « ' + clean + ' »';
+    }
+    if ($('fsMicText')) $('fsMicText').textContent = 'Entendu : « ' + clean + ' »';
+    const learnOpt = $('chkGremlinLearnTalk') ? $('chkGremlinLearnTalk').checked : true;
+    const res = engine.gremlin.converse(clean, { learn: learnOpt });
+    spawnGremlinFloater('🎙️', gremlinSmoothPos.x, gremlinSmoothPos.y - 0.16, '#22c55e');
+    renderGremlinStats();
+    renderSpeechHistory();
+    if (typeof renderCuriosityUI === 'function') renderCuriosityUI();
+    renderSequence();
+    refreshTelemetryAndDiag();
+    scheduleAutoSave();
+    const mp = (engine.gremlin && engine.gremlin.micPrefs) || {};
+    if (mp.autoSpeakReply !== false) {
+      speakGremlinText(res.reply, false);
+    }
+    toast('Micro → ' + (learnOpt ? 'appris ' + res.learnedTokens + ' token(s)' : 'réponse SNN'));
+  }
+
+  gremlinMic = new window.NeuroCore.GremlinMic({
+    voice: gremlinVoice,
+    mode: (engine.gremlin.micPrefs && engine.gremlin.micPrefs.mode) || 'dialogue',
+    continuous: !!(engine.gremlin.micPrefs && engine.gremlin.micPrefs.continuous),
+    pauseOnTTS: !engine.gremlin.micPrefs || engine.gremlin.micPrefs.pauseOnTTS !== false,
+    lang: (engine.gremlin.micPrefs && engine.gremlin.micPrefs.lang) || 'fr-FR',
+    onStateChange: (st) => updateMicUI(st),
+    onLevel: (ev) => updateMicLevelUI(ev),
+    onTranscript: (ev) => {
+      if (!ev || !ev.text) return;
+      if (!ev.isFinal) {
+        if ($('gremlinMicTranscript')) {
+          $('gremlinMicTranscript').classList.add('interim');
+          $('gremlinMicTranscript').textContent = 'Écoute : « ' + ev.text + '… »';
+        }
+        if ($('fsMicText')) $('fsMicText').textContent = '« ' + ev.text + '… »';
+      } else {
+        handleMicFinalSpeech(ev.text);
+      }
+    },
+    onSoundEvent: (ev) => {
+      if (!ev || !engine.gremlin) return;
+      const r = engine.gremlin.observeSoundLevel(ev, { isEvent: true });
+      if (r && r.reacted) {
+        spawnGremlinFloater('🔊', gremlinSmoothPos.x, gremlinSmoothPos.y - 0.16, '#f59e0b');
+        const msg = 'Son ambiant : ' + r.label + ' (' + Math.round((ev.norm || 0) * 100) + ' %)' + (r.wokeUp ? ' · réveillé !' : '');
+        if ($('gremlinMicTranscript')) {
+          $('gremlinMicTranscript').classList.remove('interim');
+          $('gremlinMicTranscript').textContent = msg;
+        }
+        if ($('fsMicText')) $('fsMicText').textContent = msg;
+        renderGremlinStats();
+        refreshTelemetryAndDiag();
+      }
+    }
+  });
+
+  async function toggleGremlinMic() {
+    if (!gremlinMic) return;
+    const st = gremlinMic.getStatus();
+    if (st.state === 'listening' || st.state === 'processing' || st.state === 'paused_tts') {
+      await gremlinMic.stop();
+      return;
+    }
+    const mp = (engine.gremlin && engine.gremlin.micPrefs) || {};
+    if ($('gremlinMicTranscript')) {
+      $('gremlinMicTranscript').classList.add('interim');
+      $('gremlinMicTranscript').textContent = mp.mode === 'ambient' ? 'Écoute ambiante en cours…' : 'Parle au Gremlin…';
+    }
+    if ($('fsMicText')) $('fsMicText').textContent = mp.mode === 'ambient' ? 'Écoute ambiante…' : 'Parle au Gremlin…';
+    const res = await gremlinMic.start({
+      mode: mp.mode || 'dialogue',
+      continuous: !!mp.continuous,
+      pauseOnTTS: mp.pauseOnTTS !== false,
+      lang: mp.lang || 'fr-FR'
+    });
+    if (!res || !res.ok) {
+      toast((res && res.error) || 'Microphone indisponible');
+    }
+  }
+
+  if ($('btnGremlinMicToggle')) $('btnGremlinMicToggle').addEventListener('click', toggleGremlinMic);
+  if ($('btnFsMic')) $('btnFsMic').addEventListener('click', toggleGremlinMic);
+  if ($('btnFsMicStop')) $('btnFsMicStop').addEventListener('click', () => { if (gremlinMic) gremlinMic.stop(); });
+  if ($('selGremlinMicMode')) {
+    $('selGremlinMicMode').addEventListener('change', async () => {
+      const nextMode = $('selGremlinMicMode').value === 'ambient' ? 'ambient' : 'dialogue';
+      engine.gremlin.setMicPrefs({ mode: nextMode });
+      const wasActive = gremlinMic && (gremlinMic.state === 'listening' || gremlinMic.state === 'processing');
+      if (gremlinMic) gremlinMic.setOptions({ mode: nextMode });
+      scheduleAutoSave();
+      if (wasActive) {
+        await gremlinMic.stop();
+        await toggleGremlinMic();
+      }
+    });
+  }
+  if ($('chkGremlinMicContinuous')) {
+    $('chkGremlinMicContinuous').addEventListener('change', () => {
+      const val = $('chkGremlinMicContinuous').checked;
+      engine.gremlin.setMicPrefs({ continuous: val });
+      if (gremlinMic) gremlinMic.setOptions({ continuous: val });
+      scheduleAutoSave();
+    });
+  }
+  if ($('chkGremlinMicPauseTTS')) {
+    $('chkGremlinMicPauseTTS').addEventListener('change', () => {
+      const val = $('chkGremlinMicPauseTTS').checked;
+      engine.gremlin.setMicPrefs({ pauseOnTTS: val });
+      if (gremlinMic) gremlinMic.setOptions({ pauseOnTTS: val });
+      scheduleAutoSave();
+    });
+  }
+  window.addEventListener('pagehide', () => {
+    if (gremlinMic && gremlinMic.state !== 'idle') {
+      try { gremlinMic.stop(); } catch (e) {}
+    }
+  });
+  syncMicPrefsUI();
 
   // Contrôles v1.9 : Pack FR 1 clic, 👍/👎, Apprendre Q->R et Thème habitat
   if ($('btnGremlinStarterFR')) {

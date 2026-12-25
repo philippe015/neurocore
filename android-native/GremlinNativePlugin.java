@@ -17,7 +17,18 @@ import android.provider.MediaStore;
 import android.provider.OpenableColumns;
 import android.speech.tts.TextToSpeech;
 import android.speech.tts.UtteranceProgressListener;
+import android.content.pm.PackageManager;
+import android.media.AudioFormat;
+import android.media.AudioRecord;
+import android.media.MediaRecorder;
+import android.os.Handler;
+import android.os.Looper;
+import android.speech.RecognitionListener;
+import android.speech.RecognizerIntent;
+import android.speech.SpeechRecognizer;
 import android.speech.tts.Voice;
+import androidx.core.content.ContextCompat;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import androidx.activity.result.ActivityResult;
 
@@ -78,6 +89,10 @@ import java.util.regex.Pattern;
         @Permission(
             alias = "camera",
             strings = { Manifest.permission.CAMERA }
+        ),
+        @Permission(
+            alias = "microphone",
+            strings = { Manifest.permission.RECORD_AUDIO }
         )
     }
 )
@@ -105,6 +120,22 @@ public class GremlinNativePlugin extends Plugin implements TextToSpeech.OnInitLi
     private TextToSpeech tts;
     private volatile boolean ttsReady = false;
     private final ExecutorService ioPool = Executors.newFixedThreadPool(2);
+    private final Handler mainHandler = new Handler(Looper.getMainLooper());
+    private SpeechRecognizer speechRecognizer;
+    private volatile boolean micListening = false;
+    private volatile boolean micContinuous = false;
+    private volatile boolean micEnergyOnly = false;
+    private volatile String micLang = "fr-FR";
+    private volatile String micMode = "idle";
+    private volatile int micConsecutiveErrors = 0;
+    private volatile long lastMicLevelEmitMs = 0L;
+    private static final int MIC_MAX_CONSECUTIVE_ERRORS = 4;
+    private Runnable pendingRestartRunnable;
+    private final AtomicBoolean audioRecordRunning = new AtomicBoolean(false);
+    private volatile AudioRecord audioRecord;
+    private volatile Thread audioRecordThread;
+    private volatile long lastSoundEventMs = 0L;
+    private volatile double ambientBaseline = 0.04;
 
     @Override
     public void load() {
@@ -160,6 +191,10 @@ public class GremlinNativePlugin extends Plugin implements TextToSpeech.OnInitLi
 
     @Override
     protected void handleOnPause() {
+        try {
+            stopListeningInternal(true);
+        } catch (Exception ignored) {
+        }
         super.handleOnPause();
         try {
             JSObject ev = new JSObject();
@@ -171,6 +206,10 @@ public class GremlinNativePlugin extends Plugin implements TextToSpeech.OnInitLi
 
     @Override
     protected void handleOnDestroy() {
+        try {
+            stopListeningInternal(false);
+        } catch (Exception ignored) {
+        }
         if (tts != null) {
             try {
                 tts.stop();
@@ -1274,5 +1313,527 @@ public class GremlinNativePlugin extends Plugin implements TextToSpeech.OnInitLi
         JSObject res = new JSObject();
         res.put("status", permissionStateToString(state));
         call.resolve(res);
+    }
+
+    // =========================================================================
+    // Microphone & Reconnaissance vocale (v1.17)
+    // =========================================================================
+
+    private boolean hasRecordAudioPermission() {
+        try {
+            Context ctx = getContext();
+            if (ctx == null) return false;
+            return ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO)
+                == PackageManager.PERMISSION_GRANTED;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    private boolean isSpeechRecognitionAvailableSafe() {
+        try {
+            Context ctx = getContext();
+            return ctx != null && SpeechRecognizer.isRecognitionAvailable(ctx);
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    private boolean isAudioRecordAvailableSafe() {
+        try {
+            int min16 = AudioRecord.getMinBufferSize(
+                16000, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT);
+            if (min16 > 0) return true;
+            int min8 = AudioRecord.getMinBufferSize(
+                8000, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT);
+            return min8 > 0;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    private JSObject buildMicStatus() {
+        boolean recAvail = isSpeechRecognitionAvailableSafe();
+        boolean arAvail = isAudioRecordAvailableSafe();
+        boolean granted = hasRecordAudioPermission();
+        PermissionState pState = getPermissionState("microphone");
+        JSObject res = new JSObject();
+        res.put("available", recAvail || arAvail);
+        res.put("hasPermission", granted);
+        res.put("permissionState", granted ? "granted" : permissionStateToString(pState));
+        res.put("recognitionAvailable", recAvail);
+        res.put("audioRecordAvailable", arAvail);
+        res.put("mode", micMode);
+        res.put("listening", micListening);
+        return res;
+    }
+
+    private void emitMicState(String state, String code, String message) {
+        try {
+            JSObject ev = new JSObject();
+            ev.put("state", state);
+            ev.put("mode", micMode);
+            if (code != null) ev.put("code", code);
+            if (message != null) {
+                ev.put("message", message);
+                if ("error".equals(state)) ev.put("error", message);
+            }
+            notifyListeners("micState", ev);
+        } catch (Exception ignored) {
+        }
+    }
+
+    private String speechErrorToFrench(int error) {
+        switch (error) {
+            case SpeechRecognizer.ERROR_AUDIO:
+                return "Erreur audio du microphone";
+            case SpeechRecognizer.ERROR_CLIENT:
+                return "Erreur interne du service vocal";
+            case SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS:
+                return "Permission microphone insuffisante";
+            case SpeechRecognizer.ERROR_NETWORK:
+                return "Réseau indisponible pour la dictée vocale";
+            case SpeechRecognizer.ERROR_NETWORK_TIMEOUT:
+                return "Délai réseau dépassé pour la dictée";
+            case SpeechRecognizer.ERROR_NO_MATCH:
+                return "Aucune parole reconnue";
+            case SpeechRecognizer.ERROR_RECOGNIZER_BUSY:
+                return "Service vocal occupé, réessayez";
+            case SpeechRecognizer.ERROR_SERVER:
+                return "Erreur du service de reconnaissance vocale";
+            case SpeechRecognizer.ERROR_SPEECH_TIMEOUT:
+                return "Silence détecté — aucune parole entendue";
+            default:
+                return "Erreur micro (" + error + ")";
+        }
+    }
+
+    @PluginMethod
+    public void micStatus(PluginCall call) {
+        call.resolve(buildMicStatus());
+    }
+
+    @PluginMethod
+    public void requestMicPermission(PluginCall call) {
+        try {
+            if (hasRecordAudioPermission()) {
+                call.resolve(buildMicStatus());
+                return;
+            }
+            requestPermissionForAlias("microphone", call, "micPermissionCallback");
+        } catch (Exception e) {
+            call.reject("Erreur permission microphone : " + e.getMessage());
+        }
+    }
+
+    @PermissionCallback
+    private void micPermissionCallback(PluginCall call) {
+        call.resolve(buildMicStatus());
+    }
+
+    @PluginMethod
+    public void startListening(PluginCall call) {
+        try {
+            final String lang = call.getString("lang", "fr-FR");
+            final boolean continuous = Boolean.TRUE.equals(call.getBoolean("continuous", false));
+            final boolean energyOnly = Boolean.TRUE.equals(call.getBoolean("energyOnly", false));
+
+            if (!hasRecordAudioPermission()) {
+                emitMicState("error", "permission_denied", "Permission microphone refusée");
+                JSObject res = buildMicStatus();
+                res.put("ok", false);
+                res.put("error", "Permission microphone refusée");
+                call.resolve(res);
+                return;
+            }
+
+            stopListeningInternal(false);
+
+            micLang = (lang != null && !lang.trim().isEmpty()) ? lang.trim() : "fr-FR";
+            micContinuous = continuous;
+            micEnergyOnly = energyOnly;
+            micConsecutiveErrors = 0;
+
+            boolean useSpeech = !energyOnly && isSpeechRecognitionAvailableSafe();
+            if (useSpeech) {
+                micMode = "speech";
+                micListening = true;
+                startSpeechRecognizerOnMain();
+                JSObject res = buildMicStatus();
+                res.put("ok", true);
+                call.resolve(res);
+            } else if (isAudioRecordAvailableSafe()) {
+                micMode = "ambient";
+                micListening = true;
+                startAudioRecordAmbient();
+                JSObject res = buildMicStatus();
+                res.put("ok", true);
+                call.resolve(res);
+            } else {
+                micMode = "idle";
+                micListening = false;
+                emitMicState("error", "unavailable", "Microphone indisponible sur cet appareil");
+                JSObject res = buildMicStatus();
+                res.put("ok", false);
+                res.put("error", "Microphone indisponible sur cet appareil");
+                call.resolve(res);
+            }
+        } catch (Exception e) {
+            stopListeningInternal(false);
+            emitMicState("error", "start_failed", "Impossible de démarrer le micro : " + e.getMessage());
+            JSObject res = buildMicStatus();
+            res.put("ok", false);
+            res.put("error", "Impossible de démarrer le micro : " + e.getMessage());
+            call.resolve(res);
+        }
+    }
+
+    @PluginMethod
+    public void stopListening(PluginCall call) {
+        stopListeningInternal(true);
+        JSObject res = buildMicStatus();
+        res.put("ok", true);
+        call.resolve(res);
+    }
+
+    private void cancelPendingMicRestart() {
+        if (pendingRestartRunnable != null) {
+            try {
+                mainHandler.removeCallbacks(pendingRestartRunnable);
+            } catch (Exception ignored) {
+            }
+            pendingRestartRunnable = null;
+        }
+    }
+
+    private void destroySpeechRecognizerOnMain() {
+        final Runnable task = new Runnable() {
+            @Override
+            public void run() {
+                if (speechRecognizer != null) {
+                    try { speechRecognizer.cancel(); } catch (Exception ignored) {}
+                    try { speechRecognizer.destroy(); } catch (Exception ignored) {}
+                    speechRecognizer = null;
+                }
+            }
+        };
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            task.run();
+        } else {
+            mainHandler.post(task);
+        }
+    }
+
+    private void stopAudioRecordAmbient() {
+        audioRecordRunning.set(false);
+        AudioRecord ar = audioRecord;
+        audioRecord = null;
+        if (ar != null) {
+            try { ar.stop(); } catch (Exception ignored) {}
+            try { ar.release(); } catch (Exception ignored) {}
+        }
+        Thread th = audioRecordThread;
+        audioRecordThread = null;
+        if (th != null && th != Thread.currentThread()) {
+            try { th.interrupt(); } catch (Exception ignored) {}
+        }
+    }
+
+    private void stopListeningInternal(boolean emitIdle) {
+        boolean wasActive = micListening || audioRecordRunning.get() || speechRecognizer != null;
+        micListening = false;
+        micContinuous = false;
+        micMode = "idle";
+        cancelPendingMicRestart();
+        destroySpeechRecognizerOnMain();
+        stopAudioRecordAmbient();
+        if (emitIdle && wasActive) {
+            emitMicState("idle", null, null);
+        }
+    }
+
+    private void scheduleSpeechRestart(long delayMs) {
+        cancelPendingMicRestart();
+        if (!micListening || !micContinuous || micEnergyOnly) return;
+        pendingRestartRunnable = new Runnable() {
+            @Override
+            public void run() {
+                pendingRestartRunnable = null;
+                if (!micListening || !micContinuous || micEnergyOnly) return;
+                startSpeechRecognizerOnMain();
+            }
+        };
+        mainHandler.postDelayed(pendingRestartRunnable, Math.max(150L, delayMs));
+    }
+
+    private void startSpeechRecognizerOnMain() {
+        mainHandler.post(new Runnable() {
+            @Override
+            public void run() {
+                if (!micListening || micEnergyOnly) return;
+                Context ctx = getContext();
+                if (ctx == null) {
+                    micListening = false;
+                    micMode = "idle";
+                    emitMicState("error", "no_context", "Contexte Android indisponible");
+                    return;
+                }
+                if (speechRecognizer != null) {
+                    try { speechRecognizer.cancel(); } catch (Exception ignored) {}
+                    try { speechRecognizer.destroy(); } catch (Exception ignored) {}
+                    speechRecognizer = null;
+                }
+                try {
+                    speechRecognizer = SpeechRecognizer.createSpeechRecognizer(ctx);
+                    speechRecognizer.setRecognitionListener(new RecognitionListener() {
+                        @Override
+                        public void onReadyForSpeech(Bundle params) {
+                            if (!micListening) return;
+                            micMode = "speech";
+                            emitMicState("listening", null, null);
+                        }
+
+                        @Override
+                        public void onBeginningOfSpeech() {
+                            if (!micListening) return;
+                            emitMicState("listening", null, null);
+                        }
+
+                        @Override
+                        public void onRmsChanged(float rmsdB) {
+                            if (!micListening) return;
+                            long now = System.currentTimeMillis();
+                            if (now - lastMicLevelEmitMs < 80L) return;
+                            lastMicLevelEmitMs = now;
+                            double norm = Math.max(0.0, Math.min(1.0, (rmsdB + 2.0) / 12.0));
+                            JSObject ev = new JSObject();
+                            ev.put("rms", rmsdB);
+                            ev.put("db", rmsdB);
+                            ev.put("norm", norm);
+                            notifyListeners("micLevel", ev);
+                        }
+
+                        @Override
+                        public void onBufferReceived(byte[] buffer) {
+                        }
+
+                        @Override
+                        public void onEndOfSpeech() {
+                            if (!micListening) return;
+                            emitMicState("processing", null, null);
+                        }
+
+                        @Override
+                        public void onError(int error) {
+                            if (!micListening) return;
+                            String msg = speechErrorToFrench(error);
+                            boolean isTransient = (error == SpeechRecognizer.ERROR_NO_MATCH
+                                || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT);
+                            if (micContinuous && isTransient) {
+                                micConsecutiveErrors++;
+                                if (micConsecutiveErrors <= MIC_MAX_CONSECUTIVE_ERRORS) {
+                                    scheduleSpeechRestart(450L + (long) micConsecutiveErrors * 250L);
+                                    return;
+                                }
+                                stopListeningInternal(false);
+                                emitMicState("idle", "speech_timeout", "Aucune parole détectée — écoute mise en veille");
+                                return;
+                            }
+                            stopListeningInternal(false);
+                            emitMicState("error", "speech_" + error, msg);
+                        }
+
+                        @Override
+                        public void onResults(Bundle results) {
+                            if (!micListening) return;
+                            micConsecutiveErrors = 0;
+                            emitSpeechBundle(results, true);
+                            if (micContinuous && micListening) {
+                                scheduleSpeechRestart(350L);
+                            } else {
+                                stopListeningInternal(true);
+                            }
+                        }
+
+                        @Override
+                        public void onPartialResults(Bundle partialResults) {
+                            if (!micListening) return;
+                            emitSpeechBundle(partialResults, false);
+                        }
+
+                        @Override
+                        public void onEvent(int eventType, Bundle params) {
+                        }
+                    });
+
+                    Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+                    intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+                    intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, micLang);
+                    intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, micLang);
+                    intent.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
+                    intent.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3);
+                    intent.putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, ctx.getPackageName());
+
+                    emitMicState("listening", null, null);
+                    speechRecognizer.startListening(intent);
+                } catch (Exception e) {
+                    stopListeningInternal(false);
+                    emitMicState("error", "speech_init", "Erreur reconnaissance vocale : " + e.getMessage());
+                }
+            }
+        });
+    }
+
+    private void emitSpeechBundle(Bundle bundle, boolean isFinal) {
+        if (bundle == null) return;
+        ArrayList<String> matches = bundle.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
+        if (matches == null || matches.isEmpty()) return;
+        String best = matches.get(0);
+        if (best == null || best.trim().isEmpty()) return;
+        float[] scores = bundle.getFloatArray(SpeechRecognizer.CONFIDENCE_SCORES);
+        double conf = (scores != null && scores.length > 0 && scores[0] >= 0f)
+            ? (double) scores[0]
+            : (isFinal ? 0.8 : 0.5);
+        JSArray alts = new JSArray();
+        int lim = Math.min(3, matches.size());
+        for (int i = 0; i < lim; i++) {
+            String s = matches.get(i);
+            if (s != null && !s.trim().isEmpty()) alts.put(s.trim());
+        }
+        JSObject ev = new JSObject();
+        ev.put("text", best.trim());
+        ev.put("isFinal", isFinal);
+        ev.put("alternatives", alts);
+        ev.put("confidence", conf);
+        notifyListeners("micResult", ev);
+    }
+
+    private void startAudioRecordAmbient() {
+        stopAudioRecordAmbient();
+        if (!hasRecordAudioPermission()) {
+            stopListeningInternal(false);
+            emitMicState("error", "permission_denied", "Permission microphone refusée");
+            return;
+        }
+        int rate = 16000;
+        int minBuf = AudioRecord.getMinBufferSize(rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT);
+        if (minBuf <= 0) {
+            rate = 8000;
+            minBuf = AudioRecord.getMinBufferSize(rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT);
+        }
+        if (minBuf <= 0) {
+            stopListeningInternal(false);
+            emitMicState("error", "audiorecord_unavailable", "AudioRecord indisponible");
+            return;
+        }
+        final int sampleRate = rate;
+        final int frameSamples = Math.max(minBuf / 2, sampleRate / 10);
+        final int bufBytes = Math.max(minBuf, frameSamples * 2);
+
+        final AudioRecord rec;
+        try {
+            rec = new AudioRecord(
+                MediaRecorder.AudioSource.MIC,
+                sampleRate,
+                AudioFormat.CHANNEL_IN_MONO,
+                AudioFormat.ENCODING_PCM_16BIT,
+                bufBytes
+            );
+            if (rec.getState() != AudioRecord.STATE_INITIALIZED) {
+                try { rec.release(); } catch (Exception ignored) {}
+                stopListeningInternal(false);
+                emitMicState("error", "audiorecord_init", "Initialisation micro impossible");
+                return;
+            }
+        } catch (SecurityException se) {
+            stopListeningInternal(false);
+            emitMicState("error", "permission_denied", "Permission microphone refusée");
+            return;
+        } catch (Exception e) {
+            stopListeningInternal(false);
+            emitMicState("error", "audiorecord_init", "Erreur micro : " + e.getMessage());
+            return;
+        }
+
+        audioRecord = rec;
+        audioRecordRunning.set(true);
+        ambientBaseline = 0.04;
+        emitMicState("listening", null, null);
+
+        Thread th = new Thread(new Runnable() {
+            @Override
+            public void run() {
+                short[] buf = new short[frameSamples];
+                try {
+                    rec.startRecording();
+                    while (audioRecordRunning.get() && micListening) {
+                        int read = rec.read(buf, 0, buf.length);
+                        if (read <= 0) {
+                            if (read < 0) break;
+                            continue;
+                        }
+                        double sumSq = 0.0;
+                        int peakAbs = 0;
+                        int zeroCross = 0;
+                        short prev = buf[0];
+                        for (int i = 0; i < read; i++) {
+                            short s = buf[i];
+                            int a = Math.abs((int) s);
+                            if (a > peakAbs) peakAbs = a;
+                            double nf = s / 32768.0;
+                            sumSq += nf * nf;
+                            if (i > 0 && ((prev >= 0 && s < 0) || (prev < 0 && s >= 0))) {
+                                zeroCross++;
+                            }
+                            prev = s;
+                        }
+                        double rms = Math.sqrt(sumSq / read);
+                        double peak = peakAbs / 32768.0;
+                        double db = 20.0 * Math.log10(Math.max(rms, 1e-5));
+                        double norm = Math.max(0.0, Math.min(1.0, (db + 55.0) / 50.0));
+                        double zcr = (double) zeroCross / read;
+                        String activity = norm < 0.12 ? "silence"
+                            : (norm < 0.32 ? "murmur" : (norm < 0.65 ? "speech" : "loud"));
+
+                        JSObject lev = new JSObject();
+                        lev.put("rms", rms);
+                        lev.put("peak", peak);
+                        lev.put("db", db);
+                        lev.put("norm", norm);
+                        lev.put("zcr", zcr);
+                        lev.put("activity", activity);
+                        notifyListeners("micLevel", lev);
+
+                        long now = System.currentTimeMillis();
+                        double threshold = Math.max(0.42, ambientBaseline + 0.24);
+                        if (norm > threshold && (now - lastSoundEventMs) > 1200L) {
+                            lastSoundEventMs = now;
+                            String kind = peak > 0.72 ? "clap" : (zcr > 0.18 ? "sharp" : "voice");
+                            JSObject sev = new JSObject();
+                            sev.put("norm", norm);
+                            sev.put("peak", peak);
+                            sev.put("db", db);
+                            sev.put("zcr", zcr);
+                            sev.put("kind", kind);
+                            sev.put("ts", now);
+                            notifyListeners("micSoundEvent", sev);
+                        }
+                        ambientBaseline = ambientBaseline * 0.94 + norm * 0.06;
+                    }
+                } catch (Exception e) {
+                    if (audioRecordRunning.get()) {
+                        emitMicState("error", "audiorecord_read", "Lecture micro interrompue : " + e.getMessage());
+                    }
+                } finally {
+                    audioRecordRunning.set(false);
+                    try { rec.stop(); } catch (Exception ignored) {}
+                    try { rec.release(); } catch (Exception ignored) {}
+                    if (audioRecord == rec) audioRecord = null;
+                }
+            }
+        }, "NeuroCore-AudioRecord");
+        th.setDaemon(true);
+        audioRecordThread = th;
+        th.start();
     }
 }

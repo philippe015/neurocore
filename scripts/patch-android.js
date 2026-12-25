@@ -7,7 +7,7 @@
  *
  *  1. Vérifie que www/index.html et www/neurocore.js existent et sont valides.
  *  2. android/app/build.gradle : applicationId "fr.neurocore.app",
- *     versionCode 17, versionName "1.16.0".
+ *     versionCode 18, versionName "1.17.0".
  *  3. android/variables.gradle : minSdkVersion 23, compileSdkVersion 35,
  *     targetSdkVersion 35.
  *  4. android/app/src/main/AndroidManifest.xml : conserve INTERNET,
@@ -20,8 +20,8 @@ const path = require('path');
 
 const ROOT = path.resolve(__dirname, '..');
 const APP_ID = 'fr.neurocore.app';
-const VERSION_CODE = 17;
-const VERSION_NAME = '1.16.0';
+const VERSION_CODE = 18;
+const VERSION_NAME = '1.17.0';
 const SDK = { minSdkVersion: 23, compileSdkVersion: 35, targetSdkVersion: 35 };
 
 const changes = [];
@@ -170,11 +170,28 @@ function patchManifest() {
       errors.push(rel + ' : balise </manifest> introuvable pour uses-feature camera');
     }
   }
+  if (!/android\.permission\.RECORD_AUDIO/.test(t)) {
+    if (/<\/manifest>/.test(t)) {
+      t = t.replace(/<\/manifest>/, '    <uses-permission android:name="android.permission.RECORD_AUDIO" />\n</manifest>');
+    } else {
+      errors.push(rel + ' : balise </manifest> introuvable pour permission RECORD_AUDIO');
+    }
+  }
+  if (!/android\.hardware\.microphone/.test(t)) {
+    if (/<\/manifest>/.test(t)) {
+      t = t.replace(/<\/manifest>/, '    <uses-feature android:name="android.hardware.microphone" android:required="false" />\n</manifest>');
+    } else {
+      errors.push(rel + ' : balise </manifest> introuvable pour uses-feature microphone');
+    }
+  }
   if (!/android\.intent\.action\.TTS_SERVICE/.test(t)) {
     const queriesBlock = [
       '    <queries>',
       '        <intent>',
       '            <action android:name="android.intent.action.TTS_SERVICE" />',
+      '        </intent>',
+      '        <intent>',
+      '            <action android:name="android.speech.RecognitionService" />',
       '        </intent>',
       '    </queries>',
       '</manifest>'
@@ -182,7 +199,21 @@ function patchManifest() {
     if (/<\/manifest>/.test(t)) {
       t = t.replace(/<\/manifest>/, queriesBlock);
     } else {
-      errors.push(rel + ' : balise </manifest> introuvable pour <queries> TTS');
+      errors.push(rel + ' : balise </manifest> introuvable pour <queries> TTS/Speech');
+    }
+  } else if (!/android\.speech\.RecognitionService/.test(t)) {
+    const recIntent = [
+      '        <intent>',
+      '            <action android:name="android.speech.RecognitionService" />',
+      '        </intent>',
+      '    </queries>'
+    ].join('\n');
+    if (/<\/queries>/.test(t)) {
+      t = t.replace(/<\/queries>/, recIntent);
+    } else if (/<\/manifest>/.test(t)) {
+      t = t.replace(/<\/manifest>/, '    <queries>\n' + recIntent + '\n</manifest>');
+    } else {
+      errors.push(rel + ' : balise </queries> introuvable pour RecognitionService');
     }
   }
   writeIfChanged(rel, before, t);
@@ -272,7 +303,10 @@ function verify() {
     ['allowBackup=false', /android:allowBackup="false"/.test(m)],
     ['permission CAMERA', m.includes('android.permission.CAMERA')],
     ['uses-feature camera (optional)', m.includes('android.hardware.camera')],
+    ['permission RECORD_AUDIO', m.includes('android.permission.RECORD_AUDIO')],
+    ['uses-feature microphone (optional)', m.includes('android.hardware.microphone')],
     ['queries TTS_SERVICE', m.includes('android.intent.action.TTS_SERVICE')],
+    ['queries RecognitionService', m.includes('android.speech.RecognitionService')],
     ['GremlinNativePlugin.java présent', /@CapacitorPlugin\([\s\S]*?name\s*=\s*"GremlinNative"/.test(pl)],
     ['MainActivity.java enregistre GremlinNativePlugin', ma.includes('registerPlugin(GremlinNativePlugin.class)')],
     ['MainActivity.java applique les marges Android 15 (WindowInsetsCompat)', ma.includes('setOnApplyWindowInsetsListener')],
