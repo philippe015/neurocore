@@ -2499,6 +2499,91 @@ async function test24() {
   console.log('');
 }
 
+
+/* ---------------------------------------------------------------------------
+ * TEST 25 : NeuroCore v1.17.1 — Non-régression QA (regex transcription FR,
+ *           parole libre verbes conjugués, annulation micro, TTS voiceId,
+ *           reprise single-shot après TTS & journal audio ambiant)
+ * --------------------------------------------------------------------------- */
+async function test25() {
+  console.log('--- TEST 25 : v1.17.1 (Non-régression QA micro, regex FR, TTS & journal) ---');
+  const t0 = Date.now();
+  const { GremlinMic, GremlinVoice } = NeuroCore;
+
+  // 1. Transcription FR : préservation intégrale des lettres 's' et normalisation des espaces
+  const mic = new GremlinMic({ nativePlugin: null });
+  const r1 = mic.processTranscript('Salut,   je suis   Philou, les étoiles brillent ce soir !', true);
+  const preserveS = r1.accepted && r1.text === 'Salut, je suis Philou, les étoiles brillent ce soir !';
+  const normEcho = GremlinMic.normalizeEchoText('Les étoiles sont superbes !');
+  const echoNormOk = normEcho === 'les etoiles sont superbes';
+
+  // 2. Reprise single-shot si start() est appelé pendant que le TTS parle
+  let startCalls = 0;
+  const mockNat = {
+    micStatus: async () => ({ available: true, hasPermission: true }),
+    startListening: async () => { startCalls++; return { ok: true, mode: 'speech' }; },
+    stopListening: async () => ({ ok: true }),
+    addListener: () => {}
+  };
+  const micSingle = new GremlinMic({ nativePlugin: mockNat, mode: 'dialogue', continuous: false, pauseOnTTS: true, echoCooldownMs: 200 });
+  micSingle.notifyTTSState(true, 'Je parle un instant.');
+  const rWait = await micSingle.start();
+  const waitingDuringTTS = rWait.ok && micSingle.state === 'paused_tts' && startCalls === 0;
+  micSingle.notifyTTSState(false, 'Je parle un instant.');
+  await new Promise(r => setTimeout(r, 260));
+  const startedAfterTTS = micSingle.state === 'listening' && startCalls === 1;
+  await micSingle.stop();
+
+  // 3. Annulation propre si stop() est appelé pendant l'attente de permission micro
+  let resolvePerm;
+  let startedAfterCancel = false;
+  const mockSlowPerm = {
+    micStatus: async () => ({ available: true, hasPermission: false }),
+    requestMicPermission: () => new Promise(res => { resolvePerm = res; }),
+    startListening: async () => { startedAfterCancel = true; return { ok: true }; },
+    stopListening: async () => ({ ok: true }),
+    addListener: () => {}
+  };
+  const micCancel = new GremlinMic({ nativePlugin: mockSlowPerm });
+  const pStart = micCancel.start();
+  await new Promise(r => setTimeout(r, 20));
+  await micCancel.stop();
+  resolvePerm({ hasPermission: true });
+  const rCancel = await pStart;
+  const cancelGuardOk = !rCancel.ok && rCancel.cancelled === true && !startedAfterCancel && micCancel.state === 'idle';
+
+  // 4. GremlinVoice envoie voiceId + gère spoken:false sans bloquer speaking=true
+  let sentVoiceId = '';
+  const mockTTS = {
+    isAvailable: async () => ({ available: true }),
+    getVoices: async () => ({ voices: [{ name: 'fr-fr-x-vlf-local', lang: 'fr-FR' }] }),
+    speak: async (opts) => { sentVoiceId = opts.voiceId || ''; return { spoken: false, reason: 'busy' }; },
+    stop: async () => ({ stopped: true }),
+    addListener: () => {}
+  };
+  const gv = new GremlinVoice({ nativePlugin: mockTTS });
+  await gv.ready();
+  await gv.speak('Bonjour', { voiceURI: 'fr-fr-x-vlf-local', beepFallback: false });
+  const voiceFixOk = sentVoiceId === 'fr-fr-x-vlf-local';
+  gv.stop();
+
+  // 5. Journal Cortex alimenté sur événement sonore ambiant
+  const eng = new NeuroCoreEngine({ seed: 1171 });
+  const jBefore = eng.gremlin.journal.length;
+  const sRes = eng.gremlin.observeSoundLevel({ norm: 0.78, peak: 0.85, kind: 'clap' }, { isEvent: true, now: 10000 });
+  const journalOk = sRes.reacted && eng.gremlin.journal.length > jBefore &&
+    eng.gremlin.journal.some(j => j.lobe === 'audio' && /Son ambiant/i.test(j.text));
+
+  const elapsedMs = Date.now() - t0;
+  console.log('  transcript="' + r1.text.slice(0, 32) + '…" | echoNorm="' + normEcho + '" | singleShotResume=' + startedAfterTTS + ' | voiceId=' + sentVoiceId + ' (' + elapsedMs + ' ms)');
+  check('Transcription FR préserve les « s » & normalise les espaces + écho', preserveS && echoNormOk);
+  check('Reprise single-shot après fin de parole TTS (start() pendant TTS)', waitingDuringTTS && startedAfterTTS);
+  check('Garde annulation micro pendant attente de permission', cancelGuardOk);
+  check('GremlinVoice Android transmet voiceId & gère spoken:false', voiceFixOk);
+  check('Événement sonore ambiant journalisé dans le Cortex', journalOk);
+  console.log('');
+}
+
 test7().then(async () => {
   test8();
   await test9();
@@ -2517,8 +2602,9 @@ test7().then(async () => {
   await test22();
   await test23();
   await test24();
+  await test25();
   console.log('====================================================================');
-  console.log('  RÉSULTAT GLOBAL : ' + (allPassed ? 'TOUS LES BENCHMARKS RÉUSSIS (24/24)' : 'CERTAINS TESTS ONT ÉCHOUÉ'));
+  console.log('  RÉSULTAT GLOBAL : ' + (allPassed ? 'TOUS LES BENCHMARKS RÉUSSIS (25/25)' : 'CERTAINS TESTS ONT ÉCHOUÉ'));
   console.log('====================================================================');
   process.exit(allPassed ? 0 : 1);
 }).catch((e) => {

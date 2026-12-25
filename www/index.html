@@ -839,13 +839,13 @@
 
   /* ===== Cortex 5 Lobes & Outils rapides Gremlin v1.3 ===== */
   .toast {
-    top: calc(10px + var(--sat));
-    bottom: auto;
+    top: auto;
+    bottom: calc(14px + var(--sab));
     left: 50%;
     right: auto;
     transform: translateX(-50%);
     pointer-events: none;
-    z-index: 90;
+    z-index: 120;
   }
   .cortex-card {
     display: flex;
@@ -4279,12 +4279,14 @@ brain.importBrain(sauvegarde);</pre>
   function speakGremlinText(text, forceSpeak) {
     const vp = engine.gremlin.voicePrefs || {};
     if (!forceSpeak && vp.enabled === false) return;
+    const clean = String(text || '').replace(/\s+/g, ' ').trim();
+    if (!clean) return;
     const g = engine.gremlin;
     const ag = engine.agent;
     if (typeof gremlinMic !== 'undefined' && gremlinMic) {
-      gremlinMic.notifyTTSState(true, text);
+      gremlinMic.notifyTTSState(true, clean);
     }
-    gremlinVoice.speak(text, {
+    Promise.resolve(gremlinVoice.speak(clean, {
       rate: vp.rate || 1.0,
       pitch: vp.pitch || 1.15,
       voiceURI: vp.voiceURI || '',
@@ -4293,6 +4295,14 @@ brain.importBrain(sauvegarde);</pre>
       da: ag ? ag.lastDopamine : 0,
       na: ag ? ag.noradrenaline : 0.3,
       beepFallback: vp.beepFallback !== false
+    })).then((res) => {
+      if ((!res || !res.ok) && typeof gremlinMic !== 'undefined' && gremlinMic) {
+        gremlinMic.notifyTTSState(false, clean);
+      }
+    }).catch(() => {
+      if (typeof gremlinMic !== 'undefined' && gremlinMic) {
+        gremlinMic.notifyTTSState(false, clean);
+      }
     });
   }
 
@@ -4449,27 +4459,33 @@ brain.importBrain(sauvegarde);</pre>
     }
   });
 
+  let gremlinMicToggleBusy = false;
   async function toggleGremlinMic() {
-    if (!gremlinMic) return;
-    const st = gremlinMic.getStatus();
-    if (st.state === 'listening' || st.state === 'processing' || st.state === 'paused_tts') {
-      await gremlinMic.stop();
-      return;
-    }
-    const mp = (engine.gremlin && engine.gremlin.micPrefs) || {};
-    if ($('gremlinMicTranscript')) {
-      $('gremlinMicTranscript').classList.add('interim');
-      $('gremlinMicTranscript').textContent = mp.mode === 'ambient' ? 'Écoute ambiante en cours…' : 'Parle au Gremlin…';
-    }
-    if ($('fsMicText')) $('fsMicText').textContent = mp.mode === 'ambient' ? 'Écoute ambiante…' : 'Parle au Gremlin…';
-    const res = await gremlinMic.start({
-      mode: mp.mode || 'dialogue',
-      continuous: !!mp.continuous,
-      pauseOnTTS: mp.pauseOnTTS !== false,
-      lang: mp.lang || 'fr-FR'
-    });
-    if (!res || !res.ok) {
-      toast((res && res.error) || 'Microphone indisponible');
+    if (!gremlinMic || gremlinMicToggleBusy) return;
+    gremlinMicToggleBusy = true;
+    try {
+      const st = gremlinMic.getStatus();
+      if (st.state === 'listening' || st.state === 'processing' || st.state === 'paused_tts') {
+        await gremlinMic.stop();
+        return;
+      }
+      const mp = (engine.gremlin && engine.gremlin.micPrefs) || {};
+      if ($('gremlinMicTranscript')) {
+        $('gremlinMicTranscript').classList.add('interim');
+        $('gremlinMicTranscript').textContent = mp.mode === 'ambient' ? 'Écoute ambiante en cours…' : 'Parle au Gremlin…';
+      }
+      if ($('fsMicText')) $('fsMicText').textContent = mp.mode === 'ambient' ? 'Écoute ambiante…' : 'Parle au Gremlin…';
+      const res = await gremlinMic.start({
+        mode: mp.mode || 'dialogue',
+        continuous: !!mp.continuous,
+        pauseOnTTS: mp.pauseOnTTS !== false,
+        lang: mp.lang || 'fr-FR'
+      });
+      if ((!res || !res.ok) && !(res && res.cancelled)) {
+        toast((res && res.error) || 'Microphone indisponible');
+      }
+    } finally {
+      gremlinMicToggleBusy = false;
     }
   }
 
@@ -6009,8 +6025,6 @@ brain.importBrain(sauvegarde);</pre>
       } catch (e) {
         toast('Erreur récupération : ' + (e && e.message ? e.message : 'fichier invalide'));
       }
-    } else if ($('fileImport')) {
-      $('fileImport').click();
     }
   }
 
@@ -6254,9 +6268,9 @@ brain.importBrain(sauvegarde);</pre>
     const q = 'Parle-moi de ' + String(title || '').trim();
     if (inFullscreen && $('fsChatInput')) {
       if ($('fsPortalDrawer')) $('fsPortalDrawer').classList.remove('open');
-      if ($('gremlinFs')) $('gremlinFs').classList.remove('portal-open');
+      if ($('gremlinFullscreen')) $('gremlinFullscreen').classList.remove('portal-open');
       if ($('fsChat')) $('fsChat').classList.add('open');
-      if ($('gremlinFs')) $('gremlinFs').classList.add('chat-open');
+      if ($('gremlinFullscreen')) $('gremlinFullscreen').classList.add('chat-open');
       $('fsChatInput').value = q;
       if (typeof fsSendChat === 'function') fsSendChat();
       return;
@@ -6281,13 +6295,13 @@ brain.importBrain(sauvegarde);</pre>
     const dr = $('fsPortalDrawer');
     if (dr) {
       const isOpen = dr.classList.toggle('open');
-      if ($('gremlinFs')) $('gremlinFs').classList.toggle('portal-open', isOpen);
+      if ($('gremlinFullscreen')) $('gremlinFullscreen').classList.toggle('portal-open', isOpen);
       renderPortalUI();
     }
   });
   if ($('btnFsPortalClose')) $('btnFsPortalClose').addEventListener('click', () => {
     if ($('fsPortalDrawer')) $('fsPortalDrawer').classList.remove('open');
-    if ($('gremlinFs')) $('gremlinFs').classList.remove('portal-open');
+    if ($('gremlinFullscreen')) $('gremlinFullscreen').classList.remove('portal-open');
   });
   if ($('btnFsPortalEnter')) $('btnFsPortalEnter').addEventListener('click', () => runPortalEnter($('fsPortalUrl') ? $('fsPortalUrl').value : ''));
   if ($('btnFsPortalAuto')) $('btnFsPortalAuto').addEventListener('click', () => {

@@ -29,6 +29,7 @@ import android.speech.SpeechRecognizer;
 import android.speech.tts.Voice;
 import androidx.core.content.ContextCompat;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLong;
 
 import androidx.activity.result.ActivityResult;
 
@@ -130,6 +131,8 @@ public class GremlinNativePlugin extends Plugin implements TextToSpeech.OnInitLi
     private volatile int micConsecutiveErrors = 0;
     private volatile long lastMicLevelEmitMs = 0L;
     private static final int MIC_MAX_CONSECUTIVE_ERRORS = 4;
+    private final Object micLock = new Object();
+    private final AtomicLong micSessionGen = new AtomicLong(0L);
     private Runnable pendingRestartRunnable;
     private final AtomicBoolean audioRecordRunning = new AtomicBoolean(false);
     private volatile AudioRecord audioRecord;
@@ -177,6 +180,14 @@ public class GremlinNativePlugin extends Plugin implements TextToSpeech.OnInitLi
                     public void onError(String utteranceId) {
                         JSObject ev = new JSObject();
                         ev.put("state", "error");
+                        ev.put("id", utteranceId);
+                        notifyListeners("ttsState", ev);
+                    }
+
+                    @Override
+                    public void onStop(String utteranceId, boolean interrupted) {
+                        JSObject ev = new JSObject();
+                        ev.put("state", "stop");
                         ev.put("id", utteranceId);
                         notifyListeners("ttsState", ev);
                     }
@@ -349,6 +360,7 @@ public class GremlinNativePlugin extends Plugin implements TextToSpeech.OnInitLi
 
         String lang = call.getString("lang", "fr-FR");
         String voiceId = call.getString("voiceId", "");
+        if (voiceId == null || voiceId.isEmpty()) voiceId = call.getString("voice", "");
         Double pitchD = call.getDouble("pitch", 1.15);
         Double rateD = call.getDouble("rate", 1.0);
         float pitch = pitchD != null ? Math.max(0.5f, Math.min(2.0f, pitchD.floatValue())) : 1.15f;
@@ -1454,18 +1466,19 @@ public class GremlinNativePlugin extends Plugin implements TextToSpeech.OnInitLi
             micEnergyOnly = energyOnly;
             micConsecutiveErrors = 0;
 
+            final long sessionId = micSessionGen.incrementAndGet();
             boolean useSpeech = !energyOnly && isSpeechRecognitionAvailableSafe();
             if (useSpeech) {
                 micMode = "speech";
                 micListening = true;
-                startSpeechRecognizerOnMain();
+                startSpeechRecognizerOnMain(sessionId);
                 JSObject res = buildMicStatus();
                 res.put("ok", true);
                 call.resolve(res);
             } else if (isAudioRecordAvailableSafe()) {
                 micMode = "ambient";
                 micListening = true;
-                startAudioRecordAmbient();
+                startAudioRecordAmbient(sessionId);
                 JSObject res = buildMicStatus();
                 res.put("ok", true);
                 call.resolve(res);
@@ -1497,12 +1510,14 @@ public class GremlinNativePlugin extends Plugin implements TextToSpeech.OnInitLi
     }
 
     private void cancelPendingMicRestart() {
-        if (pendingRestartRunnable != null) {
-            try {
-                mainHandler.removeCallbacks(pendingRestartRunnable);
-            } catch (Exception ignored) {
+        synchronized (micLock) {
+            if (pendingRestartRunnable != null) {
+                try {
+                    mainHandler.removeCallbacks(pendingRestartRunnable);
+                } catch (Exception ignored) {
+                }
+                pendingRestartRunnable = null;
             }
-            pendingRestartRunnable = null;
         }
     }
 
@@ -1530,17 +1545,23 @@ public class GremlinNativePlugin extends Plugin implements TextToSpeech.OnInitLi
         audioRecord = null;
         if (ar != null) {
             try { ar.stop(); } catch (Exception ignored) {}
-            try { ar.release(); } catch (Exception ignored) {}
         }
         Thread th = audioRecordThread;
         audioRecordThread = null;
         if (th != null && th != Thread.currentThread()) {
             try { th.interrupt(); } catch (Exception ignored) {}
+            try { th.join(350L); } catch (InterruptedException ignored) {
+                Thread.currentThread().interrupt();
+            }
+        }
+        if (ar != null && (th == null || !th.isAlive())) {
+            try { ar.release(); } catch (Exception ignored) {}
         }
     }
 
     private void stopListeningInternal(boolean emitIdle) {
         boolean wasActive = micListening || audioRecordRunning.get() || speechRecognizer != null;
+        micSessionGen.incrementAndGet();
         micListening = false;
         micContinuous = false;
         micMode = "idle";
@@ -1552,25 +1573,29 @@ public class GremlinNativePlugin extends Plugin implements TextToSpeech.OnInitLi
         }
     }
 
-    private void scheduleSpeechRestart(long delayMs) {
-        cancelPendingMicRestart();
-        if (!micListening || !micContinuous || micEnergyOnly) return;
-        pendingRestartRunnable = new Runnable() {
-            @Override
-            public void run() {
-                pendingRestartRunnable = null;
-                if (!micListening || !micContinuous || micEnergyOnly) return;
-                startSpeechRecognizerOnMain();
-            }
-        };
-        mainHandler.postDelayed(pendingRestartRunnable, Math.max(150L, delayMs));
+    private void scheduleSpeechRestart(final long sessionId, long delayMs) {
+        synchronized (micLock) {
+            cancelPendingMicRestart();
+            if (!micListening || !micContinuous || micEnergyOnly || micSessionGen.get() != sessionId) return;
+            pendingRestartRunnable = new Runnable() {
+                @Override
+                public void run() {
+                    synchronized (micLock) {
+                        pendingRestartRunnable = null;
+                    }
+                    if (!micListening || !micContinuous || micEnergyOnly || micSessionGen.get() != sessionId) return;
+                    startSpeechRecognizerOnMain(sessionId);
+                }
+            };
+            mainHandler.postDelayed(pendingRestartRunnable, Math.max(150L, delayMs));
+        }
     }
 
-    private void startSpeechRecognizerOnMain() {
+    private void startSpeechRecognizerOnMain(final long sessionId) {
         mainHandler.post(new Runnable() {
             @Override
             public void run() {
-                if (!micListening || micEnergyOnly) return;
+                if (!micListening || micEnergyOnly || micSessionGen.get() != sessionId) return;
                 Context ctx = getContext();
                 if (ctx == null) {
                     micListening = false;
@@ -1588,27 +1613,28 @@ public class GremlinNativePlugin extends Plugin implements TextToSpeech.OnInitLi
                     speechRecognizer.setRecognitionListener(new RecognitionListener() {
                         @Override
                         public void onReadyForSpeech(Bundle params) {
-                            if (!micListening) return;
+                            if (!micListening || micSessionGen.get() != sessionId) return;
                             micMode = "speech";
                             emitMicState("listening", null, null);
                         }
 
                         @Override
                         public void onBeginningOfSpeech() {
-                            if (!micListening) return;
+                            if (!micListening || micSessionGen.get() != sessionId) return;
                             emitMicState("listening", null, null);
                         }
 
                         @Override
                         public void onRmsChanged(float rmsdB) {
-                            if (!micListening) return;
+                            if (!micListening || micSessionGen.get() != sessionId) return;
+                            if (!Float.isFinite(rmsdB)) return;
                             long now = System.currentTimeMillis();
                             if (now - lastMicLevelEmitMs < 80L) return;
                             lastMicLevelEmitMs = now;
                             double norm = Math.max(0.0, Math.min(1.0, (rmsdB + 2.0) / 12.0));
                             JSObject ev = new JSObject();
-                            ev.put("rms", rmsdB);
-                            ev.put("db", rmsdB);
+                            ev.put("rms", (double) rmsdB);
+                            ev.put("db", (double) rmsdB);
                             ev.put("norm", norm);
                             notifyListeners("micLevel", ev);
                         }
@@ -1619,20 +1645,22 @@ public class GremlinNativePlugin extends Plugin implements TextToSpeech.OnInitLi
 
                         @Override
                         public void onEndOfSpeech() {
-                            if (!micListening) return;
+                            if (!micListening || micSessionGen.get() != sessionId) return;
                             emitMicState("processing", null, null);
                         }
 
                         @Override
                         public void onError(int error) {
-                            if (!micListening) return;
+                            if (!micListening || micSessionGen.get() != sessionId) return;
                             String msg = speechErrorToFrench(error);
                             boolean isTransient = (error == SpeechRecognizer.ERROR_NO_MATCH
-                                || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT);
+                                || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT
+                                || error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY);
                             if (micContinuous && isTransient) {
                                 micConsecutiveErrors++;
                                 if (micConsecutiveErrors <= MIC_MAX_CONSECUTIVE_ERRORS) {
-                                    scheduleSpeechRestart(450L + (long) micConsecutiveErrors * 250L);
+                                    long baseDelay = (error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY) ? 750L : 450L;
+                                    scheduleSpeechRestart(sessionId, baseDelay + (long) micConsecutiveErrors * 250L);
                                     return;
                                 }
                                 stopListeningInternal(false);
@@ -1645,19 +1673,19 @@ public class GremlinNativePlugin extends Plugin implements TextToSpeech.OnInitLi
 
                         @Override
                         public void onResults(Bundle results) {
-                            if (!micListening) return;
+                            if (!micListening || micSessionGen.get() != sessionId) return;
                             micConsecutiveErrors = 0;
                             emitSpeechBundle(results, true);
-                            if (micContinuous && micListening) {
-                                scheduleSpeechRestart(350L);
-                            } else {
+                            if (micContinuous && micListening && micSessionGen.get() == sessionId) {
+                                scheduleSpeechRestart(sessionId, 350L);
+                            } else if (micSessionGen.get() == sessionId) {
                                 stopListeningInternal(true);
                             }
                         }
 
                         @Override
                         public void onPartialResults(Bundle partialResults) {
-                            if (!micListening) return;
+                            if (!micListening || micSessionGen.get() != sessionId) return;
                             emitSpeechBundle(partialResults, false);
                         }
 
@@ -1708,7 +1736,7 @@ public class GremlinNativePlugin extends Plugin implements TextToSpeech.OnInitLi
         notifyListeners("micResult", ev);
     }
 
-    private void startAudioRecordAmbient() {
+    private void startAudioRecordAmbient(final long sessionId) {
         stopAudioRecordAmbient();
         if (!hasRecordAudioPermission()) {
             stopListeningInternal(false);
@@ -1766,7 +1794,7 @@ public class GremlinNativePlugin extends Plugin implements TextToSpeech.OnInitLi
                 short[] buf = new short[frameSamples];
                 try {
                     rec.startRecording();
-                    while (audioRecordRunning.get() && micListening) {
+                    while (audioRecordRunning.get() && micListening && micSessionGen.get() == sessionId) {
                         int read = rec.read(buf, 0, buf.length);
                         if (read <= 0) {
                             if (read < 0) break;
@@ -1821,11 +1849,15 @@ public class GremlinNativePlugin extends Plugin implements TextToSpeech.OnInitLi
                         ambientBaseline = ambientBaseline * 0.94 + norm * 0.06;
                     }
                 } catch (Exception e) {
-                    if (audioRecordRunning.get()) {
+                    if (audioRecordRunning.get() && micSessionGen.get() == sessionId) {
+                        micListening = false;
+                        micMode = "idle";
                         emitMicState("error", "audiorecord_read", "Lecture micro interrompue : " + e.getMessage());
                     }
                 } finally {
-                    audioRecordRunning.set(false);
+                    if (micSessionGen.get() == sessionId) {
+                        audioRecordRunning.set(false);
+                    }
                     try { rec.stop(); } catch (Exception ignored) {}
                     try { rec.release(); } catch (Exception ignored) {}
                     if (audioRecord == rec) audioRecord = null;

@@ -3667,8 +3667,8 @@
       if (typeof this.pushWorkingMemory === 'function') {
         this.pushWorkingMemory(label, 'audio', clamp(0.45 + norm * 0.5, 0.45, 0.95));
       }
-      if (typeof this._logJournal === 'function') {
-        this._logJournal('audio', 'Son ambiant (' + label + ', ' + Math.round(norm * 100) + ' %)' + (wokeUp ? ' — réveil' : ''));
+      if (typeof this._log === 'function') {
+        this._log('audio', '🎙️', 'Son ambiant (' + label + ', ' + Math.round(norm * 100) + ' %)' + (wokeUp ? ' — réveil' : ''));
       }
 
       return {
@@ -4112,7 +4112,7 @@
 
     /** Détecte une intention simple et transparente (sans LLM caché). */
     detectIntent(text) {
-      const low = String(text || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').trim();
+      const low = String(text || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
       if (!low) return 'statement';
       if (/^(bonjour|salut|coucou|bonsoir|hello|hey)\b/.test(low)) return 'greeting';
       if (/\b(merci|bravo|genial|super)\b/.test(low)) return 'thanks';
@@ -4809,8 +4809,8 @@
             includeSeed: attempt % 2 === 1
           });
           if (gen && gen.text) {
-            const rawWords = gen.text.replace(/[.!?…]+$/, '').trim().split(/s+/).filter(Boolean);
-            const hasFiniteVerb = /(suis|es|est|sommes|êtes|sont|ai|as|a|avons|avez|ont|vais|vas|va|vont|fais|fait|font|peux|peut|veux|veut|dois|doit|aime|adore|pense|vois|voit|sens|sent|apprends|apprend|retiens|retient|explore|brille|vibre|illumine|observe|relie|intrigue|reste|semble)/i.test(gen.text);
+            const rawWords = gen.text.replace(/[.!?…]+$/, '').trim().split(/\s+/).filter(Boolean);
+            const hasFiniteVerb = /\b(suis|es|est|sommes|êtes|sont|ai|as|a|avons|avez|ont|vais|vas|va|vont|fais|fait|font|peux|peut|veux|veut|dois|doit|aime|adore|pense|vois|voit|sens|sent|apprends|apprend|retiens|retient|explore|brille|vibre|illumine|observe|relie|intrigue|reste|semble)\b/i.test(gen.text);
             let finalTxt = gen.text;
             if (!hasFiniteVerb && rawWords.length >= 2 && rawWords.length <= 5) {
               const phrase = gen.text.replace(/[.!?…]+$/, '').trim();
@@ -6708,7 +6708,11 @@
               try {
                 this._nativePlugin.addListener('ttsState', (ev) => {
                   if (ev && ev.state === 'start') this._setSpeaking(true);
-                  else if (ev && (ev.state === 'done' || ev.state === 'error' || ev.state === 'stop')) this._setSpeaking(false);
+                  else if (ev && (ev.state === 'done' || ev.state === 'error' || ev.state === 'stop')) {
+                    clearTimeout(this._speakTimer);
+                    this._speakTimer = null;
+                    this._setSpeaking(false);
+                  }
                 });
               } catch (e) {}
             }
@@ -6863,9 +6867,17 @@
           this._setSpeaking(true);
           const estMs = Math.max(900, Math.min(12000, Math.round((clean.length * 68) / rate) + 500));
           this._speakTimer = setTimeout(() => this._setSpeaking(false), estMs);
-          await this._nativePlugin.speak({ text: clean, lang, rate, pitch, voice: voiceURI });
-          return { ok: true, backend: 'android-native' };
+          const natRes = await this._nativePlugin.speak({ text: clean, lang, rate, pitch, voiceId: voiceURI, voice: voiceURI });
+          if (natRes && natRes.spoken === false) {
+            clearTimeout(this._speakTimer);
+            this._speakTimer = null;
+            this._setSpeaking(false);
+          } else {
+            return { ok: true, backend: 'android-native' };
+          }
         } catch (e) {
+          clearTimeout(this._speakTimer);
+          this._speakTimer = null;
           this._setSpeaking(false);
         }
       }
@@ -6958,6 +6970,8 @@
       this._resumeTimer = null;
       this._webRestartTimer = null;
       this._resumeAfterTTS = false;
+      this._pendingStartAfterTTS = false;
+      this._webEmitEvents = false;
       this._ttsSpeaking = false;
       this._ttsEndedAt = 0;
       this._lastTTSText = '';
@@ -7050,9 +7064,9 @@
       return String(text || '')
         .toLowerCase()
         .normalize('NFD')
-        .replace(/[̀-ͯ]/g, '')
-        .replace(/[^a-z0-9s]/g, ' ')
-        .replace(/s+/g, ' ')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/[^a-z0-9\s]/g, ' ')
+        .replace(/\s+/g, ' ')
         .trim();
     }
 
@@ -7106,16 +7120,18 @@
         this._ttsEndedAt = now;
         if (this.state === 'paused_tts') {
           if (this._resumeTimer) { clearTimeout(this._resumeTimer); this._resumeTimer = null; }
-          if (this._resumeAfterTTS && (this.continuous || this.mode === 'ambient')) {
+          if (this._resumeAfterTTS && (this.continuous || this.mode === 'ambient' || this._pendingStartAfterTTS)) {
             this._resumeTimer = setTimeout(() => {
               this._resumeTimer = null;
               if (this.state === 'paused_tts' && !this._ttsSpeaking && this._wantListening) {
                 this._resumeAfterTTS = false;
+                this._pendingStartAfterTTS = false;
                 this._startBackendOnly();
               }
             }, this.echoCooldownMs);
           } else {
             this._resumeAfterTTS = false;
+            this._pendingStartAfterTTS = false;
             this._wantListening = false;
             this._setState('idle');
           }
@@ -7149,7 +7165,7 @@
     }
 
     processTranscript(text, isFinal, meta) {
-      const clean = String(text || '').replace(/s+/g, ' ').trim();
+      const clean = String(text || '').replace(/\s+/g, ' ').trim();
       if (!clean) return { accepted: false, reason: 'empty' };
       const now = (meta && Number.isFinite(meta.now)) ? meta.now : this._now();
       if (this.isLikelyEcho(clean, now)) {
@@ -7204,8 +7220,10 @@
         this._attachNativeListeners();
         try {
           const st = typeof this._nativePlugin.micStatus === 'function' ? await this._nativePlugin.micStatus() : { hasPermission: true };
+          if (!this._wantListening) return { ok: false, cancelled: true };
           if (st && st.hasPermission === false && typeof this._nativePlugin.requestMicPermission === 'function') {
             const req = await this._nativePlugin.requestMicPermission();
+            if (!this._wantListening) return { ok: false, cancelled: true };
             if (!req || req.hasPermission === false) {
               this._wantListening = false;
               this._setState('error', { error: 'Permission microphone refusée' });
@@ -7217,6 +7235,12 @@
             continuous: this.continuous,
             energyOnly: this.mode === 'ambient'
           });
+          if (!this._wantListening) {
+            if (typeof this._nativePlugin.stopListening === 'function') {
+              try { this._nativePlugin.stopListening(); } catch (e) {}
+            }
+            return { ok: false, cancelled: true };
+          }
           if (!res || res.ok === false) {
             const err = (res && res.error) || 'Impossible de démarrer le micro';
             this._wantListening = false;
@@ -7291,6 +7315,7 @@
             return;
           }
           this._wantListening = false;
+          this._stopWebAudioOnly();
           const map = {
             'not-allowed': 'Permission microphone refusée',
             'service-not-allowed': 'Service vocal refusé par le navigateur',
@@ -7334,6 +7359,7 @@
       if (typeof navigator === 'undefined' || !navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== 'function') {
         return { ok: false, error: 'Microphone Web Audio indisponible' };
       }
+      this._webEmitEvents = !!emitEvents;
       if (this._webStream) return { ok: true };
       const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
       if (!this._wantListening) {
@@ -7346,6 +7372,7 @@
         return { ok: false, error: 'AudioContext indisponible' };
       }
       const ctx = new AC();
+      if (ctx.state === 'suspended' && typeof ctx.resume === 'function') ctx.resume().catch(() => {});
       const src = ctx.createMediaStreamSource(stream);
       const analyser = ctx.createAnalyser();
       analyser.fftSize = 1024;
@@ -7373,7 +7400,7 @@
         const norm = clamp((db + 55) / 50, 0, 1);
         const zcr = zc / buf.length;
         this.processLevel({ rms, peak, db, norm, zcr });
-        if (emitEvents) {
+        if (this._webEmitEvents) {
           const now = this._now();
           const thr = Math.max(0.42, this._webBaseline + 0.24);
           if (norm > thr && (now - this._webLastSoundEventAt) > 1200) {
@@ -7442,6 +7469,7 @@
       this.lastError = '';
       if (this.pauseOnTTS && this._ttsSpeaking) {
         this._resumeAfterTTS = true;
+        this._pendingStartAfterTTS = true;
         this._setState('paused_tts', { message: 'En attente de fin de parole…' });
         return { ok: true, state: 'paused_tts' };
       }
@@ -7451,6 +7479,7 @@
     async stop() {
       this._wantListening = false;
       this._resumeAfterTTS = false;
+      this._pendingStartAfterTTS = false;
       if (this._resumeTimer) { clearTimeout(this._resumeTimer); this._resumeTimer = null; }
       this._stopBackendOnly();
       this._setState('idle');
@@ -8714,7 +8743,7 @@
         w = w.replace(/-(?:moi|toi|nous|vous|lui|leur|en|y)$/i, '');
         const key = canonicalTopicKey(w);
         if (key.length < 4) continue;
-        if (CURIOSITY_FR_STOPWORDS.has(key) || /^(?:parle|dis|raconte|explique|donne|montre|cherche|trouve)/.test(key)) continue;
+        if (CURIOSITY_FR_STOPWORDS.has(key) || /^(?:parle|dis|raconte|explique|donne|montre|cherche|trouve)\b/.test(key)) continue;
         const wasUnknown = preKnown ? !preKnown.has(key) : !this.engine.sequence.tokenToId.has(key);
         const prio = wasUnknown ? 1.55 : 1.05;
         const reason = wasUnknown
