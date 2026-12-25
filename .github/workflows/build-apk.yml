@@ -153,12 +153,12 @@ jobs:
           {
             echo "APK Android de **NeuroCore v1.17.1** (versionCode 19), compilé automatiquement par GitHub Actions."
             echo
-            echo "**Correctifs qualité v1.17.1 (depuis v1.17.0) :**
+            echo "**Correctifs qualité v1.17.1 (depuis v1.17.0) :**"
             echo "- **Correction critique dictée micro & parole libre** : réparation des expressions régulières corrompues (\\s+ et \\b) qui supprimaient les lettres « s » des phrases dictées et empêchaient la détection des verbes conjugués."
             echo "- **Stabilité Android native (GremlinNativePlugin)** : identifiant de session micro contre les courses démarrage/arrêt, protection NaN sur onRmsChanged, backoff ERROR_RECOGNIZER_BUSY, arrêt AudioRecord sans double release, sélection de voix Android (voiceId/voice) et callback TTS onStop."
             echo "- **Interface mobile & plein écran** : correction de la classe .portal-open/.chat-open en plein écran, repositionnement du toast en bas d'écran (ne masque plus l'en-tête), garde anti-double-clic micro et reprise single-shot après fin de parole TTS."
             echo
-            echo "**Inclus depuis v1.17.0 :**""
+            echo "**Inclus depuis v1.17.0 :**"
             echo "- **Mise à jour directe par-dessus v1.16.0** : même clé de signature fixe (aucune désinstallation, aucune perte de mémoire)."
             echo "- **Écoute par le microphone du téléphone (OFF par défaut)** : permission Android `RECORD_AUDIO` à la demande, reconnaissance vocale française native (`SpeechRecognizer` + repli `AudioRecord` énergie sonore ambiante) et repli navigateur Web Speech / Web Audio."
             echo "- **Deux modes d'écoute** : *Dialogue vocal* (dictée française injectée directement dans le Gremlin SNN avec apprentissage STDP/STC) et *Écoute ambiante* (réaction locale au volume et aux pics sonores sans STT, 100 % hors ligne)."
