@@ -187,7 +187,7 @@ Le workflow `.github/workflows/build-apk.yml` compile l'APK Android directement 
 - Release **[NeuroCore v1.1.0 — APK Android](https://github.com/philippe015/neurocore/releases/tag/android-v1.1.0)** : touchez `neurocore-v1.1.0-debug.apk` pour le télécharger, puis ouvrez-le pour l'installer. Le fichier `neurocore-v1.1.0-debug.apk.sha256` donne son empreinte SHA-256.
 - Ou dans l'onglet **Actions** du dépôt, ouvrez la dernière exécution « Build Android APK » et téléchargez l'artefact `neurocore-v1.1.0-debug-apk` (archive zip à décompresser, conservée 30 jours).
 
-Le dépôt étant privé, il faut être connecté au compte GitHub `philippe015`.
+Le dépôt est public : le site de présentation est en ligne sur https://philippe015.github.io/neurocore/ et l’APK se télécharge sans connexion.
 
 **Quand le build se lance :** à chaque push sur `main` qui modifie `www/`, `neurocore.js`, `bench.js`, `package.json`, `package-lock.json`, `capacitor.config.json`, `scripts/` ou le workflow lui-même ; à chaque push d'un tag `v*` ; ou manuellement depuis **Actions > Build Android APK > Run workflow**.
 

@@ -17,4 +17,6 @@ python3 -m http.server 8000 --bind 127.0.0.1
 
 Puis ouvrir `http://127.0.0.1:8000`.
 
-Aucune dépendance, aucun cookie, aucun traceur.
+Aucune dépendance, aucun cookie, aucun formulaire.
+
+Le compteur de visites global utilise l’API publique Abacus (https://abacus.jasoncameron.dev, namespace philippe015-neurocore, clé visits). Il s’incrémente une fois par session navigateur (sessionStorage) et se contente de lire le total lors d’un rechargement dans la même session. Aucun cookie n’est déposé.

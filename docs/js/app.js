@@ -284,3 +284,75 @@
 
   window.addEventListener("beforeunload", () => cancelAnimationFrame(raf));
 })();
+
+(function () {
+  var badge = document.getElementById("visit-counter");
+  if (!badge) return;
+
+  var SESSION_KEY = "neurocore-visit-counted";
+  var BASE = "https://abacus.jasoncameron.dev";
+  var NS = "philippe015-neurocore";
+  var KEY = "visits";
+  var TIMEOUT_MS = 5000;
+
+  function formatVisits(n) {
+    var formatted = new Intl.NumberFormat("fr-FR").format(n);
+    return formatted + (n === 1 ? " visite" : " visites");
+  }
+
+  function showCount(n) {
+    badge.dataset.state = "ok";
+    badge.textContent = formatVisits(n);
+  }
+
+  function showUnavailable() {
+    badge.dataset.state = "unavailable";
+    badge.textContent = "Compteur indisponible";
+  }
+
+  function alreadyCounted() {
+    try {
+      return sessionStorage.getItem(SESSION_KEY) === "1";
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function markCounted() {
+    try {
+      sessionStorage.setItem(SESSION_KEY, "1");
+    } catch (e) {}
+  }
+
+  function request(path) {
+    var controller = new AbortController();
+    var timer = setTimeout(function () { controller.abort(); }, TIMEOUT_MS);
+    return fetch(BASE + path, {
+      method: "GET",
+      mode: "cors",
+      credentials: "omit",
+      cache: "no-store",
+      signal: controller.signal
+    }).then(function (res) {
+      clearTimeout(timer);
+      if (!res.ok) throw new Error("counter http " + res.status);
+      return res.json();
+    }).then(function (data) {
+      var n = data && data.value;
+      if (typeof n !== "number" || !isFinite(n) || n < 0) throw new Error("counter value");
+      return n;
+    }).catch(function (err) {
+      clearTimeout(timer);
+      throw err;
+    });
+  }
+
+  var seen = alreadyCounted();
+  var path = (seen ? "/get/" : "/hit/") + NS + "/" + KEY;
+  request(path).then(function (n) {
+    if (!seen) markCounted();
+    showCount(n);
+  }).catch(function () {
+    showUnavailable();
+  });
+})();
