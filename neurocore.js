@@ -6139,10 +6139,11 @@
       if (m) { try { topic = decodeURIComponent(m[2]).replace(/_/g, ' '); } catch (e) { topic = m[2]; } }
       if (!topic) throw new Error('Sujet Wikipédia vide.');
       const maxLinks = o.maxLinks || 60;
+      const maxChars = clamp(Number(o.maxChars) || 4500, 800, 12000);
       const data = await this._wikiApi(lang, {
         action: 'query', redirects: '1', prop: 'extracts|info|links|pageimages', inprop: 'url',
         piprop: 'thumbnail|original', pithumbsize: '320',
-        explaintext: '1', exsectionformat: 'plain', plnamespace: '0', pllimit: String(maxLinks),
+        explaintext: '1', exchars: String(maxChars), exsectionformat: 'plain', plnamespace: '0', pllimit: String(maxLinks),
         titles: topic
       }, o);
       const page = data && data.query && data.query.pages && data.query.pages[0];
@@ -6671,6 +6672,8 @@
       this.voices = [];
       this._audioCtx = null;
       this._speakTimer = null;
+      this._speakSeq = 0;
+      this._activeUtteranceId = '';
       this._nativeListenerAttached = false;
       this._nativePlugin = o.nativePlugin || this._detectNativePlugin();
       this._initPromise = this._init();
@@ -6707,10 +6710,18 @@
               this._nativeListenerAttached = true;
               try {
                 this._nativePlugin.addListener('ttsState', (ev) => {
-                  if (ev && ev.state === 'start') this._setSpeaking(true);
-                  else if (ev && (ev.state === 'done' || ev.state === 'error' || ev.state === 'stop')) {
+                  if (!ev) return;
+                  const evId = typeof ev.id === 'string' ? ev.id : '';
+                  if (ev.state === 'start') {
+                    if (evId && !this._activeUtteranceId) this._activeUtteranceId = evId;
+                    if (!evId || !this._activeUtteranceId || evId === this._activeUtteranceId) {
+                      this._setSpeaking(true);
+                    }
+                  } else if (ev.state === 'done' || ev.state === 'error' || ev.state === 'stop') {
+                    if (evId && this._activeUtteranceId && evId !== this._activeUtteranceId) return;
                     clearTimeout(this._speakTimer);
                     this._speakTimer = null;
+                    this._activeUtteranceId = '';
                     this._setSpeaking(false);
                   }
                 });
@@ -6836,6 +6847,8 @@
     }
 
     stop() {
+      this._speakSeq++;
+      this._activeUtteranceId = '';
       clearTimeout(this._speakTimer);
       this._speakTimer = null;
       if (this.backend === 'android-native' && this._nativePlugin && typeof this._nativePlugin.stop === 'function') {
@@ -6863,22 +6876,35 @@
 
       // 1. Android natif
       if (this.backend === 'android-native' && this._nativePlugin && typeof this._nativePlugin.speak === 'function') {
+        const mySeq = ++this._speakSeq;
         try {
           this._setSpeaking(true);
           const estMs = Math.max(900, Math.min(12000, Math.round((clean.length * 68) / rate) + 500));
-          this._speakTimer = setTimeout(() => this._setSpeaking(false), estMs);
+          this._speakTimer = setTimeout(() => {
+            if (this._speakSeq !== mySeq) return;
+            this._activeUtteranceId = '';
+            this._setSpeaking(false);
+          }, estMs);
           const natRes = await this._nativePlugin.speak({ text: clean, lang, rate, pitch, voiceId: voiceURI, voice: voiceURI });
+          if (this._speakSeq !== mySeq) return { ok: true, superseded: true, backend: 'android-native' };
+          if (natRes && typeof natRes.id === 'string' && natRes.id) {
+            this._activeUtteranceId = natRes.id;
+          }
           if (natRes && natRes.spoken === false) {
             clearTimeout(this._speakTimer);
             this._speakTimer = null;
+            this._activeUtteranceId = '';
             this._setSpeaking(false);
           } else {
-            return { ok: true, backend: 'android-native' };
+            return { ok: true, backend: 'android-native', id: this._activeUtteranceId };
           }
         } catch (e) {
-          clearTimeout(this._speakTimer);
-          this._speakTimer = null;
-          this._setSpeaking(false);
+          if (this._speakSeq === mySeq) {
+            clearTimeout(this._speakTimer);
+            this._speakTimer = null;
+            this._activeUtteranceId = '';
+            this._setSpeaking(false);
+          }
         }
       }
 
@@ -6995,6 +7021,7 @@
       this._reconnecting = false;
       this._jsReconnectTimer = null;
       this._jsReconnectUsed = false;
+      this._ttsWatchdogTimer = null;
 
       this._detectBackend();
     }
@@ -7145,12 +7172,23 @@
 
       if (speaking) {
         if (this._resumeTimer) { clearTimeout(this._resumeTimer); this._resumeTimer = null; }
+        if (this._jsReconnectTimer) { clearTimeout(this._jsReconnectTimer); this._jsReconnectTimer = null; }
+        if (this._ttsWatchdogTimer) { clearTimeout(this._ttsWatchdogTimer); this._ttsWatchdogTimer = null; }
+        this._reconnecting = false;
         if (this.pauseOnTTS && (this.state === 'listening' || this.state === 'processing' || this._wantListening)) {
           this._resumeAfterTTS = true;
           this._stopBackendOnly();
           this._setState('paused_tts', { message: 'En pause pendant la parole' });
+          // Garde-fou anti-blocage si le moteur TTS Android n'envoie jamais onDone
+          this._ttsWatchdogTimer = setTimeout(() => {
+            this._ttsWatchdogTimer = null;
+            if (this._ttsSpeaking && this.state === 'paused_tts') {
+              this.notifyTTSState(false);
+            }
+          }, 14000);
         }
       } else {
+        if (this._ttsWatchdogTimer) { clearTimeout(this._ttsWatchdogTimer); this._ttsWatchdogTimer = null; }
         this._ttsEndedAt = now;
         if (this.state === 'paused_tts') {
           if (this._resumeTimer) { clearTimeout(this._resumeTimer); this._resumeTimer = null; }
@@ -7261,7 +7299,8 @@
           if (ev.lastNativeEvent) this.diagnostics.lastNativeEvent = String(ev.lastNativeEvent);
           if (ev.rmsSeen !== undefined) this.diagnostics.rmsSeen = !!ev.rmsSeen;
           if (ev.code) this.diagnostics.lastErrorCode = String(ev.code);
-          if (this.state === 'paused_tts' && ev.state === 'idle') return;
+          // Pendant la parole TTS (paused_tts), ignorer tous les événements natifs tardifs (idle, reconnecting, error…)
+          if (this.state === 'paused_tts' || (this.pauseOnTTS && this._ttsSpeaking)) return;
           const code = ev.code ? String(ev.code) : '';
           if (/^reconnecting_(10|11)$/.test(code)) {
             this._reconnecting = true;
@@ -7638,6 +7677,7 @@
       this._wantListening = false;
       this._reconnecting = false;
       if (this._jsReconnectTimer) { clearTimeout(this._jsReconnectTimer); this._jsReconnectTimer = null; }
+      if (this._ttsWatchdogTimer) { clearTimeout(this._ttsWatchdogTimer); this._ttsWatchdogTimer = null; }
       this._resumeAfterTTS = false;
       this._pendingStartAfterTTS = false;
       this._lastPartialText = '';
@@ -9357,11 +9397,37 @@
         if (fp) this._markFingerprint(fp);
         if (candidate.reasonType !== 'random') this.stepsSinceRandom++;
 
-        // 2. Apprentissage texte STDP + synchronisation WebLearner & Gremlin
+        // 2. Apprentissage texte STDP découpé par lots asynchrones (0 gel UI / micro sur mobile)
+        const yieldFrame = () => new Promise(r => setTimeout(r, 0));
+        const maxLearnTokens = clamp(Number(o.maxLearnTokens) || 140, 24, 320);
+        const allTokens = SequenceLearner.tokenize(art.text);
+        const learnTokens = allTokens.length > maxLearnTokens ? allTokens.slice(0, maxLearnTokens) : allTokens;
+        const evalTokens = learnTokens.length > 80 ? learnTokens.slice(0, 80) : learnTokens;
+        const epochs = clamp(o.epochs || 2, 1, 4);
+        const chunkSize = 20;
+
         const vocabBefore = this.engine.sequence.tokenToId.size;
-        const evBefore = this.engine.sequence.evaluate(art.text);
-        const learnRes = this.engine.sequence.learnSequence(art.text, { epochs: clamp(o.epochs || 2, 1, 4) });
-        const evAfter = this.engine.sequence.evaluate(art.text);
+        const evBefore = this.engine.sequence.evaluate(evalTokens);
+        await yieldFrame();
+        if (signal && signal.aborted) throw abortError();
+
+        let totalProcessed = 0;
+        let lastMeanSurprise = evBefore ? evBefore.meanSurprise : 0.7;
+        for (let ep = 0; ep < epochs; ep++) {
+          for (let off = 0; off < learnTokens.length; off += chunkSize) {
+            if (signal && signal.aborted) throw abortError();
+            // Chevauchement de 2 tokens pour préserver les transitions STDP entre lots
+            const startIdx = off > 0 ? Math.max(0, off - 2) : 0;
+            const slice = learnTokens.slice(startIdx, off + chunkSize);
+            const rChunk = this.engine.sequence.learnSequence(slice, { epochs: 1 });
+            totalProcessed += rChunk.tokensProcessed || slice.length;
+            if (Number.isFinite(rChunk.meanSurprise)) lastMeanSurprise = rChunk.meanSurprise;
+            await yieldFrame();
+          }
+        }
+        if (signal && signal.aborted) throw abortError();
+        const learnRes = { tokensProcessed: totalProcessed, meanSurprise: lastMeanSurprise };
+        const evAfter = this.engine.sequence.evaluate(evalTokens);
         const vocabAfter = this.engine.sequence.tokenToId.size;
         const wordsCount = learnRes.tokensProcessed || Math.max(0, vocabAfter - vocabBefore);
         const pageRes = {

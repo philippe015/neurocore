@@ -1700,10 +1700,13 @@ public class GremlinNativePlugin extends Plugin implements TextToSpeech.OnInitLi
         }
         Thread th = audioRecordThread;
         audioRecordThread = null;
+        boolean onMain = (Looper.myLooper() == Looper.getMainLooper());
         if (th != null && th != Thread.currentThread()) {
             try { th.interrupt(); } catch (Exception ignored) {}
-            try { th.join(350L); } catch (InterruptedException ignored) {
-                Thread.currentThread().interrupt();
+            if (!onMain) {
+                try { th.join(150L); } catch (InterruptedException ignored) {
+                    Thread.currentThread().interrupt();
+                }
             }
         }
         if (ar != null && (th == null || !th.isAlive())) {

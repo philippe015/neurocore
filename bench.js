@@ -2762,6 +2762,97 @@ async function test27() {
   console.log('');
 }
 
+
+/* ---------------------------------------------------------------------------
+ * TEST 28 : NeuroCore v1.17.4 — Stress Curiosité + Micro continu + TTS
+ *           (apprentissage SNN asynchrone sans gel, protection paused_tts,
+ *            filtrage des anciens callbacks TTS onStop)
+ * --------------------------------------------------------------------------- */
+async function test28() {
+  console.log('--- TEST 28 : v1.17.4 (Stress Curiosité + Micro continu + TTS anti-blocage) ---');
+  const t0 = Date.now();
+  const { GremlinMic, GremlinVoice } = NeuroCore;
+
+  // 1. Apprentissage Curiosité sur long article Wikipédia (30 Ko) sans gel synchrone du thread principal
+  const eng = new NeuroCoreEngine({ seed: 1174 });
+  const longSents = [];
+  for (let i = 0; i < 160; i++) {
+    longSents.push('La physique quantique relie les particules élémentaires aux champs modernes numéro ' + i + '.');
+  }
+  let maxLag = 0;
+  let lastT = Date.now();
+  const lagInt = setInterval(() => {
+    const now = Date.now();
+    const lag = now - lastT - 15;
+    if (lag > maxLag) maxLag = lag;
+    lastT = now;
+  }, 15);
+  const expRes = await eng.curiosity.exploreNext({
+    manual: true,
+    topic: 'Physique quantique',
+    learnImages: false,
+    fetchArticle: async () => ({
+      title: 'Physique quantique',
+      url: 'https://fr.wikipedia.org/wiki/Physique_quantique',
+      text: longSents.join('\n'),
+      sentences: longSents,
+      links: ['Atome', 'Photon'],
+      images: [],
+      lang: 'fr'
+    })
+  });
+  await new Promise(r => setTimeout(r, 25));
+  clearInterval(lagInt);
+  const noFreezeOk = expRes.ok && maxLag < 500 && !eng.curiosity.running;
+
+  // 2. reconnecting_11 et error natifs tardifs pendant paused_tts NE cassent PAS la reprise micro
+  const listeners = {};
+  let starts = 0;
+  const mockNat = {
+    micStatus: async () => ({ available: true, hasPermission: true, recognitionAvailable: true }),
+    startListening: async () => { starts++; return { ok: true, mode: 'speech' }; },
+    stopListening: async () => ({ ok: true }),
+    addListener: (ev, fn) => { listeners[ev] = fn; }
+  };
+  const mic = new GremlinMic({ nativePlugin: mockNat, mode: 'dialogue', continuous: true, pauseOnTTS: true, echoCooldownMs: 200 });
+  await mic.start(); // starts = 1
+  mic.notifyTTSState(true, 'Découverte Wikipédia : Physique quantique');
+  listeners.micState({ state: 'listening', code: 'reconnecting_11', message: 'Reconnexion vocale…' });
+  listeners.micState({ state: 'error', code: 'speech_8', message: 'Service vocal occupé' });
+  const stillPaused = mic.state === 'paused_tts' && mic._wantListening === true;
+  mic.notifyTTSState(false, 'Découverte Wikipédia : Physique quantique');
+  await new Promise(r => setTimeout(r, 260));
+  const resumedCleanly = mic.state === 'listening' && starts === 2 && !mic.getStatus().reconnecting;
+  await mic.stop();
+
+  // 3. GremlinVoice filtre les callbacks ttsState 'stop' d'un ancien énoncé
+  const ttsListeners = {};
+  let uttCounter = 0;
+  const mockTTS = {
+    isAvailable: async () => ({ available: true }),
+    getVoices: async () => ({ voices: [] }),
+    speak: async () => ({ spoken: true, id: 'utt-' + (++uttCounter) }),
+    stop: async () => ({ stopped: true }),
+    addListener: (ev, fn) => { ttsListeners[ev] = fn; }
+  };
+  const gv = new GremlinVoice({ nativePlugin: mockTTS });
+  await gv.ready();
+  await gv.speak('Réponse dialogue vocal');
+  await gv.speak('Annonce découverte Curiosité');
+  ttsListeners.ttsState({ state: 'stop', id: 'utt-1' });
+  const ignoredStaleStop = gv.speaking === true;
+  ttsListeners.ttsState({ state: 'done', id: 'utt-2' });
+  const endedCurrent = gv.speaking === false;
+  gv.stop();
+
+  const elapsedMs = Date.now() - t0;
+  console.log('  maxLag=' + maxLag + 'ms | stillPaused=' + stillPaused + ' | resumed=' + resumedCleanly + ' | ttsIdFilter=' + (ignoredStaleStop && endedCurrent) + ' (' + elapsedMs + ' ms)');
+  check('Apprentissage Curiosité découpé en lots asynchrones (0 gel UI, maxLag < 500 ms)', noFreezeOk);
+  check('Protection paused_tts contre reconnecting_11 et speech_8 tardifs + reprise auto', stillPaused && resumedCleanly);
+  check('GremlinVoice filtre les callbacks ttsState obsolètes par utteranceId', ignoredStaleStop && endedCurrent);
+  console.log('');
+}
+
 test7().then(async () => {
   test8();
   await test9();
@@ -2783,8 +2874,9 @@ test7().then(async () => {
   await test25();
   await test26();
   await test27();
+  await test28();
   console.log('====================================================================');
-  console.log('  RÉSULTAT GLOBAL : ' + (allPassed ? 'TOUS LES BENCHMARKS RÉUSSIS (27/27)' : 'CERTAINS TESTS ONT ÉCHOUÉ'));
+  console.log('  RÉSULTAT GLOBAL : ' + (allPassed ? 'TOUS LES BENCHMARKS RÉUSSIS (28/28)' : 'CERTAINS TESTS ONT ÉCHOUÉ'));
   console.log('====================================================================');
   process.exit(allPassed ? 0 : 1);
 }).catch((e) => {
