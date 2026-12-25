@@ -1130,6 +1130,10 @@
   .mic-vu-label { font-family: var(--mono); font-size: 11px; color: var(--muted); min-width: 34px; text-align: right; }
   .mic-transcript { font-size: 12px; line-height: 1.38; color: #e2e8f0; background: rgba(11, 15, 20, 0.72); border: 1px solid rgba(148, 163, 184, 0.18); border-radius: 9px; padding: 7px 9px; min-height: 34px; word-break: break-word; }
   .mic-transcript.interim { color: #bae6fd; font-style: italic; }
+  .mic-transcript.warn { color: #fcd34d; border-color: rgba(245, 158, 11, 0.45); background: rgba(245, 158, 11, 0.10); }
+  .mic-reply { font-size: 12px; line-height: 1.36; color: #7dd3fc; background: rgba(56, 189, 248, 0.08); border: 1px solid rgba(56, 189, 248, 0.22); border-radius: 9px; padding: 6px 9px; word-break: break-word; display: none; }
+  .mic-reply.show { display: block; }
+  .mic-diag { font-family: var(--mono); font-size: 11px; color: var(--muted); line-height: 1.3; word-break: break-word; }
   .mic-opts { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; }
   .fs-mic-bar { display: none; flex-direction: column; gap: 5px; width: min(94vw, 460px); padding: 8px 11px; border-radius: 13px; margin-bottom: 6px; pointer-events: auto; }
   .fs-mic-bar.open { display: flex; }
@@ -1293,6 +1297,7 @@
         <div class="mic-card" id="gremlinMicCard" aria-label="Écoute par le microphone">
           <div class="mic-head">
             <button class="btn btn-sm btn-primary" id="btnGremlinMicToggle" type="button" aria-pressed="false">🎙️ Écouter</button>
+            <button class="btn btn-sm" id="btnGremlinMicIntent" type="button" title="Ouvre la fenêtre de dictée vocale Android">🗣️ Dictée système</button>
             <span class="badge" id="gremlinMicStatusBadge">Micro : inactif</span>
             <select id="selGremlinMicMode" aria-label="Mode d'écoute microphone">
               <option value="dialogue" selected>Dialogue vocal (FR)</option>
@@ -1303,7 +1308,9 @@
             <div class="mic-vu-track"><div class="mic-vu-fill" id="gremlinMicVuFill"></div></div>
             <span class="mic-vu-label" id="gremlinMicVuLabel">0 %</span>
           </div>
-          <div class="mic-transcript" id="gremlinMicTranscript" aria-live="polite">Micro en veille. Touche « 🎙️ Écouter » pour parler au Gremlin.</div>
+          <div class="mic-transcript" id="gremlinMicTranscript" aria-live="polite">Micro en veille. Touche « 🎙️ Écouter » ou « 🗣️ Dictée système » pour parler au Gremlin.</div>
+          <div class="mic-reply" id="gremlinMicReply" aria-live="polite"></div>
+          <div class="mic-diag" id="gremlinMicDiag">Moteur : détection…</div>
           <div class="mic-opts">
             <label class="check-tap hint" style="margin:0;"><input id="chkGremlinMicContinuous" type="checkbox"><span>Écoute continue</span></label>
             <label class="check-tap hint" style="margin:0;"><input id="chkGremlinMicPauseTTS" type="checkbox" checked><span>Pause auto pendant la parole</span></label>
@@ -9049,11 +9056,26 @@ brain.importBrain(sauvegarde);</pre>
       this.lastTranscript = '';
       this.lastInterim = '';
       this.level = 0;
+      this.actualMode = 'idle';
+      this.diagnostics = {
+        recognitionAvailable: null,
+        onDeviceAvailable: null,
+        intentAvailable: null,
+        audioRecordAvailable: null,
+        speechFallback: false,
+        lastNativeEvent: 'idle',
+        lastErrorCode: '',
+        rmsSeen: false
+      };
+      this._lastPartialText = '';
+      this._lastPartialAt = 0;
+      this._finalEmittedForTurn = false;
 
       this.onStateChange = typeof o.onStateChange === 'function' ? o.onStateChange : null;
       this.onLevel = typeof o.onLevel === 'function' ? o.onLevel : null;
       this.onTranscript = typeof o.onTranscript === 'function' ? o.onTranscript : null;
       this.onSoundEvent = typeof o.onSoundEvent === 'function' ? o.onSoundEvent : null;
+      this.onEchoDropped = typeof o.onEchoDropped === 'function' ? o.onEchoDropped : null;
       this._now = typeof o.now === 'function' ? o.now : () => Date.now();
       this._voice = o.voice || null;
 
@@ -9114,10 +9136,19 @@ brain.importBrain(sauvegarde);</pre>
       return 'Micro indisponible dans ce navigateur';
     }
 
+    getDiagnostics() {
+      return Object.assign({}, this.diagnostics, {
+        backend: this.backend,
+        actualMode: this.actualMode,
+        echoDroppedCount: this._echoDroppedCount
+      });
+    }
+
     getStatus() {
       return {
         state: this.state,
         mode: this.mode,
+        actualMode: this.actualMode,
         continuous: this.continuous,
         pauseOnTTS: this.pauseOnTTS,
         lang: this.lang,
@@ -9128,7 +9159,8 @@ brain.importBrain(sauvegarde);</pre>
         lastTranscript: this.lastTranscript,
         lastInterim: this.lastInterim,
         lastError: this.lastError,
-        echoDroppedCount: this._echoDroppedCount
+        echoDroppedCount: this._echoDroppedCount,
+        diagnostics: this.getDiagnostics()
       };
     }
 
@@ -9181,21 +9213,26 @@ brain.importBrain(sauvegarde);</pre>
       if (!refText || !refEndedAt) return false;
       const dt = now - refEndedAt;
       if (dt < 0 || dt > (this.echoCooldownMs + 2200)) return false;
-      if (dt < Math.min(350, this.echoCooldownMs)) return true;
+      if (dt < Math.min(250, this.echoCooldownMs)) return true;
 
       const refNorm = GremlinMic.normalizeEchoText(refText);
       if (!refNorm) return false;
       if (norm === refNorm) return true;
-      if (norm.length >= 6 && (refNorm.includes(norm) || norm.includes(refNorm))) return true;
+
+      // Ne jamais rejeter une réponse courte courante (« bonjour », « salut », « oui », « non », « merci », « coucou », « ça va »)
+      const shortReplyWhitelist = /^(oui|non|bonjour|salut|coucou|bonsoir|merci|ca va|super|ok|d accord|bravo|stop|dors)$/;
+      if (shortReplyWhitelist.test(norm) && dt >= Math.min(250, this.echoCooldownMs)) return false;
+
+      if (norm.length >= 10 && (refNorm.includes(norm) || norm.includes(refNorm))) return true;
 
       const a = norm.split(' ').filter(w => w.length >= 2);
       const bSet = new Set(refNorm.split(' ').filter(w => w.length >= 2));
-      if (a.length === 0 || bSet.size === 0) return false;
+      if (a.length < 2 || bSet.size === 0) return false;
       let shared = 0;
       for (let i = 0; i < a.length; i++) {
         if (bSet.has(a[i])) shared++;
       }
-      return (shared / a.length) >= 0.55;
+      return (shared / a.length) >= 0.70;
     }
 
     notifyTTSState(isSpeaking, spokenText) {
@@ -9241,6 +9278,9 @@ brain.importBrain(sauvegarde);</pre>
     processLevel(ev) {
       const norm = clamp(Number(ev && ev.norm) || 0, 0, 1);
       this.level = round4(norm);
+      if ((ev && ev.hasRms) || norm > 0.01) {
+        this.diagnostics.rmsSeen = true;
+      }
       if (this.onLevel) {
         try {
           this.onLevel({
@@ -9269,25 +9309,37 @@ brain.importBrain(sauvegarde);</pre>
       const now = (meta && Number.isFinite(meta.now)) ? meta.now : this._now();
       if (this.isLikelyEcho(clean, now)) {
         this._echoDroppedCount++;
+        if (this.onEchoDropped) {
+          try { this.onEchoDropped({ text: clean, count: this._echoDroppedCount }); } catch (e) {}
+        }
         return { accepted: false, reason: 'echo', text: clean };
       }
       if (isFinal) {
         this.lastTranscript = clean;
         this.lastInterim = '';
+        this._lastPartialText = '';
+        this._finalEmittedForTurn = true;
       } else {
         this.lastInterim = clean;
+        this._lastPartialText = clean;
+        this._lastPartialAt = now;
+        this._finalEmittedForTurn = false;
       }
+      const source = (meta && typeof meta.source === 'string') ? meta.source : '';
+      const promotedFromPartial = !!(meta && meta.promotedFromPartial);
       if (this.onTranscript) {
         try {
           this.onTranscript({
             text: clean,
             isFinal: !!isFinal,
+            source,
+            promotedFromPartial,
             confidence: meta && Number.isFinite(meta.confidence) ? meta.confidence : (isFinal ? 0.8 : 0.5),
             alternatives: Array.isArray(meta && meta.alternatives) ? meta.alternatives : [clean]
           });
         } catch (e) {}
       }
-      return { accepted: true, isFinal: !!isFinal, text: clean };
+      return { accepted: true, isFinal: !!isFinal, text: clean, source, promotedFromPartial };
     }
 
     _attachNativeListeners() {
@@ -9306,7 +9358,19 @@ brain.importBrain(sauvegarde);</pre>
         });
         this._nativePlugin.addListener('micState', (ev) => {
           if (!ev || !ev.state) return;
+          if (ev.mode) this.actualMode = String(ev.mode);
+          if (ev.speechFallback !== undefined) this.diagnostics.speechFallback = !!ev.speechFallback;
+          if (ev.lastNativeEvent) this.diagnostics.lastNativeEvent = String(ev.lastNativeEvent);
+          if (ev.rmsSeen !== undefined) this.diagnostics.rmsSeen = !!ev.rmsSeen;
+          if (ev.code) this.diagnostics.lastErrorCode = String(ev.code);
           if (this.state === 'paused_tts' && ev.state === 'idle') return;
+          const rescueEligible = (ev.state === 'idle' || ev.state === 'error')
+            && (!ev.code || /speech_6|speech_7|speech_timeout|no_match/i.test(String(ev.code)));
+          if (rescueEligible && !this._finalEmittedForTurn && this._lastPartialText && (this._now() - this._lastPartialAt) <= 6000) {
+            const rescued = this._lastPartialText;
+            this._lastPartialText = '';
+            this.processTranscript(rescued, true, { promotedFromPartial: true, source: 'partial_rescue' });
+          }
           if (ev.state === 'idle' && !this.continuous) this._wantListening = false;
           if (ev.state === 'error') this._wantListening = false;
           this._setState(ev.state, ev);
@@ -9319,9 +9383,11 @@ brain.importBrain(sauvegarde);</pre>
         this._attachNativeListeners();
         try {
           const st = typeof this._nativePlugin.micStatus === 'function' ? await this._nativePlugin.micStatus() : { hasPermission: true };
+          this._absorbNativeStatus(st);
           if (!this._wantListening) return { ok: false, cancelled: true };
           if (st && st.hasPermission === false && typeof this._nativePlugin.requestMicPermission === 'function') {
             const req = await this._nativePlugin.requestMicPermission();
+            this._absorbNativeStatus(req);
             if (!this._wantListening) return { ok: false, cancelled: true };
             if (!req || req.hasPermission === false) {
               this._wantListening = false;
@@ -9329,11 +9395,16 @@ brain.importBrain(sauvegarde);</pre>
               return { ok: false, error: 'Permission microphone refusée' };
             }
           }
+          this._lastPartialText = '';
+          this._finalEmittedForTurn = false;
+          this.diagnostics.lastErrorCode = '';
+          this.diagnostics.rmsSeen = false;
           const res = await this._nativePlugin.startListening({
             lang: this.lang,
             continuous: this.continuous,
             energyOnly: this.mode === 'ambient'
           });
+          this._absorbNativeStatus(res);
           if (!this._wantListening) {
             if (typeof this._nativePlugin.stopListening === 'function') {
               try { this._nativePlugin.stopListening(); } catch (e) {}
@@ -9346,8 +9417,12 @@ brain.importBrain(sauvegarde);</pre>
             this._setState('error', { error: err });
             return { ok: false, error: err };
           }
-          this._setState('listening');
-          return { ok: true, backend: 'android-native', mode: res.mode || this.mode };
+          const actualMode = (res && res.mode) || (this.mode === 'ambient' ? 'ambient' : 'speech');
+          this.actualMode = actualMode;
+          const isFallback = actualMode === 'ambient_fallback' || !!(res && res.speechFallback);
+          this.diagnostics.speechFallback = isFallback;
+          this._setState('listening', isFallback ? { code: 'ambient_fallback', mode: actualMode, speechFallback: true } : { mode: actualMode });
+          return { ok: true, backend: 'android-native', mode: actualMode, speechFallback: isFallback };
         } catch (e) {
           const err = 'Erreur micro Android : ' + (e && e.message ? e.message : String(e));
           this._wantListening = false;
@@ -9575,12 +9650,67 @@ brain.importBrain(sauvegarde);</pre>
       return this._startBackendOnly();
     }
 
+    _absorbNativeStatus(st) {
+      if (!st || typeof st !== 'object') return;
+      if (st.recognitionAvailable !== undefined) this.diagnostics.recognitionAvailable = !!st.recognitionAvailable;
+      if (st.onDeviceAvailable !== undefined) this.diagnostics.onDeviceAvailable = !!st.onDeviceAvailable;
+      if (st.intentAvailable !== undefined) this.diagnostics.intentAvailable = !!st.intentAvailable;
+      if (st.audioRecordAvailable !== undefined) this.diagnostics.audioRecordAvailable = !!st.audioRecordAvailable;
+      if (st.speechFallback !== undefined) this.diagnostics.speechFallback = !!st.speechFallback;
+      if (st.lastNativeEvent) this.diagnostics.lastNativeEvent = String(st.lastNativeEvent);
+      if (st.rmsSeen !== undefined) this.diagnostics.rmsSeen = !!st.rmsSeen;
+      if (st.mode) this.actualMode = String(st.mode);
+    }
+
+    async probeStatus() {
+      if (this.backend === 'android-native' && this._nativePlugin && typeof this._nativePlugin.micStatus === 'function') {
+        try {
+          const st = await this._nativePlugin.micStatus();
+          this._absorbNativeStatus(st);
+        } catch (e) {}
+      }
+      return this.getStatus();
+    }
+
+    async recognizeOnceIntent(opts) {
+      const lang = (opts && opts.lang) || this.lang;
+      if (this.backend === 'android-native' && this._nativePlugin && typeof this._nativePlugin.recognizeOnceIntent === 'function') {
+        this._attachNativeListeners();
+        await this.stop();
+        try {
+          const res = await this._nativePlugin.recognizeOnceIntent({ lang });
+          if (res && res.ok && res.text) {
+            this.actualMode = 'intent';
+            this.diagnostics.lastNativeEvent = 'intent_final';
+            const processed = this.processTranscript(res.text, true, {
+              source: 'intent',
+              confidence: 0.9,
+              alternatives: Array.isArray(res.alternatives) ? res.alternatives : [res.text]
+            });
+            return Object.assign({ ok: true, source: 'intent' }, processed);
+          }
+          if (res && res.cancelled) {
+            this.diagnostics.lastNativeEvent = 'intent_cancel';
+            return { ok: false, cancelled: true };
+          }
+          const err = (res && res.error) || 'Dictée système indisponible';
+          this.diagnostics.lastNativeEvent = 'intent_error';
+          return { ok: false, error: err };
+        } catch (e) {
+          return { ok: false, error: 'Erreur dictée système : ' + (e && e.message ? e.message : String(e)) };
+        }
+      }
+      return { ok: false, error: 'Dictée système disponible uniquement sur Android' };
+    }
+
     async stop() {
       this._wantListening = false;
       this._resumeAfterTTS = false;
       this._pendingStartAfterTTS = false;
+      this._lastPartialText = '';
       if (this._resumeTimer) { clearTimeout(this._resumeTimer); this._resumeTimer = null; }
       this._stopBackendOnly();
+      this.actualMode = 'idle';
       this._setState('idle');
       return { ok: true, state: 'idle' };
     }
@@ -15632,9 +15762,38 @@ brain.importBrain(sauvegarde);</pre>
         ? '⏸ En pause (voix)'
         : (s.mode === 'ambient' ? '🔊 Écoute ambiante…' : '🎙️ Écoute…');
     }
-    if (s.state === 'error' && s.lastError && $('gremlinMicTranscript')) {
-      $('gremlinMicTranscript').classList.remove('interim');
-      $('gremlinMicTranscript').textContent = 'Erreur : ' + s.lastError;
+    if ($('gremlinMicTranscript')) {
+      if (s.state === 'error' && s.lastError) {
+        $('gremlinMicTranscript').classList.remove('interim', 'warn');
+        $('gremlinMicTranscript').textContent = 'Erreur : ' + s.lastError;
+      } else if (s.actualMode === 'ambient_fallback' || (s.diagnostics && s.diagnostics.speechFallback)) {
+        $('gremlinMicTranscript').classList.remove('interim');
+        $('gremlinMicTranscript').classList.add('warn');
+        $('gremlinMicTranscript').textContent = 'Dictée directe indisponible sur cet appareil (écoute sonore uniquement) — utilise le bouton « 🗣️ Dictée système ».';
+      } else {
+        $('gremlinMicTranscript').classList.remove('warn');
+      }
+    }
+    if ($('gremlinMicDiag')) {
+      const d = s.diagnostics || {};
+      let engLbl = s.label || 'Micro';
+      if (s.actualMode === 'speech') engLbl = 'Android vocal';
+      else if (s.actualMode === 'speech_ondevice') engLbl = 'Hors-ligne Android';
+      else if (s.actualMode === 'ambient_fallback' || d.speechFallback) engLbl = 'Ambiant seul — dictée directe indisponible';
+      else if (s.actualMode === 'ambient') engLbl = 'Ambiant (AudioRecord)';
+      else if (s.actualMode === 'intent') engLbl = 'Dictée système Android';
+      else if (s.backend === 'android-native') {
+        if (d.recognitionAvailable) engLbl = 'Android vocal prêt';
+        else if (d.onDeviceAvailable) engLbl = 'Hors-ligne Android prêt';
+        else if (d.intentAvailable) engLbl = 'Dictée système disponible';
+        else if (d.recognitionAvailable === false) engLbl = 'Ambiant seul (dictée directe absente)';
+      }
+      const details = [];
+      if (d.lastNativeEvent && d.lastNativeEvent !== 'idle') details.push(d.lastNativeEvent);
+      if (d.rmsSeen) details.push('rms OK');
+      if (s.echoDroppedCount > 0) details.push('Écho filtré : ' + s.echoDroppedCount);
+      if (d.lastErrorCode && s.state === 'error') details.push(d.lastErrorCode);
+      $('gremlinMicDiag').textContent = 'Moteur : ' + engLbl + (details.length ? ' (' + details.join(' · ') + ')' : '');
     }
   }
 
@@ -15656,16 +15815,25 @@ brain.importBrain(sauvegarde);</pre>
     }
   }
 
-  function handleMicFinalSpeech(text) {
+  function handleMicFinalSpeech(text, evMeta) {
     const clean = String(text || '').trim();
     if (!clean) return;
+    const tag = (evMeta && evMeta.source === 'intent')
+      ? ' (dictée système)'
+      : ((evMeta && evMeta.promotedFromPartial) ? ' (partiel retenu)' : '');
     if ($('gremlinMicTranscript')) {
-      $('gremlinMicTranscript').classList.remove('interim');
-      $('gremlinMicTranscript').textContent = 'Entendu : « ' + clean + ' »';
+      $('gremlinMicTranscript').classList.remove('interim', 'warn');
+      $('gremlinMicTranscript').textContent = 'Entendu' + tag + ' : « ' + clean + ' »';
     }
-    if ($('fsMicText')) $('fsMicText').textContent = 'Entendu : « ' + clean + ' »';
     const learnOpt = $('chkGremlinLearnTalk') ? $('chkGremlinLearnTalk').checked : true;
     const res = engine.gremlin.converse(clean, { learn: learnOpt });
+    if ($('gremlinMicReply')) {
+      $('gremlinMicReply').textContent = 'Réponse : « ' + res.reply + ' »';
+      $('gremlinMicReply').classList.add('show');
+    }
+    if ($('fsMicText')) {
+      $('fsMicText').textContent = '« ' + clean + ' » → ' + res.reply;
+    }
     spawnGremlinFloater('🎙️', gremlinSmoothPos.x, gremlinSmoothPos.y - 0.16, '#22c55e');
     renderGremlinStats();
     renderSpeechHistory();
@@ -15697,8 +15865,11 @@ brain.importBrain(sauvegarde);</pre>
         }
         if ($('fsMicText')) $('fsMicText').textContent = '« ' + ev.text + '… »';
       } else {
-        handleMicFinalSpeech(ev.text);
+        handleMicFinalSpeech(ev.text, ev);
       }
+    },
+    onEchoDropped: () => {
+      if (gremlinMic) updateMicUI(gremlinMic.getStatus());
     },
     onSoundEvent: (ev) => {
       if (!ev || !engine.gremlin) return;
@@ -15748,6 +15919,24 @@ brain.importBrain(sauvegarde);</pre>
   }
 
   if ($('btnGremlinMicToggle')) $('btnGremlinMicToggle').addEventListener('click', toggleGremlinMic);
+  if ($('btnGremlinMicIntent')) {
+    $('btnGremlinMicIntent').addEventListener('click', async () => {
+      if (!gremlinMic || gremlinMicToggleBusy) return;
+      gremlinMicToggleBusy = true;
+      try {
+        const res = await gremlinMic.recognizeOnceIntent();
+        updateMicUI(gremlinMic.getStatus());
+        if (!res || !res.ok) {
+          if (!(res && res.cancelled)) toast((res && res.error) || 'Dictée système indisponible');
+        }
+      } finally {
+        gremlinMicToggleBusy = false;
+      }
+    });
+  }
+  if (gremlinMic && typeof gremlinMic.probeStatus === 'function') {
+    gremlinMic.probeStatus().then((st) => updateMicUI(st)).catch(() => {});
+  }
   if ($('btnFsMic')) $('btnFsMic').addEventListener('click', toggleGremlinMic);
   if ($('btnFsMicStop')) $('btnFsMicStop').addEventListener('click', () => { if (gremlinMic) gremlinMic.stop(); });
   if ($('selGremlinMicMode')) {

@@ -7,7 +7,7 @@
  *
  *  1. Vérifie que www/index.html et www/neurocore.js existent et sont valides.
  *  2. android/app/build.gradle : applicationId "fr.neurocore.app",
- *     versionCode 19, versionName "1.17.1".
+ *     versionCode 20, versionName "1.17.2".
  *  3. android/variables.gradle : minSdkVersion 23, compileSdkVersion 35,
  *     targetSdkVersion 35.
  *  4. android/app/src/main/AndroidManifest.xml : conserve INTERNET,
@@ -20,8 +20,8 @@ const path = require('path');
 
 const ROOT = path.resolve(__dirname, '..');
 const APP_ID = 'fr.neurocore.app';
-const VERSION_CODE = 19;
-const VERSION_NAME = '1.17.1';
+const VERSION_CODE = 20;
+const VERSION_NAME = '1.17.2';
 const SDK = { minSdkVersion: 23, compileSdkVersion: 35, targetSdkVersion: 35 };
 
 const changes = [];
@@ -184,36 +184,22 @@ function patchManifest() {
       errors.push(rel + ' : balise </manifest> introuvable pour uses-feature microphone');
     }
   }
-  if (!/android\.intent\.action\.TTS_SERVICE/.test(t)) {
-    const queriesBlock = [
-      '    <queries>',
-      '        <intent>',
-      '            <action android:name="android.intent.action.TTS_SERVICE" />',
-      '        </intent>',
-      '        <intent>',
-      '            <action android:name="android.speech.RecognitionService" />',
-      '        </intent>',
-      '    </queries>',
-      '</manifest>'
-    ].join('\n');
-    if (/<\/manifest>/.test(t)) {
-      t = t.replace(/<\/manifest>/, queriesBlock);
+  const desiredQueryEntries = [
+    ['android.intent.action.TTS_SERVICE', '        <intent>\n            <action android:name="android.intent.action.TTS_SERVICE" />\n        </intent>'],
+    ['android.speech.RecognitionService', '        <intent>\n            <action android:name="android.speech.RecognitionService" />\n        </intent>'],
+    ['android.speech.action.RECOGNIZE_SPEECH', '        <intent>\n            <action android:name="android.speech.action.RECOGNIZE_SPEECH" />\n        </intent>'],
+    ['com.google.android.googlequicksearchbox', '        <package android:name="com.google.android.googlequicksearchbox" />'],
+    ['com.google.android.tts', '        <package android:name="com.google.android.tts" />'],
+    ['com.google.android.as', '        <package android:name="com.google.android.as" />'],
+  ];
+  const missingQueries = desiredQueryEntries.filter(([needle]) => !t.includes(needle)).map(([, xml]) => xml);
+  if (missingQueries.length > 0) {
+    if (/<\/queries>/.test(t)) {
+      t = t.replace(/<\/queries>/, missingQueries.join('\n') + '\n    </queries>');
+    } else if (/<\/manifest>/.test(t)) {
+      t = t.replace(/<\/manifest>/, '    <queries>\n' + missingQueries.join('\n') + '\n    </queries>\n</manifest>');
     } else {
       errors.push(rel + ' : balise </manifest> introuvable pour <queries> TTS/Speech');
-    }
-  } else if (!/android\.speech\.RecognitionService/.test(t)) {
-    const recIntent = [
-      '        <intent>',
-      '            <action android:name="android.speech.RecognitionService" />',
-      '        </intent>',
-      '    </queries>'
-    ].join('\n');
-    if (/<\/queries>/.test(t)) {
-      t = t.replace(/<\/queries>/, recIntent);
-    } else if (/<\/manifest>/.test(t)) {
-      t = t.replace(/<\/manifest>/, '    <queries>\n' + recIntent + '\n</manifest>');
-    } else {
-      errors.push(rel + ' : balise </queries> introuvable pour RecognitionService');
     }
   }
   writeIfChanged(rel, before, t);
@@ -307,6 +293,8 @@ function verify() {
     ['uses-feature microphone (optional)', m.includes('android.hardware.microphone')],
     ['queries TTS_SERVICE', m.includes('android.intent.action.TTS_SERVICE')],
     ['queries RecognitionService', m.includes('android.speech.RecognitionService')],
+    ['queries RECOGNIZE_SPEECH', m.includes('android.speech.action.RECOGNIZE_SPEECH')],
+    ['queries speech providers', m.includes('com.google.android.googlequicksearchbox')],
     ['GremlinNativePlugin.java présent', /@CapacitorPlugin\([\s\S]*?name\s*=\s*"GremlinNative"/.test(pl)],
     ['MainActivity.java enregistre GremlinNativePlugin', ma.includes('registerPlugin(GremlinNativePlugin.class)')],
     ['MainActivity.java applique les marges Android 15 (WindowInsetsCompat)', ma.includes('setOnApplyWindowInsetsListener')],

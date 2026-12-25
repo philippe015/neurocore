@@ -6950,11 +6950,26 @@
       this.lastTranscript = '';
       this.lastInterim = '';
       this.level = 0;
+      this.actualMode = 'idle';
+      this.diagnostics = {
+        recognitionAvailable: null,
+        onDeviceAvailable: null,
+        intentAvailable: null,
+        audioRecordAvailable: null,
+        speechFallback: false,
+        lastNativeEvent: 'idle',
+        lastErrorCode: '',
+        rmsSeen: false
+      };
+      this._lastPartialText = '';
+      this._lastPartialAt = 0;
+      this._finalEmittedForTurn = false;
 
       this.onStateChange = typeof o.onStateChange === 'function' ? o.onStateChange : null;
       this.onLevel = typeof o.onLevel === 'function' ? o.onLevel : null;
       this.onTranscript = typeof o.onTranscript === 'function' ? o.onTranscript : null;
       this.onSoundEvent = typeof o.onSoundEvent === 'function' ? o.onSoundEvent : null;
+      this.onEchoDropped = typeof o.onEchoDropped === 'function' ? o.onEchoDropped : null;
       this._now = typeof o.now === 'function' ? o.now : () => Date.now();
       this._voice = o.voice || null;
 
@@ -7015,10 +7030,19 @@
       return 'Micro indisponible dans ce navigateur';
     }
 
+    getDiagnostics() {
+      return Object.assign({}, this.diagnostics, {
+        backend: this.backend,
+        actualMode: this.actualMode,
+        echoDroppedCount: this._echoDroppedCount
+      });
+    }
+
     getStatus() {
       return {
         state: this.state,
         mode: this.mode,
+        actualMode: this.actualMode,
         continuous: this.continuous,
         pauseOnTTS: this.pauseOnTTS,
         lang: this.lang,
@@ -7029,7 +7053,8 @@
         lastTranscript: this.lastTranscript,
         lastInterim: this.lastInterim,
         lastError: this.lastError,
-        echoDroppedCount: this._echoDroppedCount
+        echoDroppedCount: this._echoDroppedCount,
+        diagnostics: this.getDiagnostics()
       };
     }
 
@@ -7082,21 +7107,26 @@
       if (!refText || !refEndedAt) return false;
       const dt = now - refEndedAt;
       if (dt < 0 || dt > (this.echoCooldownMs + 2200)) return false;
-      if (dt < Math.min(350, this.echoCooldownMs)) return true;
+      if (dt < Math.min(250, this.echoCooldownMs)) return true;
 
       const refNorm = GremlinMic.normalizeEchoText(refText);
       if (!refNorm) return false;
       if (norm === refNorm) return true;
-      if (norm.length >= 6 && (refNorm.includes(norm) || norm.includes(refNorm))) return true;
+
+      // Ne jamais rejeter une réponse courte courante (« bonjour », « salut », « oui », « non », « merci », « coucou », « ça va »)
+      const shortReplyWhitelist = /^(oui|non|bonjour|salut|coucou|bonsoir|merci|ca va|super|ok|d accord|bravo|stop|dors)$/;
+      if (shortReplyWhitelist.test(norm) && dt >= Math.min(250, this.echoCooldownMs)) return false;
+
+      if (norm.length >= 10 && (refNorm.includes(norm) || norm.includes(refNorm))) return true;
 
       const a = norm.split(' ').filter(w => w.length >= 2);
       const bSet = new Set(refNorm.split(' ').filter(w => w.length >= 2));
-      if (a.length === 0 || bSet.size === 0) return false;
+      if (a.length < 2 || bSet.size === 0) return false;
       let shared = 0;
       for (let i = 0; i < a.length; i++) {
         if (bSet.has(a[i])) shared++;
       }
-      return (shared / a.length) >= 0.55;
+      return (shared / a.length) >= 0.70;
     }
 
     notifyTTSState(isSpeaking, spokenText) {
@@ -7142,6 +7172,9 @@
     processLevel(ev) {
       const norm = clamp(Number(ev && ev.norm) || 0, 0, 1);
       this.level = round4(norm);
+      if ((ev && ev.hasRms) || norm > 0.01) {
+        this.diagnostics.rmsSeen = true;
+      }
       if (this.onLevel) {
         try {
           this.onLevel({
@@ -7170,25 +7203,37 @@
       const now = (meta && Number.isFinite(meta.now)) ? meta.now : this._now();
       if (this.isLikelyEcho(clean, now)) {
         this._echoDroppedCount++;
+        if (this.onEchoDropped) {
+          try { this.onEchoDropped({ text: clean, count: this._echoDroppedCount }); } catch (e) {}
+        }
         return { accepted: false, reason: 'echo', text: clean };
       }
       if (isFinal) {
         this.lastTranscript = clean;
         this.lastInterim = '';
+        this._lastPartialText = '';
+        this._finalEmittedForTurn = true;
       } else {
         this.lastInterim = clean;
+        this._lastPartialText = clean;
+        this._lastPartialAt = now;
+        this._finalEmittedForTurn = false;
       }
+      const source = (meta && typeof meta.source === 'string') ? meta.source : '';
+      const promotedFromPartial = !!(meta && meta.promotedFromPartial);
       if (this.onTranscript) {
         try {
           this.onTranscript({
             text: clean,
             isFinal: !!isFinal,
+            source,
+            promotedFromPartial,
             confidence: meta && Number.isFinite(meta.confidence) ? meta.confidence : (isFinal ? 0.8 : 0.5),
             alternatives: Array.isArray(meta && meta.alternatives) ? meta.alternatives : [clean]
           });
         } catch (e) {}
       }
-      return { accepted: true, isFinal: !!isFinal, text: clean };
+      return { accepted: true, isFinal: !!isFinal, text: clean, source, promotedFromPartial };
     }
 
     _attachNativeListeners() {
@@ -7207,7 +7252,19 @@
         });
         this._nativePlugin.addListener('micState', (ev) => {
           if (!ev || !ev.state) return;
+          if (ev.mode) this.actualMode = String(ev.mode);
+          if (ev.speechFallback !== undefined) this.diagnostics.speechFallback = !!ev.speechFallback;
+          if (ev.lastNativeEvent) this.diagnostics.lastNativeEvent = String(ev.lastNativeEvent);
+          if (ev.rmsSeen !== undefined) this.diagnostics.rmsSeen = !!ev.rmsSeen;
+          if (ev.code) this.diagnostics.lastErrorCode = String(ev.code);
           if (this.state === 'paused_tts' && ev.state === 'idle') return;
+          const rescueEligible = (ev.state === 'idle' || ev.state === 'error')
+            && (!ev.code || /speech_6|speech_7|speech_timeout|no_match/i.test(String(ev.code)));
+          if (rescueEligible && !this._finalEmittedForTurn && this._lastPartialText && (this._now() - this._lastPartialAt) <= 6000) {
+            const rescued = this._lastPartialText;
+            this._lastPartialText = '';
+            this.processTranscript(rescued, true, { promotedFromPartial: true, source: 'partial_rescue' });
+          }
           if (ev.state === 'idle' && !this.continuous) this._wantListening = false;
           if (ev.state === 'error') this._wantListening = false;
           this._setState(ev.state, ev);
@@ -7220,9 +7277,11 @@
         this._attachNativeListeners();
         try {
           const st = typeof this._nativePlugin.micStatus === 'function' ? await this._nativePlugin.micStatus() : { hasPermission: true };
+          this._absorbNativeStatus(st);
           if (!this._wantListening) return { ok: false, cancelled: true };
           if (st && st.hasPermission === false && typeof this._nativePlugin.requestMicPermission === 'function') {
             const req = await this._nativePlugin.requestMicPermission();
+            this._absorbNativeStatus(req);
             if (!this._wantListening) return { ok: false, cancelled: true };
             if (!req || req.hasPermission === false) {
               this._wantListening = false;
@@ -7230,11 +7289,16 @@
               return { ok: false, error: 'Permission microphone refusée' };
             }
           }
+          this._lastPartialText = '';
+          this._finalEmittedForTurn = false;
+          this.diagnostics.lastErrorCode = '';
+          this.diagnostics.rmsSeen = false;
           const res = await this._nativePlugin.startListening({
             lang: this.lang,
             continuous: this.continuous,
             energyOnly: this.mode === 'ambient'
           });
+          this._absorbNativeStatus(res);
           if (!this._wantListening) {
             if (typeof this._nativePlugin.stopListening === 'function') {
               try { this._nativePlugin.stopListening(); } catch (e) {}
@@ -7247,8 +7311,12 @@
             this._setState('error', { error: err });
             return { ok: false, error: err };
           }
-          this._setState('listening');
-          return { ok: true, backend: 'android-native', mode: res.mode || this.mode };
+          const actualMode = (res && res.mode) || (this.mode === 'ambient' ? 'ambient' : 'speech');
+          this.actualMode = actualMode;
+          const isFallback = actualMode === 'ambient_fallback' || !!(res && res.speechFallback);
+          this.diagnostics.speechFallback = isFallback;
+          this._setState('listening', isFallback ? { code: 'ambient_fallback', mode: actualMode, speechFallback: true } : { mode: actualMode });
+          return { ok: true, backend: 'android-native', mode: actualMode, speechFallback: isFallback };
         } catch (e) {
           const err = 'Erreur micro Android : ' + (e && e.message ? e.message : String(e));
           this._wantListening = false;
@@ -7476,12 +7544,67 @@
       return this._startBackendOnly();
     }
 
+    _absorbNativeStatus(st) {
+      if (!st || typeof st !== 'object') return;
+      if (st.recognitionAvailable !== undefined) this.diagnostics.recognitionAvailable = !!st.recognitionAvailable;
+      if (st.onDeviceAvailable !== undefined) this.diagnostics.onDeviceAvailable = !!st.onDeviceAvailable;
+      if (st.intentAvailable !== undefined) this.diagnostics.intentAvailable = !!st.intentAvailable;
+      if (st.audioRecordAvailable !== undefined) this.diagnostics.audioRecordAvailable = !!st.audioRecordAvailable;
+      if (st.speechFallback !== undefined) this.diagnostics.speechFallback = !!st.speechFallback;
+      if (st.lastNativeEvent) this.diagnostics.lastNativeEvent = String(st.lastNativeEvent);
+      if (st.rmsSeen !== undefined) this.diagnostics.rmsSeen = !!st.rmsSeen;
+      if (st.mode) this.actualMode = String(st.mode);
+    }
+
+    async probeStatus() {
+      if (this.backend === 'android-native' && this._nativePlugin && typeof this._nativePlugin.micStatus === 'function') {
+        try {
+          const st = await this._nativePlugin.micStatus();
+          this._absorbNativeStatus(st);
+        } catch (e) {}
+      }
+      return this.getStatus();
+    }
+
+    async recognizeOnceIntent(opts) {
+      const lang = (opts && opts.lang) || this.lang;
+      if (this.backend === 'android-native' && this._nativePlugin && typeof this._nativePlugin.recognizeOnceIntent === 'function') {
+        this._attachNativeListeners();
+        await this.stop();
+        try {
+          const res = await this._nativePlugin.recognizeOnceIntent({ lang });
+          if (res && res.ok && res.text) {
+            this.actualMode = 'intent';
+            this.diagnostics.lastNativeEvent = 'intent_final';
+            const processed = this.processTranscript(res.text, true, {
+              source: 'intent',
+              confidence: 0.9,
+              alternatives: Array.isArray(res.alternatives) ? res.alternatives : [res.text]
+            });
+            return Object.assign({ ok: true, source: 'intent' }, processed);
+          }
+          if (res && res.cancelled) {
+            this.diagnostics.lastNativeEvent = 'intent_cancel';
+            return { ok: false, cancelled: true };
+          }
+          const err = (res && res.error) || 'Dictée système indisponible';
+          this.diagnostics.lastNativeEvent = 'intent_error';
+          return { ok: false, error: err };
+        } catch (e) {
+          return { ok: false, error: 'Erreur dictée système : ' + (e && e.message ? e.message : String(e)) };
+        }
+      }
+      return { ok: false, error: 'Dictée système disponible uniquement sur Android' };
+    }
+
     async stop() {
       this._wantListening = false;
       this._resumeAfterTTS = false;
       this._pendingStartAfterTTS = false;
+      this._lastPartialText = '';
       if (this._resumeTimer) { clearTimeout(this._resumeTimer); this._resumeTimer = null; }
       this._stopBackendOnly();
+      this.actualMode = 'idle';
       this._setState('idle');
       return { ok: true, state: 'idle' };
     }

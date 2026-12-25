@@ -1130,6 +1130,10 @@
   .mic-vu-label { font-family: var(--mono); font-size: 11px; color: var(--muted); min-width: 34px; text-align: right; }
   .mic-transcript { font-size: 12px; line-height: 1.38; color: #e2e8f0; background: rgba(11, 15, 20, 0.72); border: 1px solid rgba(148, 163, 184, 0.18); border-radius: 9px; padding: 7px 9px; min-height: 34px; word-break: break-word; }
   .mic-transcript.interim { color: #bae6fd; font-style: italic; }
+  .mic-transcript.warn { color: #fcd34d; border-color: rgba(245, 158, 11, 0.45); background: rgba(245, 158, 11, 0.10); }
+  .mic-reply { font-size: 12px; line-height: 1.36; color: #7dd3fc; background: rgba(56, 189, 248, 0.08); border: 1px solid rgba(56, 189, 248, 0.22); border-radius: 9px; padding: 6px 9px; word-break: break-word; display: none; }
+  .mic-reply.show { display: block; }
+  .mic-diag { font-family: var(--mono); font-size: 11px; color: var(--muted); line-height: 1.3; word-break: break-word; }
   .mic-opts { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; }
   .fs-mic-bar { display: none; flex-direction: column; gap: 5px; width: min(94vw, 460px); padding: 8px 11px; border-radius: 13px; margin-bottom: 6px; pointer-events: auto; }
   .fs-mic-bar.open { display: flex; }
@@ -1293,6 +1297,7 @@
         <div class="mic-card" id="gremlinMicCard" aria-label="Écoute par le microphone">
           <div class="mic-head">
             <button class="btn btn-sm btn-primary" id="btnGremlinMicToggle" type="button" aria-pressed="false">🎙️ Écouter</button>
+            <button class="btn btn-sm" id="btnGremlinMicIntent" type="button" title="Ouvre la fenêtre de dictée vocale Android">🗣️ Dictée système</button>
             <span class="badge" id="gremlinMicStatusBadge">Micro : inactif</span>
             <select id="selGremlinMicMode" aria-label="Mode d'écoute microphone">
               <option value="dialogue" selected>Dialogue vocal (FR)</option>
@@ -1303,7 +1308,9 @@
             <div class="mic-vu-track"><div class="mic-vu-fill" id="gremlinMicVuFill"></div></div>
             <span class="mic-vu-label" id="gremlinMicVuLabel">0 %</span>
           </div>
-          <div class="mic-transcript" id="gremlinMicTranscript" aria-live="polite">Micro en veille. Touche « 🎙️ Écouter » pour parler au Gremlin.</div>
+          <div class="mic-transcript" id="gremlinMicTranscript" aria-live="polite">Micro en veille. Touche « 🎙️ Écouter » ou « 🗣️ Dictée système » pour parler au Gremlin.</div>
+          <div class="mic-reply" id="gremlinMicReply" aria-live="polite"></div>
+          <div class="mic-diag" id="gremlinMicDiag">Moteur : détection…</div>
           <div class="mic-opts">
             <label class="check-tap hint" style="margin:0;"><input id="chkGremlinMicContinuous" type="checkbox"><span>Écoute continue</span></label>
             <label class="check-tap hint" style="margin:0;"><input id="chkGremlinMicPauseTTS" type="checkbox" checked><span>Pause auto pendant la parole</span></label>
@@ -4374,9 +4381,38 @@ brain.importBrain(sauvegarde);</pre>
         ? '⏸ En pause (voix)'
         : (s.mode === 'ambient' ? '🔊 Écoute ambiante…' : '🎙️ Écoute…');
     }
-    if (s.state === 'error' && s.lastError && $('gremlinMicTranscript')) {
-      $('gremlinMicTranscript').classList.remove('interim');
-      $('gremlinMicTranscript').textContent = 'Erreur : ' + s.lastError;
+    if ($('gremlinMicTranscript')) {
+      if (s.state === 'error' && s.lastError) {
+        $('gremlinMicTranscript').classList.remove('interim', 'warn');
+        $('gremlinMicTranscript').textContent = 'Erreur : ' + s.lastError;
+      } else if (s.actualMode === 'ambient_fallback' || (s.diagnostics && s.diagnostics.speechFallback)) {
+        $('gremlinMicTranscript').classList.remove('interim');
+        $('gremlinMicTranscript').classList.add('warn');
+        $('gremlinMicTranscript').textContent = 'Dictée directe indisponible sur cet appareil (écoute sonore uniquement) — utilise le bouton « 🗣️ Dictée système ».';
+      } else {
+        $('gremlinMicTranscript').classList.remove('warn');
+      }
+    }
+    if ($('gremlinMicDiag')) {
+      const d = s.diagnostics || {};
+      let engLbl = s.label || 'Micro';
+      if (s.actualMode === 'speech') engLbl = 'Android vocal';
+      else if (s.actualMode === 'speech_ondevice') engLbl = 'Hors-ligne Android';
+      else if (s.actualMode === 'ambient_fallback' || d.speechFallback) engLbl = 'Ambiant seul — dictée directe indisponible';
+      else if (s.actualMode === 'ambient') engLbl = 'Ambiant (AudioRecord)';
+      else if (s.actualMode === 'intent') engLbl = 'Dictée système Android';
+      else if (s.backend === 'android-native') {
+        if (d.recognitionAvailable) engLbl = 'Android vocal prêt';
+        else if (d.onDeviceAvailable) engLbl = 'Hors-ligne Android prêt';
+        else if (d.intentAvailable) engLbl = 'Dictée système disponible';
+        else if (d.recognitionAvailable === false) engLbl = 'Ambiant seul (dictée directe absente)';
+      }
+      const details = [];
+      if (d.lastNativeEvent && d.lastNativeEvent !== 'idle') details.push(d.lastNativeEvent);
+      if (d.rmsSeen) details.push('rms OK');
+      if (s.echoDroppedCount > 0) details.push('Écho filtré : ' + s.echoDroppedCount);
+      if (d.lastErrorCode && s.state === 'error') details.push(d.lastErrorCode);
+      $('gremlinMicDiag').textContent = 'Moteur : ' + engLbl + (details.length ? ' (' + details.join(' · ') + ')' : '');
     }
   }
 
@@ -4398,16 +4434,25 @@ brain.importBrain(sauvegarde);</pre>
     }
   }
 
-  function handleMicFinalSpeech(text) {
+  function handleMicFinalSpeech(text, evMeta) {
     const clean = String(text || '').trim();
     if (!clean) return;
+    const tag = (evMeta && evMeta.source === 'intent')
+      ? ' (dictée système)'
+      : ((evMeta && evMeta.promotedFromPartial) ? ' (partiel retenu)' : '');
     if ($('gremlinMicTranscript')) {
-      $('gremlinMicTranscript').classList.remove('interim');
-      $('gremlinMicTranscript').textContent = 'Entendu : « ' + clean + ' »';
+      $('gremlinMicTranscript').classList.remove('interim', 'warn');
+      $('gremlinMicTranscript').textContent = 'Entendu' + tag + ' : « ' + clean + ' »';
     }
-    if ($('fsMicText')) $('fsMicText').textContent = 'Entendu : « ' + clean + ' »';
     const learnOpt = $('chkGremlinLearnTalk') ? $('chkGremlinLearnTalk').checked : true;
     const res = engine.gremlin.converse(clean, { learn: learnOpt });
+    if ($('gremlinMicReply')) {
+      $('gremlinMicReply').textContent = 'Réponse : « ' + res.reply + ' »';
+      $('gremlinMicReply').classList.add('show');
+    }
+    if ($('fsMicText')) {
+      $('fsMicText').textContent = '« ' + clean + ' » → ' + res.reply;
+    }
     spawnGremlinFloater('🎙️', gremlinSmoothPos.x, gremlinSmoothPos.y - 0.16, '#22c55e');
     renderGremlinStats();
     renderSpeechHistory();
@@ -4439,8 +4484,11 @@ brain.importBrain(sauvegarde);</pre>
         }
         if ($('fsMicText')) $('fsMicText').textContent = '« ' + ev.text + '… »';
       } else {
-        handleMicFinalSpeech(ev.text);
+        handleMicFinalSpeech(ev.text, ev);
       }
+    },
+    onEchoDropped: () => {
+      if (gremlinMic) updateMicUI(gremlinMic.getStatus());
     },
     onSoundEvent: (ev) => {
       if (!ev || !engine.gremlin) return;
@@ -4490,6 +4538,24 @@ brain.importBrain(sauvegarde);</pre>
   }
 
   if ($('btnGremlinMicToggle')) $('btnGremlinMicToggle').addEventListener('click', toggleGremlinMic);
+  if ($('btnGremlinMicIntent')) {
+    $('btnGremlinMicIntent').addEventListener('click', async () => {
+      if (!gremlinMic || gremlinMicToggleBusy) return;
+      gremlinMicToggleBusy = true;
+      try {
+        const res = await gremlinMic.recognizeOnceIntent();
+        updateMicUI(gremlinMic.getStatus());
+        if (!res || !res.ok) {
+          if (!(res && res.cancelled)) toast((res && res.error) || 'Dictée système indisponible');
+        }
+      } finally {
+        gremlinMicToggleBusy = false;
+      }
+    });
+  }
+  if (gremlinMic && typeof gremlinMic.probeStatus === 'function') {
+    gremlinMic.probeStatus().then((st) => updateMicUI(st)).catch(() => {});
+  }
   if ($('btnFsMic')) $('btnFsMic').addEventListener('click', toggleGremlinMic);
   if ($('btnFsMicStop')) $('btnFsMicStop').addEventListener('click', () => { if (gremlinMic) gremlinMic.stop(); });
   if ($('selGremlinMicMode')) {

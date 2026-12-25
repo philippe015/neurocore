@@ -1,10 +1,10 @@
 # NeuroCore v1.1 — Moteur neuronal impulsionnel (SNN) auto-apprenant
 
-### Nouveautés v1.17.1
+### Nouveautés v1.17.2
 - **Écoute par le microphone du téléphone (OFF par défaut)** : permission Android `RECORD_AUDIO` à la demande, plugin natif `GremlinNativePlugin` (`SpeechRecognizer` français + repli `AudioRecord` énergie sonore ambiante) et repli navigateur Web Speech / Web Audio.
 - **Deux modes d'écoute** : *Dialogue vocal (FR)* (transcription temps réel injectée dans le Gremlin SNN avec apprentissage STDP/STC) et *Écoute ambiante* (réaction locale au volume et aux pics sonores sans dictée externe, 100 % hors ligne).
 - **Anti-écho / anti-larsen TTS** : pause automatique du micro pendant la parole du Gremlin, délai de refroidissement et filtre de similarité ; bouton micro également accessible en mode plein écran, zéro audio enregistré sur disque et arrêt propre en arrière-plan.
-- **Benchmarks 24/24** et APK Android **v1.17.1 (`versionCode 18`)** signé avec la même clé fixe pour une mise à jour directe par-dessus `v1.16.0`.
+- **Benchmarks 24/24** et APK Android **v1.17.2 (`versionCode 18`)** signé avec la même clé fixe pour une mise à jour directe par-dessus `v1.16.0`.
 
 ### Nouveautés v1.13.0
 - **Parole libre autonome SNN (100 % locale, zéro LLM externe)** : nouveau générateur probabiliste `SequenceLearner.generateFreeSequence` avec échantillonnage à température (modulé par l’humeur, la dopamine et la noradrénaline), filtrage top-k / noyau (top-p), pénalité anti-répétition, rupture de boucles de bigrammes et nettoyage grammatical français.

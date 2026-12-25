@@ -128,6 +128,11 @@ public class GremlinNativePlugin extends Plugin implements TextToSpeech.OnInitLi
     private volatile boolean micEnergyOnly = false;
     private volatile String micLang = "fr-FR";
     private volatile String micMode = "idle";
+    private volatile boolean micUsingOnDevice = false;
+    private volatile boolean micSpeechFallback = false;
+    private volatile boolean micRmsSeen = false;
+    private volatile String lastPartialText = "";
+    private volatile String lastMicNativeEvent = "idle";
     private volatile int micConsecutiveErrors = 0;
     private volatile long lastMicLevelEmitMs = 0L;
     private static final int MIC_MAX_CONSECUTIVE_ERRORS = 4;
@@ -1351,6 +1356,27 @@ public class GremlinNativePlugin extends Plugin implements TextToSpeech.OnInitLi
         }
     }
 
+    private boolean isOnDeviceRecognitionAvailableSafe() {
+        if (Build.VERSION.SDK_INT < 31) return false;
+        try {
+            Context ctx = getContext();
+            return ctx != null && SpeechRecognizer.isOnDeviceRecognitionAvailable(ctx);
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    private boolean isSpeechIntentAvailableSafe() {
+        try {
+            Context ctx = getContext();
+            if (ctx == null) return false;
+            Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+            return ctx.getPackageManager().resolveActivity(intent, 0) != null;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
     private boolean isAudioRecordAvailableSafe() {
         try {
             int min16 = AudioRecord.getMinBufferSize(
@@ -1366,15 +1392,22 @@ public class GremlinNativePlugin extends Plugin implements TextToSpeech.OnInitLi
 
     private JSObject buildMicStatus() {
         boolean recAvail = isSpeechRecognitionAvailableSafe();
+        boolean onDevAvail = isOnDeviceRecognitionAvailableSafe();
+        boolean intentAvail = isSpeechIntentAvailableSafe();
         boolean arAvail = isAudioRecordAvailableSafe();
         boolean granted = hasRecordAudioPermission();
         PermissionState pState = getPermissionState("microphone");
         JSObject res = new JSObject();
-        res.put("available", recAvail || arAvail);
+        res.put("available", recAvail || onDevAvail || arAvail || intentAvail);
         res.put("hasPermission", granted);
         res.put("permissionState", granted ? "granted" : permissionStateToString(pState));
         res.put("recognitionAvailable", recAvail);
+        res.put("onDeviceAvailable", onDevAvail);
+        res.put("intentAvailable", intentAvail);
         res.put("audioRecordAvailable", arAvail);
+        res.put("speechFallback", micSpeechFallback);
+        res.put("lastNativeEvent", lastMicNativeEvent);
+        res.put("rmsSeen", micRmsSeen);
         res.put("mode", micMode);
         res.put("listening", micListening);
         return res;
@@ -1385,6 +1418,9 @@ public class GremlinNativePlugin extends Plugin implements TextToSpeech.OnInitLi
             JSObject ev = new JSObject();
             ev.put("state", state);
             ev.put("mode", micMode);
+            ev.put("speechFallback", micSpeechFallback);
+            ev.put("lastNativeEvent", lastMicNativeEvent);
+            ev.put("rmsSeen", micRmsSeen);
             if (code != null) ev.put("code", code);
             if (message != null) {
                 ev.put("message", message);
@@ -1400,21 +1436,25 @@ public class GremlinNativePlugin extends Plugin implements TextToSpeech.OnInitLi
             case SpeechRecognizer.ERROR_AUDIO:
                 return "Erreur audio du microphone";
             case SpeechRecognizer.ERROR_CLIENT:
-                return "Erreur interne du service vocal";
+                return "Erreur du service vocal Android — essayez « Dictée système »";
             case SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS:
                 return "Permission microphone insuffisante";
             case SpeechRecognizer.ERROR_NETWORK:
-                return "Réseau indisponible pour la dictée vocale";
+                return "Réseau indisponible pour la dictée vocale — essayez « Dictée système »";
             case SpeechRecognizer.ERROR_NETWORK_TIMEOUT:
-                return "Délai réseau dépassé pour la dictée";
+                return "Délai réseau dépassé pour la dictée — essayez « Dictée système »";
             case SpeechRecognizer.ERROR_NO_MATCH:
                 return "Aucune parole reconnue";
             case SpeechRecognizer.ERROR_RECOGNIZER_BUSY:
                 return "Service vocal occupé, réessayez";
             case SpeechRecognizer.ERROR_SERVER:
-                return "Erreur du service de reconnaissance vocale";
+                return "Erreur du service vocal — essayez « Dictée système »";
             case SpeechRecognizer.ERROR_SPEECH_TIMEOUT:
                 return "Silence détecté — aucune parole entendue";
+            case 12: // ERROR_LANGUAGE_UNAVAILABLE (API 31+)
+                return "Pack français non installé pour la dictée — essayez « Dictée système »";
+            case 13: // ERROR_LANGUAGE_NOT_SUPPORTED (API 31+)
+                return "Langue française non prise en charge — essayez « Dictée système »";
             default:
                 return "Erreur micro (" + error + ")";
         }
@@ -1444,6 +1484,81 @@ public class GremlinNativePlugin extends Plugin implements TextToSpeech.OnInitLi
     }
 
     @PluginMethod
+    public void recognizeOnceIntent(PluginCall call) {
+        try {
+            final String lang = call.getString("lang", "fr-FR");
+            final String effectiveLang = (lang != null && !lang.trim().isEmpty()) ? lang.trim() : "fr-FR";
+            stopListeningInternal(false);
+
+            Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+            intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+            intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, effectiveLang);
+            intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, effectiveLang);
+            intent.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3);
+            intent.putExtra(RecognizerIntent.EXTRA_PROMPT, "Parle au Gremlin…");
+
+            Context ctx = getContext();
+            if (ctx == null || ctx.getPackageManager().resolveActivity(intent, 0) == null) {
+                JSObject res = new JSObject();
+                res.put("ok", false);
+                res.put("error", "Aucune application de dictée vocale système détectée");
+                call.resolve(res);
+                return;
+            }
+            lastMicNativeEvent = "intent_launch";
+            startActivityForResult(call, intent, "onSpeechIntentResult");
+        } catch (Exception e) {
+            JSObject res = new JSObject();
+            res.put("ok", false);
+            res.put("error", "Impossible d'ouvrir la dictée système : " + e.getMessage());
+            call.resolve(res);
+        }
+    }
+
+    @ActivityCallback
+    private void onSpeechIntentResult(PluginCall call, ActivityResult result) {
+        if (call == null) return;
+        try {
+            if (result == null || result.getResultCode() != Activity.RESULT_OK || result.getData() == null) {
+                lastMicNativeEvent = "intent_cancel";
+                JSObject res = new JSObject();
+                res.put("ok", false);
+                res.put("cancelled", true);
+                call.resolve(res);
+                return;
+            }
+            ArrayList<String> matches = result.getData().getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
+            if (matches == null || matches.isEmpty() || matches.get(0) == null || matches.get(0).trim().isEmpty()) {
+                lastMicNativeEvent = "intent_empty";
+                JSObject res = new JSObject();
+                res.put("ok", false);
+                res.put("error", "Aucune parole reconnue");
+                call.resolve(res);
+                return;
+            }
+            String best = matches.get(0).trim();
+            JSArray alts = new JSArray();
+            int lim = Math.min(3, matches.size());
+            for (int i = 0; i < lim; i++) {
+                String s = matches.get(i);
+                if (s != null && !s.trim().isEmpty()) alts.put(s.trim());
+            }
+            lastMicNativeEvent = "intent_final";
+            JSObject res = new JSObject();
+            res.put("ok", true);
+            res.put("text", best);
+            res.put("alternatives", alts);
+            res.put("source", "intent");
+            call.resolve(res);
+        } catch (Exception e) {
+            JSObject res = new JSObject();
+            res.put("ok", false);
+            res.put("error", "Erreur résultat dictée système : " + e.getMessage());
+            call.resolve(res);
+        }
+    }
+
+    @PluginMethod
     public void startListening(PluginCall call) {
         try {
             final String lang = call.getString("lang", "fr-FR");
@@ -1451,6 +1566,7 @@ public class GremlinNativePlugin extends Plugin implements TextToSpeech.OnInitLi
             final boolean energyOnly = Boolean.TRUE.equals(call.getBoolean("energyOnly", false));
 
             if (!hasRecordAudioPermission()) {
+                lastMicNativeEvent = "permission_denied";
                 emitMicState("error", "permission_denied", "Permission microphone refusée");
                 JSObject res = buildMicStatus();
                 res.put("ok", false);
@@ -1465,26 +1581,50 @@ public class GremlinNativePlugin extends Plugin implements TextToSpeech.OnInitLi
             micContinuous = continuous;
             micEnergyOnly = energyOnly;
             micConsecutiveErrors = 0;
+            lastPartialText = "";
+            micRmsSeen = false;
+            micSpeechFallback = false;
+            micUsingOnDevice = false;
 
             final long sessionId = micSessionGen.incrementAndGet();
-            boolean useSpeech = !energyOnly && isSpeechRecognitionAvailableSafe();
-            if (useSpeech) {
+            boolean recAvail = !energyOnly && isSpeechRecognitionAvailableSafe();
+            boolean onDevAvail = !energyOnly && !recAvail && isOnDeviceRecognitionAvailableSafe();
+
+            if (recAvail) {
                 micMode = "speech";
+                micUsingOnDevice = false;
                 micListening = true;
+                lastMicNativeEvent = "starting";
+                startSpeechRecognizerOnMain(sessionId);
+                JSObject res = buildMicStatus();
+                res.put("ok", true);
+                call.resolve(res);
+            } else if (onDevAvail) {
+                micMode = "speech_ondevice";
+                micUsingOnDevice = true;
+                micListening = true;
+                lastMicNativeEvent = "starting_ondevice";
                 startSpeechRecognizerOnMain(sessionId);
                 JSObject res = buildMicStatus();
                 res.put("ok", true);
                 call.resolve(res);
             } else if (isAudioRecordAvailableSafe()) {
-                micMode = "ambient";
+                micSpeechFallback = !energyOnly;
+                micMode = energyOnly ? "ambient" : "ambient_fallback";
                 micListening = true;
+                lastMicNativeEvent = energyOnly ? "ambient" : "ambient_fallback";
                 startAudioRecordAmbient(sessionId);
+                if (!energyOnly) {
+                    emitMicState("listening", "ambient_fallback",
+                        "Dictée directe indisponible — bascule en écoute sonore (utilisez « Dictée système »)");
+                }
                 JSObject res = buildMicStatus();
                 res.put("ok", true);
                 call.resolve(res);
             } else {
                 micMode = "idle";
                 micListening = false;
+                lastMicNativeEvent = "unavailable";
                 emitMicState("error", "unavailable", "Microphone indisponible sur cet appareil");
                 JSObject res = buildMicStatus();
                 res.put("ok", false);
@@ -1493,6 +1633,7 @@ public class GremlinNativePlugin extends Plugin implements TextToSpeech.OnInitLi
             }
         } catch (Exception e) {
             stopListeningInternal(false);
+            lastMicNativeEvent = "start_failed";
             emitMicState("error", "start_failed", "Impossible de démarrer le micro : " + e.getMessage());
             JSObject res = buildMicStatus();
             res.put("ok", false);
@@ -1564,7 +1705,10 @@ public class GremlinNativePlugin extends Plugin implements TextToSpeech.OnInitLi
         micSessionGen.incrementAndGet();
         micListening = false;
         micContinuous = false;
+        micSpeechFallback = false;
+        lastPartialText = "";
         micMode = "idle";
+        lastMicNativeEvent = "idle";
         cancelPendingMicRestart();
         destroySpeechRecognizerOnMain();
         stopAudioRecordAmbient();
@@ -1573,22 +1717,41 @@ public class GremlinNativePlugin extends Plugin implements TextToSpeech.OnInitLi
         }
     }
 
-    private void scheduleSpeechRestart(final long sessionId, long delayMs) {
+    private void scheduleSpeechRestart(final long sessionId, long delayMs, final boolean forceOnce) {
         synchronized (micLock) {
             cancelPendingMicRestart();
-            if (!micListening || !micContinuous || micEnergyOnly || micSessionGen.get() != sessionId) return;
+            if (!micListening || micEnergyOnly || micSessionGen.get() != sessionId) return;
+            if (!forceOnce && !micContinuous) return;
             pendingRestartRunnable = new Runnable() {
                 @Override
                 public void run() {
                     synchronized (micLock) {
                         pendingRestartRunnable = null;
                     }
-                    if (!micListening || !micContinuous || micEnergyOnly || micSessionGen.get() != sessionId) return;
+                    if (!micListening || micEnergyOnly || micSessionGen.get() != sessionId) return;
+                    if (!forceOnce && !micContinuous) return;
                     startSpeechRecognizerOnMain(sessionId);
                 }
             };
             mainHandler.postDelayed(pendingRestartRunnable, Math.max(150L, delayMs));
         }
+    }
+
+    private void promoteLastPartialIfPresent() {
+        String partial = lastPartialText;
+        if (partial == null || partial.trim().isEmpty()) return;
+        String clean = partial.trim();
+        lastPartialText = "";
+        lastMicNativeEvent = "final_partial";
+        JSArray alts = new JSArray();
+        alts.put(clean);
+        JSObject ev = new JSObject();
+        ev.put("text", clean);
+        ev.put("isFinal", true);
+        ev.put("promotedFromPartial", true);
+        ev.put("alternatives", alts);
+        ev.put("confidence", 0.65);
+        notifyListeners("micResult", ev);
     }
 
     private void startSpeechRecognizerOnMain(final long sessionId) {
@@ -1600,27 +1763,37 @@ public class GremlinNativePlugin extends Plugin implements TextToSpeech.OnInitLi
                 if (ctx == null) {
                     micListening = false;
                     micMode = "idle";
+                    lastMicNativeEvent = "no_context";
                     emitMicState("error", "no_context", "Contexte Android indisponible");
                     return;
                 }
+                lastPartialText = "";
+                micRmsSeen = false;
                 if (speechRecognizer != null) {
                     try { speechRecognizer.cancel(); } catch (Exception ignored) {}
                     try { speechRecognizer.destroy(); } catch (Exception ignored) {}
                     speechRecognizer = null;
                 }
                 try {
-                    speechRecognizer = SpeechRecognizer.createSpeechRecognizer(ctx);
+                    if (micUsingOnDevice && Build.VERSION.SDK_INT >= 31) {
+                        speechRecognizer = SpeechRecognizer.createOnDeviceSpeechRecognizer(ctx);
+                        micMode = "speech_ondevice";
+                    } else {
+                        speechRecognizer = SpeechRecognizer.createSpeechRecognizer(ctx);
+                        micMode = "speech";
+                    }
                     speechRecognizer.setRecognitionListener(new RecognitionListener() {
                         @Override
                         public void onReadyForSpeech(Bundle params) {
                             if (!micListening || micSessionGen.get() != sessionId) return;
-                            micMode = "speech";
+                            lastMicNativeEvent = "ready";
                             emitMicState("listening", null, null);
                         }
 
                         @Override
                         public void onBeginningOfSpeech() {
                             if (!micListening || micSessionGen.get() != sessionId) return;
+                            lastMicNativeEvent = "speech_start";
                             emitMicState("listening", null, null);
                         }
 
@@ -1628,6 +1801,12 @@ public class GremlinNativePlugin extends Plugin implements TextToSpeech.OnInitLi
                         public void onRmsChanged(float rmsdB) {
                             if (!micListening || micSessionGen.get() != sessionId) return;
                             if (!Float.isFinite(rmsdB)) return;
+                            if (!micRmsSeen) {
+                                micRmsSeen = true;
+                                if ("starting".equals(lastMicNativeEvent) || "ready".equals(lastMicNativeEvent)) {
+                                    lastMicNativeEvent = "rms";
+                                }
+                            }
                             long now = System.currentTimeMillis();
                             if (now - lastMicLevelEmitMs < 80L) return;
                             lastMicLevelEmitMs = now;
@@ -1636,6 +1815,7 @@ public class GremlinNativePlugin extends Plugin implements TextToSpeech.OnInitLi
                             ev.put("rms", (double) rmsdB);
                             ev.put("db", (double) rmsdB);
                             ev.put("norm", norm);
+                            ev.put("hasRms", true);
                             notifyListeners("micLevel", ev);
                         }
 
@@ -1646,21 +1826,51 @@ public class GremlinNativePlugin extends Plugin implements TextToSpeech.OnInitLi
                         @Override
                         public void onEndOfSpeech() {
                             if (!micListening || micSessionGen.get() != sessionId) return;
+                            lastMicNativeEvent = "end_speech";
                             emitMicState("processing", null, null);
                         }
 
                         @Override
                         public void onError(int error) {
                             if (!micListening || micSessionGen.get() != sessionId) return;
+                            lastMicNativeEvent = "error:" + error;
+                            boolean isNoMatchOrTimeout = (error == SpeechRecognizer.ERROR_NO_MATCH
+                                || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT);
+                            if (isNoMatchOrTimeout && lastPartialText != null && !lastPartialText.trim().isEmpty()) {
+                                promoteLastPartialIfPresent();
+                                if (micContinuous && micListening && micSessionGen.get() == sessionId) {
+                                    micConsecutiveErrors = 0;
+                                    scheduleSpeechRestart(sessionId, 350L, false);
+                                } else if (micSessionGen.get() == sessionId) {
+                                    stopListeningInternal(true);
+                                }
+                                return;
+                            }
+
+                            boolean canFallbackOnDevice = !micUsingOnDevice && isOnDeviceRecognitionAvailableSafe()
+                                && (error == SpeechRecognizer.ERROR_NETWORK
+                                    || error == SpeechRecognizer.ERROR_NETWORK_TIMEOUT
+                                    || error == SpeechRecognizer.ERROR_SERVER
+                                    || error == SpeechRecognizer.ERROR_CLIENT
+                                    || error == 12
+                                    || error == 13);
+                            if (canFallbackOnDevice) {
+                                micUsingOnDevice = true;
+                                micMode = "speech_ondevice";
+                                lastMicNativeEvent = "fallback_ondevice";
+                                emitMicState("listening", "fallback_ondevice", "Bascule sur la dictée hors-ligne Android…");
+                                scheduleSpeechRestart(sessionId, 250L, true);
+                                return;
+                            }
+
                             String msg = speechErrorToFrench(error);
-                            boolean isTransient = (error == SpeechRecognizer.ERROR_NO_MATCH
-                                || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT
-                                || error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY);
+                            boolean isTransient = isNoMatchOrTimeout
+                                || error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY;
                             if (micContinuous && isTransient) {
                                 micConsecutiveErrors++;
                                 if (micConsecutiveErrors <= MIC_MAX_CONSECUTIVE_ERRORS) {
                                     long baseDelay = (error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY) ? 750L : 450L;
-                                    scheduleSpeechRestart(sessionId, baseDelay + (long) micConsecutiveErrors * 250L);
+                                    scheduleSpeechRestart(sessionId, baseDelay + (long) micConsecutiveErrors * 250L, false);
                                     return;
                                 }
                                 stopListeningInternal(false);
@@ -1675,9 +1885,15 @@ public class GremlinNativePlugin extends Plugin implements TextToSpeech.OnInitLi
                         public void onResults(Bundle results) {
                             if (!micListening || micSessionGen.get() != sessionId) return;
                             micConsecutiveErrors = 0;
-                            emitSpeechBundle(results, true);
+                            boolean emitted = emitSpeechBundle(results, true);
+                            if (emitted) {
+                                lastPartialText = "";
+                                lastMicNativeEvent = "final";
+                            } else if (lastPartialText != null && !lastPartialText.trim().isEmpty()) {
+                                promoteLastPartialIfPresent();
+                            }
                             if (micContinuous && micListening && micSessionGen.get() == sessionId) {
-                                scheduleSpeechRestart(sessionId, 350L);
+                                scheduleSpeechRestart(sessionId, 350L, false);
                             } else if (micSessionGen.get() == sessionId) {
                                 stopListeningInternal(true);
                             }
@@ -1686,7 +1902,9 @@ public class GremlinNativePlugin extends Plugin implements TextToSpeech.OnInitLi
                         @Override
                         public void onPartialResults(Bundle partialResults) {
                             if (!micListening || micSessionGen.get() != sessionId) return;
-                            emitSpeechBundle(partialResults, false);
+                            if (emitSpeechBundle(partialResults, false)) {
+                                lastMicNativeEvent = "partial";
+                            }
                         }
 
                         @Override
@@ -1700,24 +1918,29 @@ public class GremlinNativePlugin extends Plugin implements TextToSpeech.OnInitLi
                     intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, micLang);
                     intent.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
                     intent.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3);
-                    intent.putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, ctx.getPackageName());
+                    intent.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 1500L);
 
                     emitMicState("listening", null, null);
                     speechRecognizer.startListening(intent);
                 } catch (Exception e) {
                     stopListeningInternal(false);
+                    lastMicNativeEvent = "speech_init";
                     emitMicState("error", "speech_init", "Erreur reconnaissance vocale : " + e.getMessage());
                 }
             }
         });
     }
 
-    private void emitSpeechBundle(Bundle bundle, boolean isFinal) {
-        if (bundle == null) return;
+    private boolean emitSpeechBundle(Bundle bundle, boolean isFinal) {
+        if (bundle == null) return false;
         ArrayList<String> matches = bundle.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
-        if (matches == null || matches.isEmpty()) return;
+        if (matches == null || matches.isEmpty()) return false;
         String best = matches.get(0);
-        if (best == null || best.trim().isEmpty()) return;
+        if (best == null || best.trim().isEmpty()) return false;
+        String cleanBest = best.trim();
+        if (!isFinal) {
+            lastPartialText = cleanBest;
+        }
         float[] scores = bundle.getFloatArray(SpeechRecognizer.CONFIDENCE_SCORES);
         double conf = (scores != null && scores.length > 0 && scores[0] >= 0f)
             ? (double) scores[0]
@@ -1729,11 +1952,12 @@ public class GremlinNativePlugin extends Plugin implements TextToSpeech.OnInitLi
             if (s != null && !s.trim().isEmpty()) alts.put(s.trim());
         }
         JSObject ev = new JSObject();
-        ev.put("text", best.trim());
+        ev.put("text", cleanBest);
         ev.put("isFinal", isFinal);
         ev.put("alternatives", alts);
         ev.put("confidence", conf);
         notifyListeners("micResult", ev);
+        return true;
     }
 
     private void startAudioRecordAmbient(final long sessionId) {

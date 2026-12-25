@@ -2584,6 +2584,99 @@ async function test25() {
   console.log('');
 }
 
+
+/* ---------------------------------------------------------------------------
+ * TEST 26 : NeuroCore v1.17.2 — Diagnostic ambient_fallback, sauvetage partiel,
+ *           anti-écho réponses courtes FR & Dictée système (recognizeOnceIntent)
+ * --------------------------------------------------------------------------- */
+async function test26() {
+  console.log('--- TEST 26 : v1.17.2 (ambient_fallback, partiel retenu, anti-écho court & dictée système) ---');
+  const t0 = Date.now();
+  const { GremlinMic } = NeuroCore;
+
+  // 1. ambient_fallback explicitement signalé (jamais caché sous 'speech')
+  const fbListeners = {};
+  const mockFallback = {
+    micStatus: async () => ({ available: true, hasPermission: true, recognitionAvailable: false, onDeviceAvailable: false, intentAvailable: true, audioRecordAvailable: true }),
+    startListening: async () => ({ ok: true, mode: 'ambient_fallback', speechFallback: true, lastNativeEvent: 'ambient_fallback' }),
+    stopListening: async () => ({ ok: true }),
+    addListener: (ev, fn) => { fbListeners[ev] = fn; }
+  };
+  const micFb = new GremlinMic({ nativePlugin: mockFallback, mode: 'dialogue' });
+  const rFb = await micFb.start();
+  const fbOk = rFb.ok && rFb.mode === 'ambient_fallback' && rFb.speechFallback === true &&
+    micFb.actualMode === 'ambient_fallback' && micFb.getDiagnostics().speechFallback === true;
+  await micFb.stop();
+
+  // 2. Sauvetage du dernier texte partiel sur ERROR_NO_MATCH (speech_7) sans doublon
+  let fakeNow = 500000;
+  const pListeners = {};
+  const finals = [];
+  const mockPartial = {
+    micStatus: async () => ({ available: true, hasPermission: true, recognitionAvailable: true }),
+    startListening: async () => ({ ok: true, mode: 'speech' }),
+    stopListening: async () => ({ ok: true }),
+    addListener: (ev, fn) => { pListeners[ev] = fn; }
+  };
+  const micP = new GremlinMic({
+    nativePlugin: mockPartial,
+    now: () => fakeNow,
+    onTranscript: (ev) => { if (ev.isFinal) finals.push(ev); }
+  });
+  await micP.start();
+  pListeners.micResult({ text: 'Bonjour petit Gremlin', isFinal: false });
+  fakeNow += 400;
+  pListeners.micState({ state: 'error', code: 'speech_7', message: 'Aucune parole reconnue' });
+  // Si un deuxième état idle arrive ensuite, aucun doublon ne doit être émis
+  pListeners.micState({ state: 'idle', code: 'speech_7' });
+  const partialRescueOk = finals.length === 1 &&
+    finals[0].text === 'Bonjour petit Gremlin' &&
+    finals[0].promotedFromPartial === true;
+  await micP.stop();
+
+  // 3. Anti-écho assoupli : autorise « bonjour » / « salut » / « oui » à dt >= 300ms, bloque l'écho exact & dt < 200ms
+  let tEcho = 600000;
+  const micE = new GremlinMic({ nativePlugin: null, echoCooldownMs: 750, now: () => tEcho });
+  micE.notifyTTSState(true, 'Bonjour Philou, comment vas-tu aujourd hui ?');
+  tEcho += 500;
+  micE.notifyTTSState(false, 'Bonjour Philou, comment vas-tu aujourd hui ?');
+  const blockedSimultaneous = !micE.processTranscript('oui', true, { now: tEcho + 120 }).accepted;
+  const allowedBonjour = micE.processTranscript('bonjour', true, { now: tEcho + 400 }).accepted;
+  const allowedSalut = micE.processTranscript('salut', true, { now: tEcho + 450 }).accepted;
+  const allowedOui = micE.processTranscript('oui', true, { now: tEcho + 500 }).accepted;
+  const blockedExactEcho = !micE.processTranscript('Bonjour Philou, comment vas-tu aujourd hui ?', true, { now: tEcho + 550 }).accepted;
+  const echoShortOk = blockedSimultaneous && allowedBonjour && allowedSalut && allowedOui && blockedExactEcho;
+
+  // 4. recognizeOnceIntent() : injecte la dictée système dans onTranscript (source='intent') + repli hors Android
+  const intentEvents = [];
+  const mockIntent = {
+    micStatus: async () => ({ available: true, hasPermission: true, intentAvailable: true }),
+    startListening: async () => ({ ok: true, mode: 'speech' }),
+    stopListening: async () => ({ ok: true }),
+    recognizeOnceIntent: async () => ({ ok: true, text: 'Les étoiles brillent ce soir', alternatives: ['Les étoiles brillent ce soir'] }),
+    addListener: () => {}
+  };
+  const micI = new GremlinMic({
+    nativePlugin: mockIntent,
+    onTranscript: (ev) => intentEvents.push(ev)
+  });
+  const rIntent = await micI.recognizeOnceIntent();
+  const micWebOnly = new GremlinMic({ nativePlugin: null });
+  const rWebIntent = await micWebOnly.recognizeOnceIntent();
+  const intentOk = rIntent.ok && rIntent.source === 'intent' &&
+    intentEvents.length === 1 && intentEvents[0].isFinal && intentEvents[0].source === 'intent' &&
+    intentEvents[0].text === 'Les étoiles brillent ce soir' &&
+    !rWebIntent.ok && /Android/i.test(rWebIntent.error || '');
+
+  const elapsedMs = Date.now() - t0;
+  console.log('  fallback=' + rFb.mode + ' | rescued="' + (finals[0] ? finals[0].text : '') + '" | shortEchoAllowed=' + (allowedBonjour && allowedOui) + ' | intent="' + (intentEvents[0] ? intentEvents[0].text : '') + '" (' + elapsedMs + ' ms)');
+  check('Détection explicite ambient_fallback & actualMode', fbOk);
+  check('Sauvetage partiel sur ERROR_NO_MATCH sans doublon', partialRescueOk);
+  check('Anti-écho autorise réponses courtes FR (« bonjour », « salut », « oui ») et bloque écho réel', echoShortOk);
+  check('Dictée système recognizeOnceIntent() + repli propre hors Android', intentOk);
+  console.log('');
+}
+
 test7().then(async () => {
   test8();
   await test9();
@@ -2603,8 +2696,9 @@ test7().then(async () => {
   await test23();
   await test24();
   await test25();
+  await test26();
   console.log('====================================================================');
-  console.log('  RÉSULTAT GLOBAL : ' + (allPassed ? 'TOUS LES BENCHMARKS RÉUSSIS (25/25)' : 'CERTAINS TESTS ONT ÉCHOUÉ'));
+  console.log('  RÉSULTAT GLOBAL : ' + (allPassed ? 'TOUS LES BENCHMARKS RÉUSSIS (26/26)' : 'CERTAINS TESTS ONT ÉCHOUÉ'));
   console.log('====================================================================');
   process.exit(allPassed ? 0 : 1);
 }).catch((e) => {
