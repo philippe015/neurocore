@@ -2677,6 +2677,91 @@ async function test26() {
   console.log('');
 }
 
+
+/* ---------------------------------------------------------------------------
+ * TEST 27 : NeuroCore v1.17.3 — Reconnexion auto après erreur 11/10
+ * --------------------------------------------------------------------------- */
+async function test27() {
+  console.log('--- TEST 27 : v1.17.3 (reconnexion auto speech_11 / speech_10) ---');
+  const t0 = Date.now();
+  const { GremlinMic } = NeuroCore;
+
+  // 1. reconnecting_11 / reconnecting_10 : reste actif, _wantListening conservé, pas d'état error
+  const listeners = {};
+  const finals = [];
+  let startCalls = 0;
+  const mock = {
+    micStatus: async () => ({ available: true, hasPermission: true, recognitionAvailable: true }),
+    startListening: async () => { startCalls++; return { ok: true, mode: 'speech' }; },
+    stopListening: async () => ({ ok: true }),
+    addListener: (ev, fn) => { listeners[ev] = fn; }
+  };
+  const mic = new GremlinMic({
+    nativePlugin: mock,
+    mode: 'dialogue',
+    continuous: true,
+    onTranscript: (ev) => { if (ev.isFinal) finals.push(ev); }
+  });
+  await mic.start();
+  listeners.micResult({ text: 'Bonjour petit Gremlin', isFinal: false });
+  listeners.micResult({ text: 'Bonjour petit Gremlin', isFinal: true, promotedFromPartial: true });
+  listeners.micState({ state: 'listening', code: 'reconnecting_11', message: 'Reconnexion vocale…', mode: 'speech' });
+  const st11 = mic.getStatus();
+  const reconnect11Ok = st11.state === 'listening' && st11.reconnecting === true && mic._wantListening === true && st11.state !== 'error';
+
+  listeners.micState({ state: 'listening', code: 'reconnecting_10', message: 'Pause courte du service vocal…', mode: 'speech' });
+  const st10 = mic.getStatus();
+  const reconnect10Ok = st10.state === 'listening' && st10.reconnecting === true && mic._wantListening === true;
+
+  // partial already promoted: a later idle must not emit it again
+  listeners.micState({ state: 'idle', code: 'speech_11' });
+  const noDup = finals.length === 1 && finals[0].text === 'Bonjour petit Gremlin';
+  await mic.stop();
+
+  // 2. Si speech_11 passe quand même en erreur pendant l'écoute continue : une seule relance JS, annulée par stop()
+  const listeners2 = {};
+  let starts2 = 0;
+  const mock2 = {
+    micStatus: async () => ({ available: true, hasPermission: true, recognitionAvailable: true }),
+    startListening: async () => { starts2++; return { ok: true, mode: 'speech' }; },
+    stopListening: async () => ({ ok: true }),
+    addListener: (ev, fn) => { listeners2[ev] = fn; }
+  };
+  const mic2 = new GremlinMic({ nativePlugin: mock2, mode: 'dialogue', continuous: true });
+  await mic2.start();
+  const startsAfterUser = starts2;
+  listeners2.micState({ state: 'error', code: 'speech_11', message: 'Erreur micro (11)' });
+  const held = mic2.state === 'listening' && mic2.getStatus().reconnecting === true && mic2._wantListening === true;
+  await new Promise(r => setTimeout(r, 1350));
+  const retriedOnce = starts2 === startsAfterUser + 1 && mic2.state === 'listening';
+
+  listeners2.micState({ state: 'error', code: 'speech_11', message: 'Erreur micro (11)' });
+  const secondNotLooping = mic2.state === 'error' && mic2._wantListening === false;
+
+  const listeners3 = {};
+  let starts3 = 0;
+  const mock3 = {
+    micStatus: async () => ({ available: true, hasPermission: true, recognitionAvailable: true }),
+    startListening: async () => { starts3++; return { ok: true, mode: 'speech' }; },
+    stopListening: async () => ({ ok: true }),
+    addListener: (ev, fn) => { listeners3[ev] = fn; }
+  };
+  const mic3 = new GremlinMic({ nativePlugin: mock3, mode: 'dialogue', continuous: true });
+  await mic3.start();
+  const beforeStop = starts3;
+  listeners3.micState({ state: 'error', code: 'speech_11', message: 'Erreur micro (11)' });
+  await mic3.stop();
+  await new Promise(r => setTimeout(r, 1350));
+  const stopCancels = starts3 === beforeStop && mic3.state === 'idle' && mic3._wantListening === false;
+
+  const elapsedMs = Date.now() - t0;
+  console.log('  reconnect11=' + reconnect11Ok + ' | reconnect10=' + reconnect10Ok + ' | noDup=' + noDup + ' | retriedOnce=' + retriedOnce + ' | stopCancels=' + stopCancels + ' (' + elapsedMs + ' ms)');
+  check('reconnecting_11 / reconnecting_10 restent actifs sans état erreur', reconnect11Ok && reconnect10Ok);
+  check('Partiel déjà promu non réémis après speech_11', noDup);
+  check('Relance JS bornée si speech_11 passe en erreur, stop() annule la relance', held && retriedOnce && secondNotLooping && stopCancels);
+  console.log('');
+}
+
 test7().then(async () => {
   test8();
   await test9();
@@ -2697,8 +2782,9 @@ test7().then(async () => {
   await test24();
   await test25();
   await test26();
+  await test27();
   console.log('====================================================================');
-  console.log('  RÉSULTAT GLOBAL : ' + (allPassed ? 'TOUS LES BENCHMARKS RÉUSSIS (26/26)' : 'CERTAINS TESTS ONT ÉCHOUÉ'));
+  console.log('  RÉSULTAT GLOBAL : ' + (allPassed ? 'TOUS LES BENCHMARKS RÉUSSIS (27/27)' : 'CERTAINS TESTS ONT ÉCHOUÉ'));
   console.log('====================================================================');
   process.exit(allPassed ? 0 : 1);
 }).catch((e) => {

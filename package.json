@@ -1,6 +1,6 @@
 {
   "name": "neurocore",
-  "version": "1.17.2",
+  "version": "1.17.3",
   "private": true,
   "description": "NeuroCore v1.7 — moteur SNN auto-apprenant, curiosité autonome Wikipédia FR, voix du Gremlin, vision web 12x12, sauvegarde multi-couches et APK Android",
   "scripts": {

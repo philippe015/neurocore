@@ -134,8 +134,10 @@ public class GremlinNativePlugin extends Plugin implements TextToSpeech.OnInitLi
     private volatile String lastPartialText = "";
     private volatile String lastMicNativeEvent = "idle";
     private volatile int micConsecutiveErrors = 0;
+    private volatile int micDisconnectRetries = 0;
     private volatile long lastMicLevelEmitMs = 0L;
     private static final int MIC_MAX_CONSECUTIVE_ERRORS = 4;
+    private static final int MIC_MAX_DISCONNECT_RETRIES = 8;
     private final Object micLock = new Object();
     private final AtomicLong micSessionGen = new AtomicLong(0L);
     private Runnable pendingRestartRunnable;
@@ -1455,6 +1457,14 @@ public class GremlinNativePlugin extends Plugin implements TextToSpeech.OnInitLi
                 return "Pack français non installé pour la dictée — essayez « Dictée système »";
             case 13: // ERROR_LANGUAGE_NOT_SUPPORTED (API 31+)
                 return "Langue française non prise en charge — essayez « Dictée système »";
+            case 10: // ERROR_TOO_MANY_REQUESTS (API 31+)
+                return "Trop de requêtes vocales, pause automatique…";
+            case 11: // ERROR_SERVER_DISCONNECTED (API 31+)
+                return "Service vocal déconnecté, reconnexion…";
+            case 14: // ERROR_CANNOT_CHECK_SUPPORT (API 33+)
+                return "Vérification du moteur vocal impossible";
+            case 15: // ERROR_CANNOT_LISTEN_TO_DOWNLOAD_EVENTS (API 33+)
+                return "Suivi du téléchargement vocal indisponible";
             default:
                 return "Erreur micro (" + error + ")";
         }
@@ -1581,6 +1591,7 @@ public class GremlinNativePlugin extends Plugin implements TextToSpeech.OnInitLi
             micContinuous = continuous;
             micEnergyOnly = energyOnly;
             micConsecutiveErrors = 0;
+            micDisconnectRetries = 0;
             lastPartialText = "";
             micRmsSeen = false;
             micSpeechFallback = false;
@@ -1786,6 +1797,7 @@ public class GremlinNativePlugin extends Plugin implements TextToSpeech.OnInitLi
                         @Override
                         public void onReadyForSpeech(Bundle params) {
                             if (!micListening || micSessionGen.get() != sessionId) return;
+                            micDisconnectRetries = 0;
                             lastMicNativeEvent = "ready";
                             emitMicState("listening", null, null);
                         }
@@ -1793,6 +1805,7 @@ public class GremlinNativePlugin extends Plugin implements TextToSpeech.OnInitLi
                         @Override
                         public void onBeginningOfSpeech() {
                             if (!micListening || micSessionGen.get() != sessionId) return;
+                            micDisconnectRetries = 0;
                             lastMicNativeEvent = "speech_start";
                             emitMicState("listening", null, null);
                         }
@@ -1840,7 +1853,7 @@ public class GremlinNativePlugin extends Plugin implements TextToSpeech.OnInitLi
                                 promoteLastPartialIfPresent();
                                 if (micContinuous && micListening && micSessionGen.get() == sessionId) {
                                     micConsecutiveErrors = 0;
-                                    scheduleSpeechRestart(sessionId, 350L, false);
+                                    scheduleSpeechRestart(sessionId, 650L, false);
                                 } else if (micSessionGen.get() == sessionId) {
                                     stopListeningInternal(true);
                                 }
@@ -1860,6 +1873,62 @@ public class GremlinNativePlugin extends Plugin implements TextToSpeech.OnInitLi
                                 lastMicNativeEvent = "fallback_ondevice";
                                 emitMicState("listening", "fallback_ondevice", "Bascule sur la dictée hors-ligne Android…");
                                 scheduleSpeechRestart(sessionId, 250L, true);
+                                return;
+                            }
+
+                            boolean isDisconnect = (error == 11); // ERROR_SERVER_DISCONNECTED
+                            boolean isTooMany = (error == 10); // ERROR_TOO_MANY_REQUESTS
+                            if (isDisconnect || isTooMany) {
+                                if (lastPartialText != null && !lastPartialText.trim().isEmpty()) {
+                                    promoteLastPartialIfPresent();
+                                }
+                                // Recrée un binder frais : détruire l'instance déconnectée sur le thread principal
+                                if (speechRecognizer != null) {
+                                    try { speechRecognizer.cancel(); } catch (Exception ignored) {}
+                                    try { speechRecognizer.destroy(); } catch (Exception ignored) {}
+                                    speechRecognizer = null;
+                                }
+                                micDisconnectRetries++;
+                                micConsecutiveErrors++;
+
+                                if (isDisconnect && micDisconnectRetries >= 3 && !micUsingOnDevice && isOnDeviceRecognitionAvailableSafe()) {
+                                    micUsingOnDevice = true;
+                                    micMode = "speech_ondevice";
+                                    lastMicNativeEvent = "fallback_ondevice";
+                                    emitMicState("listening", "reconnecting_11", "Reconnexion vocale hors-ligne…");
+                                    scheduleSpeechRestart(sessionId, 850L, true);
+                                    return;
+                                }
+
+                                if (micContinuous) {
+                                    int limit = isDisconnect ? MIC_MAX_DISCONNECT_RETRIES : MIC_MAX_CONSECUTIVE_ERRORS;
+                                    int count = isDisconnect ? micDisconnectRetries : micConsecutiveErrors;
+                                    if (count <= limit) {
+                                        lastMicNativeEvent = isDisconnect ? "reconnecting_11" : "reconnecting_10";
+                                        emitMicState(
+                                            "listening",
+                                            isDisconnect ? "reconnecting_11" : "reconnecting_10",
+                                            isDisconnect ? "Reconnexion vocale…" : "Pause courte du service vocal…"
+                                        );
+                                        long delay = isDisconnect
+                                            ? 850L + (long) micDisconnectRetries * 450L
+                                            : 1600L + (long) micConsecutiveErrors * 600L;
+                                        scheduleSpeechRestart(sessionId, delay, false);
+                                        return;
+                                    }
+                                    stopListeningInternal(false);
+                                    emitMicState("error", "speech_" + error, speechErrorToFrench(error));
+                                    return;
+                                }
+
+                                if (isDisconnect && micDisconnectRetries <= 1) {
+                                    lastMicNativeEvent = "reconnecting_11";
+                                    emitMicState("listening", "reconnecting_11", "Reconnexion vocale…");
+                                    scheduleSpeechRestart(sessionId, 800L, true);
+                                    return;
+                                }
+                                stopListeningInternal(false);
+                                emitMicState("error", "speech_" + error, speechErrorToFrench(error));
                                 return;
                             }
 
@@ -1885,6 +1954,7 @@ public class GremlinNativePlugin extends Plugin implements TextToSpeech.OnInitLi
                         public void onResults(Bundle results) {
                             if (!micListening || micSessionGen.get() != sessionId) return;
                             micConsecutiveErrors = 0;
+                            micDisconnectRetries = 0;
                             boolean emitted = emitSpeechBundle(results, true);
                             if (emitted) {
                                 lastPartialText = "";
@@ -1893,7 +1963,7 @@ public class GremlinNativePlugin extends Plugin implements TextToSpeech.OnInitLi
                                 promoteLastPartialIfPresent();
                             }
                             if (micContinuous && micListening && micSessionGen.get() == sessionId) {
-                                scheduleSpeechRestart(sessionId, 350L, false);
+                                scheduleSpeechRestart(sessionId, 650L, false);
                             } else if (micSessionGen.get() == sessionId) {
                                 stopListeningInternal(true);
                             }

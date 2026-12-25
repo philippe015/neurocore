@@ -6992,6 +6992,9 @@
       this._lastTTSText = '';
       this._echoDroppedCount = 0;
       this._wantListening = false;
+      this._reconnecting = false;
+      this._jsReconnectTimer = null;
+      this._jsReconnectUsed = false;
 
       this._detectBackend();
     }
@@ -7054,6 +7057,7 @@
         lastInterim: this.lastInterim,
         lastError: this.lastError,
         echoDroppedCount: this._echoDroppedCount,
+        reconnecting: !!this._reconnecting,
         diagnostics: this.getDiagnostics()
       };
     }
@@ -7258,15 +7262,45 @@
           if (ev.rmsSeen !== undefined) this.diagnostics.rmsSeen = !!ev.rmsSeen;
           if (ev.code) this.diagnostics.lastErrorCode = String(ev.code);
           if (this.state === 'paused_tts' && ev.state === 'idle') return;
+          const code = ev.code ? String(ev.code) : '';
+          if (/^reconnecting_(10|11)$/.test(code)) {
+            this._reconnecting = true;
+            this._wantListening = true;
+            this._setState('listening', ev);
+            return;
+          }
+          if (ev.state === 'listening' || ev.state === 'processing') this._reconnecting = false;
           const rescueEligible = (ev.state === 'idle' || ev.state === 'error')
-            && (!ev.code || /speech_6|speech_7|speech_timeout|no_match/i.test(String(ev.code)));
+            && (!ev.code || /speech_6|speech_7|speech_1[01]|speech_timeout|no_match/i.test(String(ev.code)));
           if (rescueEligible && !this._finalEmittedForTurn && this._lastPartialText && (this._now() - this._lastPartialAt) <= 6000) {
             const rescued = this._lastPartialText;
             this._lastPartialText = '';
             this.processTranscript(rescued, true, { promotedFromPartial: true, source: 'partial_rescue' });
           }
           if (ev.state === 'idle' && !this.continuous) this._wantListening = false;
-          if (ev.state === 'error') this._wantListening = false;
+          if (ev.state === 'error' && this.continuous && this._wantListening && !this._ttsSpeaking && /^speech_1[01]$/.test(code)) {
+            if (!this._jsReconnectUsed) {
+              this._jsReconnectUsed = true;
+              this._reconnecting = true;
+              this._setState('listening', {
+                code: code === 'speech_10' ? 'reconnecting_10' : 'reconnecting_11',
+                message: 'Reconnexion vocale…',
+                forceEmit: true
+              });
+              if (this._jsReconnectTimer) clearTimeout(this._jsReconnectTimer);
+              this._jsReconnectTimer = setTimeout(() => {
+                this._jsReconnectTimer = null;
+                if (this._wantListening && this.continuous && !this._ttsSpeaking && this.state !== 'paused_tts') {
+                  this._startBackendOnly();
+                }
+              }, 1200);
+              return;
+            }
+          }
+          if (ev.state === 'error') {
+            this._wantListening = false;
+            this._reconnecting = false;
+          }
           this._setState(ev.state, ev);
         });
       } catch (e) {}
@@ -7534,6 +7568,9 @@
     async start(opts) {
       if (opts) this.setOptions(opts);
       this._wantListening = true;
+      this._reconnecting = false;
+      this._jsReconnectUsed = false;
+      if (this._jsReconnectTimer) { clearTimeout(this._jsReconnectTimer); this._jsReconnectTimer = null; }
       this.lastError = '';
       if (this.pauseOnTTS && this._ttsSpeaking) {
         this._resumeAfterTTS = true;
@@ -7599,6 +7636,8 @@
 
     async stop() {
       this._wantListening = false;
+      this._reconnecting = false;
+      if (this._jsReconnectTimer) { clearTimeout(this._jsReconnectTimer); this._jsReconnectTimer = null; }
       this._resumeAfterTTS = false;
       this._pendingStartAfterTTS = false;
       this._lastPartialText = '';

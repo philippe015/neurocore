@@ -4351,7 +4351,8 @@ brain.importBrain(sauvegarde);</pre>
     const fsBtn = $('btnFsMic');
     const fsBar = $('fsMicBar');
     const fsStatus = $('fsMicStatus');
-    const active = s.state === 'listening' || s.state === 'processing' || s.state === 'paused_tts';
+    const reconnecting = !!s.reconnecting;
+    const active = s.state === 'listening' || s.state === 'processing' || s.state === 'paused_tts' || reconnecting;
 
     if (card) {
       card.classList.toggle('listening', s.state === 'listening' || s.state === 'processing');
@@ -4366,23 +4367,30 @@ brain.importBrain(sauvegarde);</pre>
     }
     if (badge) {
       let lbl = 'Micro : inactif';
-      if (s.state === 'listening') lbl = s.mode === 'ambient' ? 'Ambiant : écoute…' : 'Écoute…';
+      if (reconnecting) lbl = 'Reconnexion…';
+      else if (s.state === 'listening') lbl = s.mode === 'ambient' ? 'Ambiant : écoute…' : 'Écoute…';
       else if (s.state === 'processing') lbl = 'Analyse vocale…';
       else if (s.state === 'paused_tts') lbl = 'En pause (voix)';
       else if (s.state === 'error') lbl = 'Erreur micro';
       badge.textContent = lbl;
-      badge.className = 'badge' + (s.state === 'listening' || s.state === 'processing' ? ' good' : (s.state === 'paused_tts' ? ' accent' : (s.state === 'error' ? ' bad' : '')));
+      badge.className = 'badge' + (reconnecting || s.state === 'paused_tts' ? ' accent' : (s.state === 'listening' || s.state === 'processing' ? ' good' : (s.state === 'error' ? ' bad' : '')));
     }
     if (fsBtn) fsBtn.classList.toggle('active', active);
     if (fsBar) fsBar.classList.toggle('open', active);
     if ($('gremlinFullscreen')) $('gremlinFullscreen').classList.toggle('mic-open', active);
     if (fsStatus) {
-      fsStatus.textContent = s.state === 'paused_tts'
-        ? '⏸ En pause (voix)'
-        : (s.mode === 'ambient' ? '🔊 Écoute ambiante…' : '🎙️ Écoute…');
+      fsStatus.textContent = reconnecting
+        ? '↻ Reconnexion…'
+        : (s.state === 'paused_tts'
+          ? '⏸ En pause (voix)'
+          : (s.mode === 'ambient' ? '🔊 Écoute ambiante…' : '🎙️ Écoute…'));
     }
     if ($('gremlinMicTranscript')) {
-      if (s.state === 'error' && s.lastError) {
+      if (reconnecting) {
+        $('gremlinMicTranscript').classList.remove('interim');
+        $('gremlinMicTranscript').classList.add('warn');
+        $('gremlinMicTranscript').textContent = 'Reconnexion vocale automatique…';
+      } else if (s.state === 'error' && s.lastError) {
         $('gremlinMicTranscript').classList.remove('interim', 'warn');
         $('gremlinMicTranscript').textContent = 'Erreur : ' + s.lastError;
       } else if (s.actualMode === 'ambient_fallback' || (s.diagnostics && s.diagnostics.speechFallback)) {
@@ -4396,7 +4404,8 @@ brain.importBrain(sauvegarde);</pre>
     if ($('gremlinMicDiag')) {
       const d = s.diagnostics || {};
       let engLbl = s.label || 'Micro';
-      if (s.actualMode === 'speech') engLbl = 'Android vocal';
+      if (reconnecting) engLbl = 'Android vocal (reconnexion auto)';
+      else if (s.actualMode === 'speech') engLbl = 'Android vocal';
       else if (s.actualMode === 'speech_ondevice') engLbl = 'Hors-ligne Android';
       else if (s.actualMode === 'ambient_fallback' || d.speechFallback) engLbl = 'Ambiant seul — dictée directe indisponible';
       else if (s.actualMode === 'ambient') engLbl = 'Ambiant (AudioRecord)';
