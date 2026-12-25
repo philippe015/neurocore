@@ -2853,6 +2853,160 @@ async function test28() {
   console.log('');
 }
 
+
+/* ---------------------------------------------------------------------------
+ * TEST 29 : NeuroCore v1.18.0 — Compagnon SNN autonome (mémoire séparée,
+ *           échanges anti-ennui, rétro-compatibilité, persistance & stress)
+ * --------------------------------------------------------------------------- */
+async function test29() {
+  console.log('--- TEST 29 : v1.18.0 (Compagnon SNN autonome + stress Curiosité/Micro/TTS) ---');
+  const t0 = Date.now();
+  const { CompanionGremlin, GremlinMic, GremlinVoice } = NeuroCore;
+
+  // 1. Réseau SNN propre et séparé du Gremlin principal
+  const eng = new NeuroCoreEngine({ seed: 1180 });
+  const comp = eng.companion;
+  const distinctSnnOk =
+    comp instanceof CompanionGremlin &&
+    comp.name === 'Nova' &&
+    comp.enabled === true &&
+    comp.voiceEnabled === false &&
+    comp.sequence !== eng.sequence &&
+    comp.sequence.net !== eng.sequence.net &&
+    comp.sequence.tokenToId.size >= 15 &&
+    comp.sequence.net.getTelemetry().synapsesAlive > 0;
+
+  // 2. Rétro-compatibilité : importBrain d'un cerveau v1.17.4 sans clé companion
+  eng.sequence.learnSequence('le soleil éclaire le jardin paisible', { epochs: 2 });
+  const mainVocabBefore = eng.sequence.tokenToId.size;
+  const legacyObj = eng.exportBrainObject();
+  delete legacyObj.companion;
+  const engLegacy = new NeuroCoreEngine({ seed: 1 });
+  engLegacy.importBrain(JSON.stringify(legacyObj));
+  const compatOk =
+    engLegacy.sequence.tokenToId.size === mainVocabBefore &&
+    engLegacy.companion instanceof CompanionGremlin &&
+    engLegacy.companion.name === 'Nova' &&
+    engLegacy.companion.sequence.tokenToId.size >= 15;
+
+  // 3. Échanges automatiques (ennui) + manuels, baisse d'ennui, reset isolé
+  eng.companion.boredom = 0.72;
+  const autoReady = eng.companion.shouldAutoExchange({ nowMs: Date.now() + 60000, isBusy: false });
+  const autoBlockedBusy = !eng.companion.shouldAutoExchange({ nowMs: Date.now() + 60000, isBusy: true });
+  const exAuto = await eng.companion.exchangeOnce({ auto: true, topic: 'étoiles' });
+  const exMan = await eng.companion.exchangeOnce({ manual: true });
+  const exchangeOk =
+    autoReady && autoBlockedBusy &&
+    exAuto.ok && exMan.ok &&
+    typeof exAuto.companionLine === 'string' && exAuto.companionLine.length >= 6 &&
+    typeof exAuto.gremlinReply === 'string' && exAuto.gremlinReply.length >= 6 &&
+    eng.companion.exchangeCount === 2 &&
+    eng.companion.boredom < 0.72 &&
+    eng.companion.exchanges.length === 4;
+
+  // 4. Persistance aller-retour + temps de sérialisation rapide
+  eng.companion.setPrefs({ name: 'Lumina', voiceEnabled: true });
+  const tSer0 = Date.now();
+  const rawJson = eng.exportBrain();
+  const serMs = Date.now() - tSer0;
+  const engRestored = new NeuroCoreEngine({ seed: 2 });
+  engRestored.importBrain(rawJson);
+  const persistOk =
+    engRestored.companion.name === 'Lumina' &&
+    engRestored.companion.voiceEnabled === true &&
+    engRestored.companion.exchangeCount === 2 &&
+    engRestored.companion.exchanges.length === 4 &&
+    engRestored.companion.sequence.tokenToId.size === eng.companion.sequence.tokenToId.size &&
+    serMs < 250;
+
+  // resetMemory() ne touche PAS le Gremlin principal
+  const mainVocabPreReset = engRestored.sequence.tokenToId.size;
+  engRestored.companion.resetMemory();
+  const resetIsolatedOk =
+    engRestored.companion.exchangeCount === 0 &&
+    engRestored.companion.exchanges.length === 0 &&
+    engRestored.sequence.tokenToId.size === mainVocabPreReset;
+
+  // 5. Stress simultané : Compagnon + Curiosité Wikipédia + Micro continu + TTS
+  let maxLag = 0;
+  let lastT = Date.now();
+  const lagInt = setInterval(() => {
+    const now = Date.now();
+    const lag = now - lastT - 15;
+    if (lag > maxLag) maxLag = lag;
+    lastT = now;
+  }, 15);
+
+  const micListeners = {};
+  let micStarts = 0;
+  const mockNat = {
+    micStatus: async () => ({ available: true, hasPermission: true, recognitionAvailable: true }),
+    startListening: async () => { micStarts++; return { ok: true, mode: 'speech' }; },
+    stopListening: async () => ({ ok: true }),
+    addListener: (ev, fn) => { micListeners[ev] = fn; }
+  };
+  const mic = new GremlinMic({ nativePlugin: mockNat, mode: 'dialogue', continuous: true, pauseOnTTS: true, echoCooldownMs: 120 });
+  await mic.start();
+
+  const ttsListeners = {};
+  const mockTts = {
+    isAvailable: async () => ({ available: true }),
+    getVoices: async () => ({ voices: [] }),
+    speak: async () => ({ spoken: true, id: 'utt-comp-2' }),
+    stop: async () => ({ stopped: true }),
+    addListener: (ev, fn) => { ttsListeners[ev] = fn; }
+  };
+  const gv = new GremlinVoice({ nativePlugin: mockTts });
+  await gv.ready();
+
+  const sents = [];
+  for (let i = 0; i < 60; i++) sents.push('Les constellations guident les voyageurs curieux la nuit numéro ' + i + '.');
+  const curioP = eng.curiosity.exploreNext({
+    manual: true,
+    topic: 'Constellation',
+    learnImages: false,
+    fetchArticle: async () => ({
+      title: 'Constellation',
+      url: 'https://fr.wikipedia.org/wiki/Constellation',
+      text: sents.join('\n'),
+      sentences: sents,
+      links: ['Étoile'],
+      images: [],
+      lang: 'fr'
+    })
+  });
+  const compP = eng.companion.exchangeOnce({ manual: true, topic: 'Constellation' });
+  mic.notifyTTSState(true, 'Coucou Gizmo-SNN !');
+  micListeners.micState({ state: 'listening', code: 'reconnecting_11', message: 'Reconnexion…' });
+  micListeners.micState({ state: 'error', code: 'speech_8', message: 'Occupé' });
+  const spkP = gv.speak('Coucou Gizmo-SNN !', { pitch: 1.24, rate: 1.04 });
+  await new Promise(r => setTimeout(r, 10));
+  ttsListeners.ttsState({ state: 'stop', id: 'utt-stale-old' });
+  const stillSpeakingNew = gv.speaking === true;
+  ttsListeners.ttsState({ state: 'done', id: 'utt-comp-2' });
+  await Promise.all([curioP, compP, spkP]);
+  mic.notifyTTSState(false, 'Coucou Gizmo-SNN !');
+  await new Promise(r => setTimeout(r, 280));
+  clearInterval(lagInt);
+  const stressOk =
+    maxLag < 200 &&
+    stillSpeakingNew &&
+    !eng.curiosity.running &&
+    !eng.companion._exchanging &&
+    mic.state === 'listening' &&
+    micStarts === 2;
+  await mic.stop();
+
+  const elapsedMs = Date.now() - t0;
+  console.log('  distinctSnn=' + distinctSnnOk + ' | compat=' + compatOk + ' | exchange=' + exchangeOk + ' | persist=' + persistOk + ' (' + serMs + 'ms) | resetIso=' + resetIsolatedOk + ' | stress=' + stressOk + ' (maxLag=' + maxLag + 'ms) (' + elapsedMs + ' ms)');
+  check('Compagnon SNN séparé + défauts (Nova, actif ON, voix OFF)', distinctSnnOk);
+  check('Rétro-compatibilité importBrain sans companion (v1.14–v1.17.4)', compatOk);
+  check('Échanges anti-ennui auto/manuel + baisse d ennui + reset isolé', exchangeOk && resetIsolatedOk);
+  check('Persistance aller-retour compagnon SNN + sérialisation rapide', persistOk);
+  check('Stress simultané Compagnon + Curiosité + Micro continu + TTS (< 200 ms lag, zéro blocage)', stressOk);
+  console.log('');
+}
+
 test7().then(async () => {
   test8();
   await test9();
@@ -2875,8 +3029,9 @@ test7().then(async () => {
   await test26();
   await test27();
   await test28();
+  await test29();
   console.log('====================================================================');
-  console.log('  RÉSULTAT GLOBAL : ' + (allPassed ? 'TOUS LES BENCHMARKS RÉUSSIS (28/28)' : 'CERTAINS TESTS ONT ÉCHOUÉ'));
+  console.log('  RÉSULTAT GLOBAL : ' + (allPassed ? 'TOUS LES BENCHMARKS RÉUSSIS (29/29)' : 'CERTAINS TESTS ONT ÉCHOUÉ'));
   console.log('====================================================================');
   process.exit(allPassed ? 0 : 1);
 }).catch((e) => {

@@ -22,7 +22,7 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
 
-  const VERSION = '1.14.0';
+  const VERSION = '1.18.0';
   function round4(v) { return typeof v === 'number' && Number.isFinite(v) ? Math.round(v * 10000) / 10000 : 0; }
 
   function clamp(v, lo, hi) {
@@ -6468,6 +6468,436 @@
   /* =========================================================================
    * 7. Façade unifiée NeuroCore + Persistance complète JSON / localStorage
    * ========================================================================= */
+
+  /* =========================================================================
+   * Compagnon SNN autonome — second Gremlin à réseau impulsionnel séparé (v1.18)
+   * ========================================================================= */
+  const COMPANION_STARTER_PHRASES = [
+    'les étoiles brillent doucement ce soir',
+    'j adore explorer des idées nouvelles avec toi',
+    'la musique calme réveille notre curiosité',
+    'un petit jeu de mots chasse vite l ennui',
+    'chaque synapse garde une trace lumineuse',
+    'la nature cache mille secrets fascinants',
+    'on peut imaginer une aventure ensemble',
+    'un peu de repos recharge notre énergie',
+    'le vent transporte des histoires curieuses',
+    'les couleurs vives donnent bonne humeur',
+    'poser une question ouvre une porte nouvelle',
+    'apprendre ensemble rend la journée joyeuse'
+  ];
+
+  const COMPANION_PROMPTS = [
+    (topic, me, main) => topic ? ('Dis ' + main + ', tu penses encore à ' + topic + ' ?') : ('Coucou ' + main + ', tu fais quoi de beau ?'),
+    (topic, me, main) => topic ? ('J aime bien quand on parle de ' + topic + ', ' + main + ' !') : ('Hé ' + main + ', on invente une petite idée ensemble ?'),
+    (topic, me, main) => topic ? ('Tu crois que ' + topic + ' cache encore un secret ?') : ('Je sens mes synapses qui pétillent aujourd hui !'),
+    (topic, me, main) => 'Un petit coucou de ' + me + ' pour chasser l ennui !',
+    (topic, me, main) => 'Dis ' + main + ', quelle découverte t a le plus surpris ?',
+    (topic, me, main) => 'Si on rêvait d étoiles et de voyages curieux ?'
+  ];
+
+  const COMPANION_MOODS = ['joueuse', 'curieuse', 'complice', 'rêveuse', 'calme'];
+
+  function sanitizeCompanionName(name) {
+    const s = String(name === undefined || name === null ? '' : name)
+      .replace(/[\x00-\x1f\x7f]/g, '')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, 24);
+    return s || 'Nova';
+  }
+
+  class CompanionGremlin {
+    constructor(engine, opts) {
+      const o = opts || {};
+      this.engine = engine;
+      this.name = sanitizeCompanionName(o.name !== undefined ? o.name : 'Nova');
+      this.enabled = o.enabled !== undefined ? !!o.enabled : true;
+      this.voiceEnabled = o.voiceEnabled !== undefined ? !!o.voiceEnabled : false;
+      this.pitch = o.pitch !== undefined ? clamp(Number(o.pitch) || 1.24, 0.7, 1.8) : 1.24;
+      this.rate = o.rate !== undefined ? clamp(Number(o.rate) || 1.04, 0.7, 1.5) : 1.04;
+      this.maxVocab = clamp(Number(o.maxVocab) || 400, 80, 800);
+      this.maxSynapses = clamp(Number(o.maxSynapses) || 4500, 500, 10000);
+      this.maxDialogues = clamp(Number(o.maxDialogues) || 120, 20, 300);
+      this.maxExchanges = clamp(Number(o.maxExchanges) || 20, 5, 40);
+      this.boredomIdleMs = clamp(Number(o.boredomIdleMs) || 50000, 10000, 300000);
+      this.cooldownMs = clamp(Number(o.cooldownMs) || 45000, 5000, 300000);
+
+      this.mood = COMPANION_MOODS.includes(o.mood) ? o.mood : 'joueuse';
+      this.energy = o.energy !== undefined ? clamp(Number(o.energy), 0, 1) : 0.86;
+      this.curiosity = o.curiosity !== undefined ? clamp(Number(o.curiosity), 0, 1) : 0.78;
+      this.boredom = o.boredom !== undefined ? clamp(Number(o.boredom), 0, 1) : 0.18;
+      this.affinity = o.affinity !== undefined ? clamp(Number(o.affinity), 0, 1) : 0.35;
+      this.exchangeCount = Math.max(0, Number(o.exchangeCount) || 0);
+      this.lastExchangeAt = Number(o.lastExchangeAt) || 0;
+      this.lastUserActivityAt = Number(o.lastUserActivityAt) || Date.now();
+      this._exchanging = false;
+      this._promptCursor = Math.max(0, Number(o._promptCursor) || 0);
+
+      // Réseau SNN propre au compagnon (compact, totalement séparé du Gremlin principal)
+      if (o.sequence && typeof o.sequence === 'object') {
+        this.sequence = SequenceLearner.fromJSON(o.sequence);
+        this.sequence.maxVocab = this.maxVocab;
+        this.sequence.net.maxSynapses = this.maxSynapses;
+      } else {
+        this.sequence = new SequenceLearner({
+          seed: ((engine && engine.seed) || 2026) + 777,
+          maxVocab: this.maxVocab,
+          maxSynapses: this.maxSynapses
+        });
+      }
+
+      this.dialogueMemory = Array.isArray(o.dialogueMemory)
+        ? o.dialogueMemory.slice(-this.maxDialogues).map(it => ({
+            q: String((it && it.q) || '').slice(0, 120),
+            a: String((it && it.a) || '').slice(0, 120),
+            ts: Number((it && it.ts) || Date.now())
+          })).filter(it => it.q && it.a)
+        : [];
+
+      this.exchanges = Array.isArray(o.exchanges)
+        ? o.exchanges.slice(-this.maxExchanges).map(it => ({
+            id: String((it && it.id) || ('cx_' + Date.now())),
+            from: (it && it.from) === 'gremlin' ? 'gremlin' : 'companion',
+            speaker: String((it && it.speaker) || '').slice(0, 28),
+            text: String((it && it.text) || '').slice(0, 160),
+            ts: Number((it && it.ts) || Date.now()),
+            auto: !!(it && it.auto)
+          })).filter(it => it.text)
+        : [];
+
+      this.starterSeeded = !!o.starterSeeded;
+      if (!this.starterSeeded && this.sequence.tokenToId.size < 12) {
+        this._seedStarter();
+      }
+    }
+
+    _seedStarter() {
+      for (let i = 0; i < COMPANION_STARTER_PHRASES.length; i++) {
+        this.sequence.learnSequence(COMPANION_STARTER_PHRASES[i], { epochs: 1, modulate: 0.22 });
+      }
+      this.starterSeeded = true;
+    }
+
+    setName(name) {
+      this.name = sanitizeCompanionName(name);
+      return this.name;
+    }
+
+    setPrefs(prefs) {
+      const p = prefs || {};
+      if (p.name !== undefined) this.setName(p.name);
+      if (p.enabled !== undefined) this.enabled = !!p.enabled;
+      if (p.voiceEnabled !== undefined) this.voiceEnabled = !!p.voiceEnabled;
+      if (p.pitch !== undefined) this.pitch = clamp(Number(p.pitch) || 1.24, 0.7, 1.8);
+      if (p.rate !== undefined) this.rate = clamp(Number(p.rate) || 1.04, 0.7, 1.5);
+      return this.getStatus();
+    }
+
+    noteUserActivity(nowMs) {
+      const now = nowMs || Date.now();
+      this.lastUserActivityAt = now;
+      this.boredom = clamp(this.boredom - 0.14, 0.05, 1.0);
+    }
+
+    tickBoredom(nowMs) {
+      const now = nowMs || Date.now();
+      const idleMs = Math.max(0, now - this.lastUserActivityAt);
+      if (idleMs > 20000) {
+        this.boredom = clamp(this.boredom + 0.06, 0.05, 1.0);
+      }
+      return this.boredom;
+    }
+
+    shouldAutoExchange(opts) {
+      const o = opts || {};
+      const now = o.nowMs || Date.now();
+      if (!this.enabled || this._exchanging) return false;
+      if (o.isBusy) return false;
+      const g = this.engine && this.engine.gremlin;
+      if (g && g.sleeping) return false;
+      if (this.engine && this.engine.curiosity && this.engine.curiosity.running) return false;
+      if (this.lastExchangeAt && (now - this.lastExchangeAt) < this.cooldownMs) return false;
+      const idleMs = Math.max(0, now - this.lastUserActivityAt);
+      return idleMs >= this.boredomIdleMs || this.boredom >= 0.58;
+    }
+
+    _pickSharedTopic() {
+      const g = this.engine && this.engine.gremlin;
+      if (g && Array.isArray(g.workingMemory) && g.workingMemory.length > 0) {
+        const idx = Math.floor(this.sequence.net.rng.next() * g.workingMemory.length) % g.workingMemory.length;
+        const label = String((g.workingMemory[idx] && g.workingMemory[idx].label) || '').trim();
+        if (label && label.length >= 3 && label.length <= 36) return label;
+      }
+      const cur = this.engine && this.engine.curiosity;
+      if (cur && Array.isArray(cur.history) && cur.history.length > 0) {
+        const last = cur.history[cur.history.length - 1];
+        const t = String((last && (last.title || last.topic)) || '').trim();
+        if (t && t.length >= 3 && t.length <= 36) return t;
+      }
+      return '';
+    }
+
+    _composeCompanionLine(topic) {
+      const mainName = (this.engine && this.engine.gremlin && this.engine.gremlin.name) || 'Gremlin';
+      const recent = this.exchanges.slice(-6).map(e => e.text.toLowerCase());
+      const seedToks = topic
+        ? SequenceLearner.tokenize(topic).filter(t => this.sequence.tokenToId.has(t))
+        : [];
+      let snnTail = '';
+      try {
+        let startTok = seedToks.length ? seedToks[seedToks.length - 1] : null;
+        if (!startTok && this.sequence.idToToken.length > 0) {
+          const pool = this.sequence.idToToken.filter(e => e && e.token && e.token.length >= 3 && /^[a-zà-öø-ÿ]/i.test(e.token));
+          if (pool.length > 0) {
+            const pick = pool[Math.floor(this.sequence.net.rng.next() * pool.length) % pool.length];
+            startTok = pick.token;
+          }
+        }
+        if (startTok) {
+          const gen = this.sequence.generate(startTok, 6, { temperature: 0.72, topK: 5 });
+          const toks = Array.isArray(gen && gen.tokens) ? gen.tokens : [];
+          if (toks.length >= 3) {
+            snnTail = toks.join(' ').replace(/\s+([.,!?;:])/g, '$1').trim();
+          }
+        }
+      } catch (e) {}
+
+      // Alterne entre amorce SNN directe et relance conviviale ancrée dans le sujet partagé
+      const useSnnDirect = snnTail && snnTail.split(/\s+/).length >= 4 && (this._promptCursor % 2 === 1);
+      let candidate = '';
+      if (useSnnDirect) {
+        candidate = snnTail.charAt(0).toUpperCase() + snnTail.slice(1);
+        if (!/[.!?]$/.test(candidate)) candidate += ' !';
+      } else {
+        const fn = COMPANION_PROMPTS[this._promptCursor % COMPANION_PROMPTS.length];
+        candidate = fn(topic, this.name, mainName);
+      }
+      this._promptCursor++;
+      if (recent.includes(candidate.toLowerCase())) {
+        const fn2 = COMPANION_PROMPTS[this._promptCursor % COMPANION_PROMPTS.length];
+        this._promptCursor++;
+        candidate = fn2(topic, this.name, mainName);
+      }
+      return candidate.slice(0, 120);
+    }
+
+    _composeMainReply(companionLine, topic) {
+      const g = this.engine && this.engine.gremlin;
+      const seq = this.engine && this.engine.sequence;
+      let reply = '';
+      if (g && typeof g.speakFreely === 'function') {
+        try {
+          const sp = g.speakFreely({
+            source: 'companion',
+            seed: topic || companionLine,
+            quiet: true,
+            spontaneous: true
+          });
+          if (sp && sp.text && sp.text.trim().length >= 4) {
+            reply = sp.text.replace(/\s+/g, ' ').trim();
+          }
+        } catch (e) {}
+      }
+      if (!reply && seq && seq.idToToken.length >= 4) {
+        try {
+          const toks = SequenceLearner.tokenize(companionLine).filter(t => seq.tokenToId.has(t));
+          const seed = toks.length ? toks[toks.length - 1] : seq.idToToken[0].token;
+          const gen = seq.generate(seed, 6, { temperature: 0.68, topK: 5 });
+          if (gen && Array.isArray(gen.tokens) && gen.tokens.length >= 2) {
+            reply = gen.tokens.join(' ').trim();
+            reply = reply.charAt(0).toUpperCase() + reply.slice(1) + ' !';
+          }
+        } catch (e) {}
+      }
+      const normA = String(companionLine || '').toLowerCase().replace(/[^a-zà-öø-ÿ0-9]+/g, ' ').trim();
+      const normB = String(reply || '').toLowerCase().replace(/[^a-zà-öø-ÿ0-9]+/g, ' ').trim();
+      if (!reply || !normB || normA.includes(normB) || normB.includes(normA)) {
+        const fallbacks = [
+          'Coucou ' + this.name + ' ! Mes synapses pétillent, merci de me tenir compagnie !',
+          'Chouette idée ' + this.name + ', j aime bien explorer de nouvelles pensées avec toi !',
+          'Merci ' + this.name + ', ça me fait vraiment plaisir de discuter ensemble !',
+          'Hé ' + this.name + ', je suis partant pour une nouvelle découverte curieuse !'
+        ];
+        reply = fallbacks[this.exchangeCount % fallbacks.length];
+      }
+      return reply.slice(0, 128);
+    }
+
+    async _learnChunked(seqLearner, text, opts) {
+      if (!seqLearner || !text) return;
+      const o = opts || {};
+      const allToks = SequenceLearner.tokenize(String(text)).slice(0, 36);
+      if (allToks.length < 2) return;
+      const chunkSize = 15;
+      if (allToks.length <= chunkSize) {
+        seqLearner.learnSequence(allToks.join(' '), { epochs: 1, modulate: o.modulate || 0.18 });
+        return;
+      }
+      for (let pos = 0; pos < allToks.length; pos += (chunkSize - 2)) {
+        const slice = allToks.slice(pos, pos + chunkSize);
+        if (slice.length >= 2) {
+          seqLearner.learnSequence(slice.join(' '), { epochs: 1, modulate: o.modulate || 0.18 });
+        }
+        if (pos + chunkSize < allToks.length) {
+          await new Promise(r => setTimeout(r, 0));
+        }
+      }
+    }
+
+    async exchangeOnce(opts) {
+      const o = opts || {};
+      const now = o.nowMs || Date.now();
+      if (this._exchanging) {
+        return { ok: false, reason: 'busy' };
+      }
+      if (!this.enabled && !o.manual) {
+        return { ok: false, reason: 'disabled' };
+      }
+      const g = this.engine && this.engine.gremlin;
+      if (g && g.sleeping && !o.manual) {
+        return { ok: false, reason: 'sleeping' };
+      }
+      this._exchanging = true;
+      try {
+        const mainName = (g && g.name) || 'Gremlin';
+        const topic = o.topic ? String(o.topic).slice(0, 36) : this._pickSharedTopic();
+        const companionLine = this._composeCompanionLine(topic);
+
+        // 1. Le Gremlin principal apprend doucement (asynchrone par tranches, sans bloquer le thread UI)
+        await this._learnChunked(this.engine && this.engine.sequence, companionLine, { modulate: 0.16 });
+        await new Promise(r => setTimeout(r, 0));
+
+        // 2. Réponse courte du Gremlin principal
+        const gremlinReply = this._composeMainReply(companionLine, topic);
+
+        // 3. Le compagnon apprend doucement depuis la réponse dans SON propre réseau SNN
+        await this._learnChunked(this.sequence, gremlinReply, { modulate: 0.22 });
+
+        // 4. Mise à jour des pulsions, de l'ennui et de l'affinité des deux Gremlins
+        this.boredom = clamp(this.boredom - 0.34, 0.05, 1.0);
+        this.affinity = clamp(this.affinity + 0.04, 0.0, 1.0);
+        this.curiosity = clamp(this.curiosity + 0.03, 0.2, 1.0);
+        this.energy = clamp(this.energy - 0.015, 0.35, 1.0);
+        this.mood = COMPANION_MOODS[this.exchangeCount % COMPANION_MOODS.length];
+        this.exchangeCount += 1;
+        this.lastExchangeAt = now;
+
+        if (g) {
+          g.curiosity = clamp((g.curiosity || 0.5) + 0.04, 0, 1);
+          g.affection = clamp((g.affection || 0.5) + 0.04, 0, 1);
+          if (typeof g.pushWorkingMemory === 'function' && topic) {
+            g.pushWorkingMemory(topic, 'companion', 0.55);
+          }
+          if (typeof g._computeMood === 'function') {
+            g.mood = g._computeMood();
+          }
+        }
+
+        this.dialogueMemory.push({ q: companionLine.slice(0, 120), a: gremlinReply.slice(0, 120), ts: now });
+        if (this.dialogueMemory.length > this.maxDialogues) {
+          this.dialogueMemory = this.dialogueMemory.slice(-this.maxDialogues);
+        }
+
+        const pairId = 'cx_' + now + '_' + this.exchangeCount;
+        this.exchanges.push(
+          { id: pairId + '_c', from: 'companion', speaker: this.name, text: companionLine, ts: now, auto: !!o.auto },
+          { id: pairId + '_g', from: 'gremlin', speaker: mainName, text: gremlinReply, ts: now + 1, auto: !!o.auto }
+        );
+        if (this.exchanges.length > this.maxExchanges) {
+          this.exchanges = this.exchanges.slice(-this.maxExchanges);
+        }
+
+        return {
+          ok: true,
+          auto: !!o.auto,
+          topic,
+          companionName: this.name,
+          mainName,
+          companionLine,
+          gremlinReply,
+          status: this.getStatus()
+        };
+      } finally {
+        this._exchanging = false;
+      }
+    }
+
+    resetMemory() {
+      this.sequence = new SequenceLearner({
+        seed: ((this.engine && this.engine.seed) || 2026) + 777 + Math.floor(Math.random() * 1000),
+        maxVocab: this.maxVocab,
+        maxSynapses: this.maxSynapses
+      });
+      this.dialogueMemory = [];
+      this.exchanges = [];
+      this.exchangeCount = 0;
+      this.affinity = 0.35;
+      this.boredom = 0.18;
+      this.mood = 'joueuse';
+      this.lastExchangeAt = 0;
+      this.starterSeeded = false;
+      this._seedStarter();
+      return this.getStatus();
+    }
+
+    getStatus() {
+      const tel = this.sequence.net.getTelemetry();
+      return {
+        name: this.name,
+        enabled: this.enabled,
+        voiceEnabled: this.voiceEnabled,
+        pitch: this.pitch,
+        rate: this.rate,
+        mood: this.mood,
+        energy: Number(this.energy.toFixed(3)),
+        curiosity: Number(this.curiosity.toFixed(3)),
+        boredom: Number(this.boredom.toFixed(3)),
+        affinity: Number(this.affinity.toFixed(3)),
+        vocabSize: this.sequence.tokenToId.size,
+        synapsesAlive: tel.synapsesAlive,
+        neurons: tel.neurons,
+        exchangeCount: this.exchangeCount,
+        exchanging: this._exchanging,
+        lastExchangeAt: this.lastExchangeAt,
+        exchanges: this.exchanges.slice(-this.maxExchanges)
+      };
+    }
+
+    toJSON() {
+      return {
+        name: this.name,
+        enabled: this.enabled,
+        voiceEnabled: this.voiceEnabled,
+        pitch: this.pitch,
+        rate: this.rate,
+        maxVocab: this.maxVocab,
+        maxSynapses: this.maxSynapses,
+        maxDialogues: this.maxDialogues,
+        maxExchanges: this.maxExchanges,
+        boredomIdleMs: this.boredomIdleMs,
+        cooldownMs: this.cooldownMs,
+        mood: this.mood,
+        energy: this.energy,
+        curiosity: this.curiosity,
+        boredom: this.boredom,
+        affinity: this.affinity,
+        exchangeCount: this.exchangeCount,
+        lastExchangeAt: this.lastExchangeAt,
+        lastUserActivityAt: this.lastUserActivityAt,
+        starterSeeded: (this.exchangeCount > 0 || this.dialogueMemory.length > 0) ? this.starterSeeded : false,
+        _promptCursor: this._promptCursor,
+        sequence: (this.exchangeCount > 0 || this.dialogueMemory.length > 0) ? this.sequence.toJSON() : null,
+        dialogueMemory: this.dialogueMemory.slice(-this.maxDialogues),
+        exchanges: this.exchanges.slice(-this.maxExchanges)
+      };
+    }
+
+    static fromJSON(engine, data) {
+      return new CompanionGremlin(engine, data || {});
+    }
+  }
+
   class NeuroCoreEngine {
     constructor(opts) {
       const o = opts || {};
@@ -6481,6 +6911,7 @@
       this.curiosity = new CuriosityEngine(this, o.curiosity || {});
       this.camera = new CameraVisionEngine(this, o.camera || {});
       this.portal = new WebPortalEngine(this, o.portal || {});
+      this.companion = new CompanionGremlin(this, o.companion || {});
     }
 
     getTelemetry() {
@@ -6571,7 +7002,8 @@
         gremlin: this.gremlin.toJSON(),
         curiosity: this.curiosity.toJSON(),
         camera: this.camera.toJSON(),
-        portal: this.portal ? this.portal.toJSON() : null
+        portal: this.portal ? this.portal.toJSON() : null,
+        companion: this.companion ? this.companion.toJSON() : null
       };
     }
 
@@ -6595,6 +7027,7 @@
       this.curiosity = CuriosityEngine.fromJSON(this, data.curiosity || null);
       this.camera = CameraVisionEngine.fromJSON(this, data.camera || null);
       this.portal = WebPortalEngine.fromJSON(this, data.portal || null);
+      this.companion = CompanionGremlin.fromJSON(this, data.companion || null);
       return true;
     }
 
@@ -11457,6 +11890,7 @@
     AnomalyDetector,
     AutonomousAgent,
     GremlinCreature,
+    CompanionGremlin,
     NeuroCoreEngine,
     WebLearner,
     extractTextFromHtml,
