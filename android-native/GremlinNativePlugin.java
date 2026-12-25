@@ -92,6 +92,9 @@ public class GremlinNativePlugin extends Plugin implements TextToSpeech.OnInitLi
     private static final String PREF_SAF_TREE_URI = "saf_tree_uri";
     private static final String PREF_SAF_LABEL = "saf_folder_label";
     private static final String PREF_LAST_EXT_SAVE = "last_ext_save_at";
+    private static final String PREF_LAST_EXT_BYTES = "last_ext_save_bytes";
+    private static final String PREF_LAST_EXT_TARGET = "last_ext_save_target";
+    private static final String PREF_LAST_EXT_ERR = "last_ext_save_error";
 
     private static final int WEB_MAX_REDIRECTS = 4;
     private static final int WEB_CONNECT_TIMEOUT_MS = 6000;
@@ -677,14 +680,26 @@ public class GremlinNativePlugin extends Plugin implements TextToSpeech.OnInitLi
                 }
 
                 long now = System.currentTimeMillis();
+                String target = (msOk && safOk) ? "both" : (msOk ? "MediaStore" : (safOk ? "SAF" : "none"));
+                String errMsg = (msOk || safOk) ? "" : "Écriture MediaStore/SAF indisponible ou refusée";
                 if (msOk || safOk) {
-                    prefs.edit().putLong(PREF_LAST_EXT_SAVE, now).apply();
+                    prefs.edit()
+                        .putLong(PREF_LAST_EXT_SAVE, now)
+                        .putInt(PREF_LAST_EXT_BYTES, bytes.length)
+                        .putString(PREF_LAST_EXT_TARGET, target)
+                        .putString(PREF_LAST_EXT_ERR, "")
+                        .apply();
+                } else {
+                    prefs.edit().putString(PREF_LAST_EXT_ERR, errMsg).apply();
                 }
 
                 JSObject res = new JSObject();
                 res.put("ok", msOk || safOk);
                 res.put("mediastoreOk", msOk);
                 res.put("safOk", safOk);
+                res.put("target", target);
+                res.put("fileName", filename);
+                res.put("error", errMsg);
                 res.put("uri", msUri != null ? msUri : "");
                 res.put("safLabel", prefs.getString(PREF_SAF_LABEL, ""));
                 res.put("savedAt", now);
@@ -832,7 +847,7 @@ public class GremlinNativePlugin extends Plugin implements TextToSpeech.OnInitLi
         if (initialContent != null && !initialContent.isEmpty()) {
             wrote = writeSafTreeBackup(getContext(), treeUri, filename, initialContent.getBytes(StandardCharsets.UTF_8));
             if (wrote) {
-                getExtPrefs().edit().putLong(PREF_LAST_EXT_SAVE, System.currentTimeMillis()).apply();
+                getExtPrefs().edit().putLong(PREF_LAST_EXT_SAVE, System.currentTimeMillis()).putInt(PREF_LAST_EXT_BYTES, initialContent.getBytes(StandardCharsets.UTF_8).length).putString(PREF_LAST_EXT_TARGET, "SAF").putString(PREF_LAST_EXT_ERR, "").apply();
             }
         }
         JSObject res = new JSObject();
@@ -952,6 +967,9 @@ public class GremlinNativePlugin extends Plugin implements TextToSpeech.OnInitLi
         res.put("safTreeUri", prefs.getString(PREF_SAF_TREE_URI, ""));
         res.put("safFolderLabel", prefs.getString(PREF_SAF_LABEL, ""));
         res.put("lastExternalSaveAt", prefs.getLong(PREF_LAST_EXT_SAVE, 0L));
+        res.put("lastExternalBytes", prefs.getInt(PREF_LAST_EXT_BYTES, 0));
+        res.put("lastExternalTarget", prefs.getString(PREF_LAST_EXT_TARGET, ""));
+        res.put("lastExternalError", prefs.getString(PREF_LAST_EXT_ERR, ""));
         res.put("apiLevel", Build.VERSION.SDK_INT);
         res.put("mediastoreSupported", Build.VERSION.SDK_INT >= 29);
         call.resolve(res);

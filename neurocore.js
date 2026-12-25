@@ -1174,7 +1174,9 @@
   class SequenceLearner {
     constructor(opts) {
       const o = opts || {};
-      this.maxVocab = o.maxVocab || 800;
+      this.maxVocab = o.maxVocab || 2000;
+      this.evictedCount = 0;
+      this._touchSeq = 0;
       this.stepTicks = o.stepTicks || 5; // 5 ticks entre deux tokens consécutifs
       this.net = new SpikingNetwork({
         seed: o.seed || 101,
@@ -1189,7 +1191,7 @@
         tauMinus: 6.0,
         wMax: 0.75,
         maxDelay: 10,
-        maxSynapses: o.maxSynapses || 12000,
+        maxSynapses: o.maxSynapses || 24000,
         pruneThreshold: 0.02,
         pruneMinAge: 80,
         sproutThreshold: 0.2,
@@ -1221,12 +1223,144 @@
       return matches ? matches.filter(t => t.length > 0) : [];
     }
 
-    _ensureToken(token) {
-      if (this.tokenToId.has(token)) return this.tokenToId.get(token);
-      if (this.idToToken.length >= this.maxVocab) return -1;
+    _findTokenEntry(nid) {
+      for (let i = 0; i < this.idToToken.length; i++) {
+        if (this.idToToken[i].nid === nid) return this.idToToken[i];
+      }
+      return null;
+    }
+
+    /** Protège explicitement des tokens importants (Pack FR, mots enseignés par l'utilisateur). */
+    protectTokens(textOrTokens) {
+      const toks = Array.isArray(textOrTokens) ? textOrTokens : SequenceLearner.tokenize(String(textOrTokens || ''));
+      for (let i = 0; i < toks.length; i++) {
+        const nid = this.tokenToId.get(toks[i]);
+        if (nid !== undefined) {
+          const entry = this._findTokenEntry(nid);
+          if (entry) entry.protected = true;
+        }
+      }
+    }
+
+    /** Calcule le score de rétention d'un mot (fréquence + consolidation STC + force & degré synaptiques). */
+    _scoreTokenEntry(entry) {
+      const nid = entry.nid;
+      let maxConsol = 0;
+      let sumW = 0;
+      let degree = 0;
+      const outs = this.net._outSyn[nid] || [];
+      for (let i = 0; i < outs.length; i++) {
+        const s = this.net.synapses[outs[i]];
+        if (s && s.alive && s.plastic) {
+          degree++;
+          sumW += s.w;
+          if (s.consol > maxConsol) maxConsol = s.consol;
+        }
+      }
+      const ins = this.net._inSyn[nid] || [];
+      for (let i = 0; i < ins.length; i++) {
+        const s = this.net.synapses[ins[i]];
+        if (s && s.alive && s.plastic) {
+          degree++;
+          sumW += s.w;
+          if (s.consol > maxConsol) maxConsol = s.consol;
+        }
+      }
+      return (entry.uses || 0) * 1.5 + maxConsol * 10.0 + sumW * 2.0 + Math.min(degree, 24) * 0.25;
+    }
+
+    /** Détache proprement toutes les synapses plastiques d'un neurone-mot évincé (0 indice pendant). */
+    _detachTokenNeuron(nid) {
+      const net = this.net;
+      const removeFromArr = (arr, val) => {
+        for (let k = arr.length - 1; k >= 0; k--) {
+          if (arr[k] === val) arr.splice(k, 1);
+        }
+      };
+      const killSyn = (idx) => {
+        const s = net.synapses[idx];
+        if (!s || !s.alive) return;
+        // Conserve l'inhibition latérale fixe E <-> I du neurone réutilisé
+        if (!s.plastic && (s.pre === this.inhibId || s.post === this.inhibId)) return;
+        s.alive = false;
+        s.w = 0;
+        s.wBase = 0;
+        s.consol = 0;
+        s.tag = 0;
+        s.e = 0;
+        s.eSlow = 0;
+        net._synMap.delete(s.pre + ':' + s.post + ':' + s.delay);
+        if (s.pre !== nid && net._outSyn[s.pre]) removeFromArr(net._outSyn[s.pre], idx);
+        if (s.post !== nid && net._inSyn[s.post]) removeFromArr(net._inSyn[s.post], idx);
+      };
+
+      const outsCopy = (net._outSyn[nid] || []).slice();
+      for (let i = 0; i < outsCopy.length; i++) killSyn(outsCopy[i]);
+      net._outSyn[nid] = (net._outSyn[nid] || []).filter(idx => net.synapses[idx] && net.synapses[idx].alive);
+
+      const insCopy = (net._inSyn[nid] || []).slice();
+      for (let i = 0; i < insCopy.length; i++) killSyn(insCopy[i]);
+      net._inSyn[nid] = (net._inSyn[nid] || []).filter(idx => net.synapses[idx] && net.synapses[idx].alive);
+
+      net._aliveDirty = true;
+      const n = net.neurons[nid];
+      if (n) {
+        n.v = 0; n.vPeak = 0; n.theta = 0; n.sfa = 0; n.refrac = 0;
+        n.xPre = 0; n.xPost = 0; n.xPostSlow = 0; n.avgRate = 0; n.lastSpikeTick = -9999;
+      }
+      if (net._delayBuffer[nid]) net._delayBuffer[nid].fill(0);
+    }
+
+    /** Évince le mot non protégé le moins consolidé/utile et réutilise son neurone sans décaler aucun indice. */
+    _evictLowestValueToken(newToken, isProtected) {
+      const seqNow = ++this._touchSeq;
+      const graceWindow = Math.min(16, Math.max(2, Math.floor(this.maxVocab / 3)));
+      const pickVictim = (skipRecent) => {
+        let bestIdx = -1;
+        let bestScore = Infinity;
+        for (let i = 0; i < this.idToToken.length; i++) {
+          const e = this.idToToken[i];
+          if (!e || e.protected) continue;
+          if (skipRecent && (e._touched || 0) >= seqNow - graceWindow) continue;
+          const sc = this._scoreTokenEntry(e);
+          if (sc < bestScore) {
+            bestScore = sc;
+            bestIdx = i;
+          }
+        }
+        return bestIdx;
+      };
+      let bestIdx = pickVictim(true);
+      if (bestIdx < 0) bestIdx = pickVictim(false);
+      if (bestIdx < 0) return -1;
+      const victim = this.idToToken[bestIdx];
+      const reuseNid = victim.nid;
+      this._detachTokenNeuron(reuseNid);
+      this.tokenToId.delete(victim.token);
+      this.tokenToId.set(newToken, reuseNid);
+      this.idToToken[bestIdx] = { token: newToken, nid: reuseNid, uses: 1, protected: !!isProtected, _touched: seqNow };
+      this.evictedCount = (this.evictedCount || 0) + 1;
+      return reuseNid;
+    }
+
+    _ensureToken(token, opts) {
+      const isProtected = !!(opts && opts.protected);
+      if (this.tokenToId.has(token)) {
+        const nid = this.tokenToId.get(token);
+        const entry = this._findTokenEntry(nid);
+        if (entry) {
+          entry.uses = (entry.uses || 0) + 1;
+          entry._touched = ++this._touchSeq;
+          if (isProtected) entry.protected = true;
+        }
+        return nid;
+      }
+      if (this.idToToken.length >= this.maxVocab) {
+        return this._evictLowestValueToken(token, isProtected);
+      }
       const nid = this.net.addNeuron({ type: 'E', group: 'token', vBase: 1.55, homeostatic: true });
       this.tokenToId.set(token, nid);
-      this.idToToken.push({ token, nid });
+      this.idToToken.push({ token, nid, uses: 1, protected: isProtected, _touched: ++this._touchSeq });
       // Inhibition latérale biologique E -> I -> E (Loi de Dale)
       this.net.addSynapse(nid, this.inhibId, { w: 0.45, delay: 1, plastic: false });
       this.net.addSynapse(this.inhibId, nid, { w: 0.35, delay: 1, plastic: false });
@@ -1387,7 +1521,7 @@
         let prev2Id = -1;
 
         for (let i = 0; i < tokens.length; i++) {
-          const nid = this._ensureToken(tokens[i]);
+          const nid = this._ensureToken(tokens[i], o.protected ? { protected: true } : undefined);
           if (nid < 0) continue;
 
           // Sur la première époque, mesure la surprise réelle avant présentation
@@ -1462,6 +1596,54 @@
       };
     }
 
+    /** Mots français qui introduisent légitimement un infinitif juste après eux. */
+    static precedesInfinitive(word) {
+      if (!word) return false;
+      const w = String(word).toLowerCase().replace(/^['’]+|['’]+$/g, '');
+      if (/[’']$/.test(String(word)) && /^(d|n|s|l|m|t|j|qu)[’']$/i.test(String(word))) return true;
+      const PRE_INF = new Set([
+        'pour', 'de', 'à', 'sans', 'avant', 'après', 'par', 'en',
+        'peux', 'peut', 'peuvent', 'pouvons', 'pouvez', 'pouvais', 'pouvait',
+        'veux', 'veut', 'veulent', 'voulons', 'voulez', 'voudrais', 'voudrait',
+        'dois', 'doit', 'doivent', 'devons', 'devez', 'devrais', 'devrait',
+        'vais', 'va', 'vont', 'allons', 'allez', 'allais', 'allait',
+        'aime', 'aimes', 'aiment', 'aimons', 'aimez', 'adore', 'préfère',
+        'sais', 'sait', 'savent', 'savons', 'savez', 'ose', 'osent',
+        'viens', 'vient', 'viennent', 'faut', 'semble', 'paraît',
+        'laisse', 'fais', 'fait', 'font', 'commence', 'continue',
+        'essaie', 'tente', 'cherche', 'apprends', 'apprend', 'apprennent',
+        'réussit', 'choisit', 'décide', 'souhaite', 'espère', 'pense',
+        'croit', 'rêve', 'envie', 'besoin', 'temps', 'façon', 'manière',
+        'ne', 'pas', 'plus', 'jamais', 'bien', 'mieux', 'tout', 'se', 'me', 'te', 'le', 'la', 'les', 'lui', 'leur', 'y'
+      ]);
+      return PRE_INF.has(w);
+    }
+
+    /** Heuristique légère détectant un infinitif français probable (-er, -ir, -re, -oir) hors noms courants. */
+    static isLikelyFrenchInfinitive(word) {
+      if (!word || typeof word !== 'string') return false;
+      const w = word.toLowerCase().replace(/^[^a-zà-öø-ÿ]+|[^a-zà-öø-ÿ]+$/g, '');
+      if (w.length < 4) return false;
+      if (!/(er|ir|re|oir)$/.test(w)) return false;
+      const NOT_INFINITIVE = new Set([
+        'mer', 'fer', 'ver', 'air', 'chair', 'hiver', 'enfer', 'soir', 'espoir', 'miroir', 'couloir', 'terroir', 'manoir', 'tiroir', 'trottoir',
+        'pouvoir', 'savoir', 'devoir', 'plaisir', 'loisir', 'souvenir', 'avenir', 'désir', 'saphir',
+        'cœur', 'fleur', 'heure', 'terre', 'pierre', 'verre', 'guerre', 'mère', 'père', 'frère', 'lumière', 'matière', 'rivière', 'frontière', 'manière', 'prière', 'carrière', 'barrière',
+        'arbre', 'ombre', 'nombre', 'membre', 'chambre', 'octobre', 'novembre', 'décembre', 'centre', 'ventre', 'montre', 'rencontre', 'lettre', 'fenêtre', 'maître', 'titre', 'vitre', 'litre', 'filtre', 'chapitre', 'ministre', 'orchestre', 'spectre',
+        'cadre', 'ordre', 'poudre', 'foudre', 'sucre', 'encre', 'ancre', 'tigre', 'livre', 'cuivre', 'givre', 'pauvre', 'œuvre', 'autre', 'notre', 'votre', 'quatre', 'entre', 'contre', 'outre', 'encore',
+        'papier', 'cahier', 'quartier', 'métier', 'sentier', 'panier', 'grenier', 'escalier', 'atelier', 'clavier', 'dossier', 'fichier', 'bouclier', 'chevalier', 'palier', 'collier', 'oreiller', 'conseiller', 'écolier', 'foyer', 'loyer', 'acier', 'glacier', 'sorcier', 'officier', 'policier', 'boucher', 'rocher', 'clocher', 'plancher', 'berger', 'danger', 'étranger', 'passager', 'messager', 'potager', 'verger',
+        'moteur', 'ordinateur', 'capteur', 'docteur', 'secteur', 'facteur', 'acteur', 'auteur', 'lecteur', 'directeur', 'professeur', 'serveur', 'valeur', 'chaleur', 'couleur', 'douleur', 'humeur', 'rumeur', 'odeur', 'saveur', 'faveur', 'vapeur', 'peur', 'sœur', 'meilleur', 'navigateur', 'générateur',
+        'dîner', 'goûter', 'souper', 'déjeuner', 'cancer', 'laser', 'radar', 'bazar', 'dollar', 'super', 'hyper', 'inter', 'cyber', 'leader', 'cluster',
+        'culture', 'nature', 'figure', 'mesure', 'lecture', 'écriture', 'peinture', 'sculpture', 'architecture', 'aventure', 'voiture', 'toiture', 'ceinture', 'couverture', 'ouverture', 'fermeture', 'température', 'littérature', 'créature', 'signature', 'structure', 'procédure', 'bordure', 'verdure', 'allure', 'gravure', 'armure', 'coiffure', 'chaussure', 'nourriture', 'fracture', 'facture', 'capture', 'rupture', 'couture', 'monture', 'posture', 'teinture', 'reliure',
+        'libre', 'calibre', 'équilibre', 'fibre', 'sabre', 'marbre', 'timbre', 'sombre', 'sobre', 'propre', 'tendre', 'cendre', 'cidre', 'sûre', 'pure', 'dure', 'mûre', 'aire', 'paire', 'chaire', 'foire', 'gloire', 'histoire', 'mémoire', 'victoire', 'territoire', 'laboratoire', 'observatoire', 'répertoire', 'trajectoire', 'accessoire', 'provisoire', 'obligatoire', 'primaire', 'secondaire', 'solaire', 'polaire', 'lunaire', 'stellaire', 'nucléaire', 'cellulaire', 'moléculaire', 'populaire', 'ordinaire', 'extraordinaire', 'imaginaire', 'vocabulaire', 'dictionnaire', 'commentaire', 'documentaire', 'planétaire', 'sanitaire', 'militaire', 'littéraire', 'nécessaire', 'contraire', 'salaire', 'adversaire', 'anniversaire', 'partenaire', 'millénaire', 'centenaire', 'exemplaire', 'formulaire', 'circulaire', 'triangulaire', 'rectangulaire', 'sphère', 'atmosphère', 'magnétosphère', 'hémisphère', 'stratosphère', 'biosphère', 'mystère', 'critère', 'caractère', 'monastère', 'cimetière', 'derrière', 'première', 'dernière', 'entière', 'fière', 'chère', 'claire', 'noire', 'sombre', 'ère', 'pire', 'sire', 'cire', 'lyre', 'navire', 'empire', 'vampire', 'satire', 'martyre', 'sourire', 'élixir', 'martyr', 'soupir', 'nadir', 'émir', 'vizir', 'fakir', 'tapir', 'menhir', 'kefir'
+      ]);
+      if (NOT_INFINITIVE.has(w)) return false;
+      if (/(aire|oire|ure|ère|eur|ier)$/.test(w) && !/(crier|plier|trier|prier|lier|nier|scier|fier|étudier|oublier|publier|copier|varier|marier|envier|confier|défier|vérifier|modifier|clarifier|simplifier|multiplier|identifier|amplifier|justifier|notifier|planifier|qualifier|rectifier|unifier|remercier|apprécier|associer|négocier|initier|expédier|remédier|étirer|attirer|retirer|respirer|inspirer|expirer|admirer|désirer|durer|mesurer|assurer|rassurer|capturer|structurer|facturer|mûrir|guérir|nourrir|périr|chérir|fleurir|courir|mourir|ouvrir|couvrir|découvrir|offrir|souffrir)$/.test(w)) {
+        return false;
+      }
+      return true;
+    }
+
     /**
      * Nettoyage grammatical français léger pour les sorties libres SNN (sans LLM externe).
      */
@@ -1475,10 +1657,13 @@
       const arr = tokens.slice();
       // Retire ponctuation initiale
       while (arr.length > 0 && /^[,.;:!?()\[\]]+$/.test(arr[0])) arr.shift();
-      // Retire ponctuation finale non terminale et mots-outils pendants
+      // Retire ponctuation finale non terminale, mots-outils pendants et infinitifs nus maladroitement collés en fin de groupe nominal
       while (arr.length > 1) {
         const last = arr[arr.length - 1];
+        const prev = arr[arr.length - 2];
         if (/^[,;:()\[\]]+$/.test(last) || DANGLING_FR.has(last.toLowerCase())) {
+          arr.pop();
+        } else if (SequenceLearner.isLikelyFrenchInfinitive(last) && !SequenceLearner.precedesInfinitive(prev)) {
           arr.pop();
         } else {
           break;
@@ -1596,6 +1781,10 @@
           // Évite de terminer trop tôt par un point si minWords non atteint
           if (/^[.!?]$/.test(p.token) && emitted.length < minWords) {
             weight *= 0.15;
+          }
+          // Évite de coller un infinitif nu juste après un groupe nominal (ex. "dentelle point d'alençon frotter")
+          if (SequenceLearner.isLikelyFrenchInfinitive(p.token) && !SequenceLearner.precedesInfinitive(prevTok)) {
+            weight *= 0.22;
           }
           scored.push({ token: p.token, weight });
         }
@@ -1730,7 +1919,7 @@
         maxVocab: this.maxVocab,
         stepTicks: this.stepTicks,
         inhibId: this.inhibId,
-        idToToken: this.idToToken.map(e => ({ ...e })),
+        idToToken: this.idToToken.map(e => ({ token: e.token, nid: e.nid, ...(e.uses > 1 ? { uses: e.uses } : {}), ...(e.protected ? { protected: true } : {}) })),
         tokensSeen: this.tokensSeen,
         lastSurprise: this.lastSurprise,
         avgSurprise: this.avgSurprise,
@@ -1741,14 +1930,19 @@
 
     static fromJSON(data) {
       const sl = new SequenceLearner({
-        maxVocab: Math.max(Number(data.maxVocab) || 0, 800),
+        maxVocab: Math.max(Number(data.maxVocab) || 0, 2000),
         stepTicks: data.stepTicks,
-        maxSynapses: 12000
+        maxSynapses: 24000
       });
       sl.net = SpikingNetwork.fromJSON(data.net);
-      sl.net.maxSynapses = Math.max(Number(sl.net.maxSynapses) || 0, 12000);
+      sl.net.maxSynapses = Math.max(Number(sl.net.maxSynapses) || 0, 24000);
       sl.inhibId = data.inhibId;
-      sl.idToToken = (data.idToToken || []).map(e => ({ ...e }));
+      sl.idToToken = (data.idToToken || []).map(e => ({
+        token: e.token,
+        nid: e.nid,
+        uses: e.uses || 1,
+        ...(e.protected ? { protected: true } : {})
+      }));
       sl.tokenToId = new Map();
       for (let i = 0; i < sl.idToToken.length; i++) {
         sl.tokenToId.set(sl.idToToken[i].token, sl.idToToken[i].nid);
@@ -3270,8 +3464,11 @@
       this.fastLearn = o.fastLearn !== undefined ? !!o.fastLearn : true;
       this.starterLoaded = !!o.starterLoaded;
       this.habitatTheme = ['auto', 'day', 'sunset', 'night', 'neon'].includes(o.habitatTheme) ? o.habitatTheme : 'auto';
+      this.userName = (o.userName !== undefined && o.userName !== null)
+        ? String(o.userName).trim().slice(0, 32)
+        : 'Philou';
       this.dialogueMemory = Array.isArray(o.dialogueMemory)
-        ? o.dialogueMemory.slice(0, 240).map((it, idx) => {
+        ? o.dialogueMemory.slice(0, 600).map((it, idx) => {
             if (Array.isArray(it)) {
               const q = String(it[0] || '').slice(0, 140);
               const a = String(it[1] || '').slice(0, 220);
@@ -3416,6 +3613,11 @@
       const ts = String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0') + ':' + String(now.getSeconds()).padStart(2, '0');
       this.journal.push({ ts, lobe, symbol: symbol || '✦', text: String(text || '').slice(0, 140) });
       if (this.journal.length > 12) this.journal.shift();
+    }
+
+    setUserName(name) {
+      this.userName = String(name === undefined || name === null ? '' : name).trim().slice(0, 32);
+      return this.userName;
     }
 
     setName(name) {
@@ -3866,19 +4068,20 @@
           ts: Date.now()
         };
         this.dialogueMemory.unshift(entry);
-        if (this.dialogueMemory.length > 240) {
+        if (this.dialogueMemory.length > 600) {
           this.dialogueMemory.sort((x, y) => {
-            const px = (x.source === 'user' || x.source === 'correction') ? 3.0 : 0;
-            const py = (y.source === 'user' || y.source === 'correction') ? 3.0 : 0;
+            const px = (x.source === 'user' || x.source === 'correction') ? 4.0 : (x.source === 'starter' ? 2.5 : (x.weight > 1.2 ? 2.0 : 0));
+            const py = (y.source === 'user' || y.source === 'correction') ? 4.0 : (y.source === 'starter' ? 2.5 : (y.weight > 1.2 ? 2.0 : 0));
             return (py + y.weight + y.uses * 0.12) - (px + x.weight + x.uses * 0.12);
           });
-          this.dialogueMemory.length = 240;
+          this.dialogueMemory.length = 600;
         }
       }
 
       if (o.trainSeq !== false) {
         const epochs = o.epochs !== undefined ? o.epochs : (this.fastLearn ? 3 : 2);
-        this.engine.sequence.learnSequence(q + ' ' + a, { epochs: clamp(epochs, 1, 5) });
+        const prot = source === 'user' || source === 'correction' || source === 'starter';
+        this.engine.sequence.learnSequence(q + ' ' + a, { epochs: clamp(epochs, 1, 5), protected: prot });
         this.engine.sequence.net.captureTaggedSynapses(0.90);
       }
       if (!o.silent) {
@@ -3952,13 +4155,13 @@
         saved = entry;
       }
 
-      if (this.dialogueMemory.length > 240) {
+      if (this.dialogueMemory.length > 600) {
         this.dialogueMemory.sort((x, y) => {
-          const px = (x.source === 'user' || x.source === 'correction') ? 3.0 : (x.weight > 1.35 ? 2.0 : 0);
-          const py = (y.source === 'user' || y.source === 'correction') ? 3.0 : (y.weight > 1.35 ? 2.0 : 0);
+          const px = (x.source === 'user' || x.source === 'correction') ? 4.0 : (x.source === 'starter' ? 2.5 : (x.weight > 1.2 ? 2.0 : 0));
+          const py = (y.source === 'user' || y.source === 'correction') ? 4.0 : (y.source === 'starter' ? 2.5 : (y.weight > 1.2 ? 2.0 : 0));
           return (py + y.weight + y.uses * 0.12) - (px + x.weight + x.uses * 0.12);
         });
-        this.dialogueMemory.length = 240;
+        this.dialogueMemory.length = 600;
       }
       return saved;
     }
@@ -4074,7 +4277,7 @@
         corpusParts.push(q + ' ' + a);
       }
       // Entraîne réellement les synapses STDP de SequenceLearner en 2 passes + capture STC
-      this.engine.sequence.learnSequence(corpusParts.join(' '), { epochs: 2 });
+      this.engine.sequence.learnSequence(corpusParts.join(' '), { epochs: 2, protected: true });
       this.engine.sequence.net.captureTaggedSynapses(0.85);
       this.starterLoaded = true;
       this.speech = 'Super ! J’ai appris ' + this.dialogueMemory.length + ' échanges français dans mes vraies synapses SNN. Dis-moi bonjour ou pose-moi une question !';
@@ -4517,7 +4720,20 @@
             includeSeed: attempt % 2 === 1
           });
           if (gen && gen.text) {
-            return { text: gen.text, source: 'snn', chain: gen.chain, seed: gen.seed };
+            const rawWords = gen.text.replace(/[.!?…]+$/, '').trim().split(/s+/).filter(Boolean);
+            const hasFiniteVerb = /(suis|es|est|sommes|êtes|sont|ai|as|a|avons|avez|ont|vais|vas|va|vont|fais|fait|font|peux|peut|veux|veut|dois|doit|aime|adore|pense|vois|voit|sens|sent|apprends|apprend|retiens|retient|explore|brille|vibre|illumine|observe|relie|intrigue|reste|semble)/i.test(gen.text);
+            let finalTxt = gen.text;
+            if (!hasFiniteVerb && rawWords.length >= 2 && rawWords.length <= 5) {
+              const phrase = gen.text.replace(/[.!?…]+$/, '').trim();
+              const smoothFrames = [
+                'J’ai retenu « ' + phrase + ' ».',
+                '« ' + phrase + ' » m’intrigue.',
+                'J’aime observer « ' + phrase + ' ».',
+                'Mes synapses repensent à « ' + phrase + ' ».'
+              ];
+              finalTxt = cleanSpeechOutput(smoothFrames[attempt % smoothFrames.length]);
+            }
+            return { text: finalTxt, source: 'snn', chain: gen.chain, seed: gen.seed };
           }
           return buildTinyVocabCandidate(attempt);
         }
@@ -4605,15 +4821,20 @@
           return { text: cleanSpeechOutput(frames[attempt % frames.length]), source: 'mood', chain: gen.chain || [], seed: gen.seed || [] };
         }
 
-        // 6. Question ouverte et curieuse adressée à Philippe
+        // 6. Question ouverte et curieuse adressée à l'utilisateur
         if (src === 'question') {
           const topicA = (wmItems[0] && wmItems[0].label) || (webTitles.length > 0 ? webTitles[webTitles.length - 1] : null) || (visionNames[0] || null);
           const topicB = (visionNames[0] && visionNames[0] !== topicA ? visionNames[0] : null) ||
             (webTitles.length > 1 && webTitles[webTitles.length - 2] !== topicA ? webTitles[webTitles.length - 2] : null) ||
             (wmItems[1] ? wmItems[1].label : null);
           const qFrames = [];
+          const uname = typeof this.userName === 'string' ? this.userName.trim() : '';
           if (topicA && topicB) {
-            qFrames.push('Dis Philippe, quel lien vois-tu entre « ' + topicA + ' » et « ' + topicB + ' » ?');
+            if (uname) {
+              qFrames.push('Dis ' + uname + ', quel lien vois-tu entre « ' + topicA + ' » et « ' + topicB + ' » ?');
+            } else {
+              qFrames.push('Dis-moi, quel lien vois-tu entre « ' + topicA + ' » et « ' + topicB + ' » ?');
+            }
           }
           if (topicA) {
             qFrames.push('Tu peux m’en dire plus sur « ' + topicA + ' » ? Mes synapses sont curieuses !');
@@ -5008,7 +5229,9 @@
         lastSleepReport: this.lastSleepReport ? { ...this.lastSleepReport } : null,
         homeostasis: this.engine.agent.net.getHomeostasisMetrics(),
         synapticHealth: this.engine.getSynapticHealth(),
+        userName: this.userName,
         dialoguePairs: this.dialogueMemory.length,
+        maxDialogues: 600,
         fastLearn: this.fastLearn,
         starterLoaded: this.starterLoaded,
         habitatTheme: this.habitatTheme,
@@ -5027,6 +5250,7 @@
           serotonin: Number(ag.serotonin.toFixed(3)),
           avgSurprise: tel.avgSurprise,
           vocabWords: this.engine.sequence.tokenToId.size,
+          maxVocab: this.engine.sequence.maxVocab,
           webPages: (this.engine.web && Array.isArray(this.engine.web.history) ? this.engine.web.history.length : 0) + (this.engine.portal && Array.isArray(this.engine.portal.portalLog) ? this.engine.portal.portalLog.filter(e => e && !e.poorContent).length : 0),
           agentSteps: ag.steps,
           motorSpikes: ag.lastMotorSpikes.slice()
@@ -5069,8 +5293,9 @@
         lastSleepReport: this.lastSleepReport ? { ...this.lastSleepReport } : null,
         fastLearn: this.fastLearn,
         starterLoaded: this.starterLoaded,
+        userName: this.userName,
         habitatTheme: this.habitatTheme,
-        dialogueMemory: this.dialogueMemory.slice(0, 240).map(it => [it.q, it.a, round4(it.weight), it.uses || 0, it.source || 'user', it.ts || 0])
+        dialogueMemory: this.dialogueMemory.slice(0, 600).map(it => [it.q, it.a, round4(it.weight), it.uses || 0, it.source || 'user', it.ts || 0])
       };
     }
 
@@ -6644,6 +6869,11 @@
       this._lastSavedAt = null;
       this._lastExternalSaveAt = 0;
       this._lastExternalStatus = null;
+      this._extMetaLsKey = o.extMetaLsKey || 'neurocore_ext_backup_meta_v1';
+      this._lastExternalMeta = this._loadExternalMeta();
+      if (this._lastExternalMeta && this._lastExternalMeta.ok && this._lastExternalMeta.time) {
+        this._lastExternalSaveAt = this._lastExternalMeta.time;
+      }
       this._lastLayers = [];
       this._lastRecovery = null;
     }
@@ -6793,6 +7023,83 @@
       return list;
     }
 
+    _loadExternalMeta() {
+      try {
+        if (typeof localStorage !== 'undefined') {
+          const raw = localStorage.getItem(this._extMetaLsKey);
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            if (parsed && typeof parsed === 'object') return parsed;
+          }
+        }
+      } catch (e) {}
+      return null;
+    }
+
+    _saveExternalMeta(meta) {
+      this._lastExternalMeta = meta;
+      try {
+        if (typeof localStorage !== 'undefined') {
+          localStorage.setItem(this._extMetaLsKey, JSON.stringify(meta));
+        }
+      } catch (e) {}
+    }
+
+    /** Retourne un résumé honnête de la sauvegarde externe (Documents/NeuroCore/ + SAF). */
+    getExternalBackupSummary() {
+      const np = this._getNativePlugin();
+      const available = !!(np && typeof np.saveExternalBackup === 'function');
+      if (!available) {
+        return {
+          state: 'web_only',
+          available: false,
+          ok: false,
+          time: 0,
+          sizeBytes: 0,
+          target: 'none',
+          error: null,
+          pillText: 'Ext : Android uniquement'
+        };
+      }
+      const m = this._lastExternalMeta;
+      if (m && m.ok && m.time > 0) {
+        const hm = new Date(m.time).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+        const ko = m.sizeBytes > 0 ? Math.max(1, Math.round(m.sizeBytes / 1024)) + ' Ko' : '';
+        return {
+          state: 'ok',
+          available: true,
+          ok: true,
+          time: m.time,
+          sizeBytes: m.sizeBytes || 0,
+          target: m.target || 'MediaStore',
+          error: null,
+          pillText: 'Ext OK · ' + hm + (ko ? ' (' + ko + ')' : '')
+        };
+      }
+      if (m && m.error) {
+        return {
+          state: 'error',
+          available: true,
+          ok: false,
+          time: m.time || 0,
+          sizeBytes: m.sizeBytes || 0,
+          target: m.target || 'none',
+          error: String(m.error),
+          pillText: 'Ext : erreur'
+        };
+      }
+      return {
+        state: 'pending',
+        available: true,
+        ok: false,
+        time: 0,
+        sizeBytes: 0,
+        target: 'none',
+        error: null,
+        pillText: 'Ext : en attente'
+      };
+    }
+
     _emitStatus(state, extra) {
       if (this.onStatusChange) {
         try {
@@ -6802,6 +7109,7 @@
             savedAt: this._lastSavedAt,
             layers: this._lastLayers.slice(),
             recovery: this._lastRecovery,
+            externalMeta: this.getExternalBackupSummary(),
             ...(extra || {})
           });
         } catch (e) {}
@@ -7051,13 +7359,33 @@
       try {
         const content = typeof o.content === 'string' ? o.content : this.engine.exportBrain();
         const res = await np.saveExternalBackup({ filename: this.externalFilename, content });
+        const now = (res && res.savedAt) ? res.savedAt : Date.now();
         if (res && res.ok) {
-          this._lastExternalSaveAt = res.savedAt || Date.now();
+          const target = res.target || ((res.mediastoreOk && res.safOk) ? 'both' : (res.mediastoreOk ? 'MediaStore' : (res.safOk ? 'SAF' : 'MediaStore')));
+          this._lastExternalSaveAt = now;
           this._lastExternalStatus = res;
+          this._saveExternalMeta({
+            ok: true,
+            time: now,
+            sizeBytes: res.bytes || content.length,
+            target,
+            error: null
+          });
+        } else {
+          const err = (res && (res.error || res.reason)) ? String(res.error || res.reason) : 'Écriture externe non confirmée';
+          this._saveExternalMeta({
+            ok: false,
+            time: now,
+            sizeBytes: 0,
+            target: 'none',
+            error: err
+          });
         }
         return res || { ok: false };
       } catch (e) {
-        return { ok: false, reason: e && e.message ? e.message : 'error' };
+        const err = e && e.message ? e.message : 'error';
+        this._saveExternalMeta({ ok: false, time: Date.now(), sizeBytes: 0, target: 'none', error: err });
+        return { ok: false, reason: err };
       }
     }
 
@@ -7094,9 +7422,27 @@
       }
       try {
         const st = await np.getBackupStatus({});
-        return { available: true, ...(st || {}) };
+        if (st && st.lastExternalSaveAt > 0) {
+          this._lastExternalSaveAt = st.lastExternalSaveAt;
+          this._saveExternalMeta({
+            ok: true,
+            time: st.lastExternalSaveAt,
+            sizeBytes: st.lastExternalBytes || (this._lastExternalMeta ? this._lastExternalMeta.sizeBytes : 0) || 0,
+            target: st.lastExternalTarget || (st.safFolderLabel ? 'SAF' : 'MediaStore'),
+            error: null
+          });
+        } else if (st && st.lastExternalError) {
+          this._saveExternalMeta({
+            ok: false,
+            time: Date.now(),
+            sizeBytes: 0,
+            target: 'none',
+            error: st.lastExternalError
+          });
+        }
+        return { available: true, ...(st || {}), summary: this.getExternalBackupSummary() };
       } catch (e) {
-        return { available: false };
+        return { available: false, summary: this.getExternalBackupSummary() };
       }
     }
 
@@ -9402,7 +9748,7 @@
       this.visitedUrls = new Set(Array.isArray(o.visitedUrls) ? o.visitedUrls.slice(-800) : []);
       this.visitedKeys = new Set(Array.isArray(o.visitedKeys) ? o.visitedKeys.slice(-800) : []);
       this.fingerprints = new Set(Array.isArray(o.fingerprints) ? o.fingerprints.slice(-800) : []);
-      this.portalLog = Array.isArray(o.portalLog) ? o.portalLog.slice(0, 30) : [];
+      this.portalLog = Array.isArray(o.portalLog) ? o.portalLog.slice(0, 60) : [];
       this._bookmarksCustomized = Array.isArray(o.bookmarks);
       this.bookmarks = Array.isArray(o.bookmarks) && o.bookmarks.length > 0
         ? o.bookmarks.slice(0, 20).map(b => ({ url: String(b.url || ''), label: String(b.label || b.url || '').slice(0, 72) })).filter(b => validatePublicUrl(b.url).ok)
@@ -9688,7 +10034,7 @@
         };
         this.currentStop = entry;
         this.portalLog.unshift(entry);
-        if (this.portalLog.length > 30) this.portalLog.length = 30;
+        if (this.portalLog.length > 60) this.portalLog.length = 60;
         this.outOfHome = true;
         this.lastError = null;
         this.lastStatusNote = '⚠️ ' + entry.title + ' : ' + reason + ' (0 fait retenu).';
@@ -9818,7 +10164,7 @@
       };
       this.currentStop = entry;
       this.portalLog.unshift(entry);
-      if (this.portalLog.length > 30) this.portalLog.length = 30;
+      if (this.portalLog.length > 60) this.portalLog.length = 60;
       if (g && typeof g.getCortexStatus === 'function') {
         entry.cortexAfter = g.getCortexStatus().indexPct;
       }
@@ -9994,7 +10340,7 @@
         currentStop: this.currentStop,
         discoveredCount: this.discoveredLinks.length,
         visitedCount: this.visitedUrls.size,
-        portalLog: this.portalLog.slice(0, 30),
+        portalLog: this.portalLog.slice(0, 60),
         bookmarks: this.bookmarks.slice(0, 20),
         lastError: this.lastError,
         lastStatusNote: this.lastStatusNote
@@ -10006,7 +10352,7 @@
       if (this.visitedUrls.size > 0) out.visitedUrls = Array.from(this.visitedUrls).slice(-800);
       if (this.visitedKeys.size > 0) out.visitedKeys = Array.from(this.visitedKeys).slice(-800);
       if (this.fingerprints.size > 0) out.fingerprints = Array.from(this.fingerprints).slice(-800);
-      if (this.portalLog.length > 0) out.portalLog = this.portalLog.slice(0, 30);
+      if (this.portalLog.length > 0) out.portalLog = this.portalLog.slice(0, 60);
       if (this._bookmarksCustomized) out.bookmarks = this.bookmarks.slice(0, 20);
       return out;
     }

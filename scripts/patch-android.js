@@ -7,7 +7,7 @@
  *
  *  1. Vérifie que www/index.html et www/neurocore.js existent et sont valides.
  *  2. android/app/build.gradle : applicationId "fr.neurocore.app",
- *     versionCode 16, versionName "1.15.0".
+ *     versionCode 17, versionName "1.16.0".
  *  3. android/variables.gradle : minSdkVersion 23, compileSdkVersion 35,
  *     targetSdkVersion 35.
  *  4. android/app/src/main/AndroidManifest.xml : conserve INTERNET,
@@ -20,8 +20,8 @@ const path = require('path');
 
 const ROOT = path.resolve(__dirname, '..');
 const APP_ID = 'fr.neurocore.app';
-const VERSION_CODE = 16;
-const VERSION_NAME = '1.15.0';
+const VERSION_CODE = 17;
+const VERSION_NAME = '1.16.0';
 const SDK = { minSdkVersion: 23, compileSdkVersion: 35, targetSdkVersion: 35 };
 
 const changes = [];
@@ -201,24 +201,57 @@ function patchNativePlugin() {
   const mainRel = 'android/app/src/main/java/fr/neurocore/app/MainActivity.java';
   const before = read(mainRel);
   if (before === null) return;
-  if (!before.includes('registerPlugin(GremlinNativePlugin.class)')) {
-    const patched = [
-      'package fr.neurocore.app;',
-      '',
-      'import android.os.Bundle;',
-      'import com.getcapacitor.BridgeActivity;',
-      '',
-      'public class MainActivity extends BridgeActivity {',
-      '    @Override',
-      '    public void onCreate(Bundle savedInstanceState) {',
-      '        registerPlugin(GremlinNativePlugin.class);',
-      '        super.onCreate(savedInstanceState);',
-      '    }',
-      '}',
-      ''
-    ].join('\n');
-    writeIfChanged(mainRel, before, patched);
-  }
+  const patched = [
+    'package fr.neurocore.app;',
+    '',
+    'import android.graphics.Color;',
+    'import android.os.Bundle;',
+    'import android.view.View;',
+    'import android.view.Window;',
+    'import androidx.core.graphics.Insets;',
+    'import androidx.core.view.ViewCompat;',
+    'import androidx.core.view.WindowCompat;',
+    'import androidx.core.view.WindowInsetsCompat;',
+    'import androidx.core.view.WindowInsetsControllerCompat;',
+    'import com.getcapacitor.BridgeActivity;',
+    '',
+    'public class MainActivity extends BridgeActivity {',
+    '    @Override',
+    '    public void onCreate(Bundle savedInstanceState) {',
+    '        registerPlugin(GremlinNativePlugin.class);',
+    '        super.onCreate(savedInstanceState);',
+    '',
+    '        int darkBg = Color.parseColor("#0b0f14");',
+    '        Window window = getWindow();',
+    '        if (window != null) {',
+    '            window.getDecorView().setBackgroundColor(darkBg);',
+    '            WindowInsetsControllerCompat controller =',
+    '                WindowCompat.getInsetsController(window, window.getDecorView());',
+    '            if (controller != null) {',
+    '                controller.setAppearanceLightStatusBars(false);',
+    '                controller.setAppearanceLightNavigationBars(false);',
+    '            }',
+    '        }',
+    '',
+    '        final View contentView = findViewById(android.R.id.content);',
+    '        if (contentView != null) {',
+    '            contentView.setBackgroundColor(darkBg);',
+    '            ViewCompat.setOnApplyWindowInsetsListener(contentView, (v, windowInsets) -> {',
+    '                Insets bars = windowInsets.getInsets(',
+    '                    WindowInsetsCompat.Type.systemBars()',
+    '                    | WindowInsetsCompat.Type.displayCutout()',
+    '                    | WindowInsetsCompat.Type.ime()',
+    '                );',
+    '                v.setPadding(bars.left, bars.top, bars.right, bars.bottom);',
+    '                return WindowInsetsCompat.CONSUMED;',
+    '            });',
+    '            ViewCompat.requestApplyInsets(contentView);',
+    '        }',
+    '    }',
+    '}',
+    ''
+  ].join('\n');
+  writeIfChanged(mainRel, before, patched);
 }
 
 function verify() {
@@ -242,6 +275,7 @@ function verify() {
     ['queries TTS_SERVICE', m.includes('android.intent.action.TTS_SERVICE')],
     ['GremlinNativePlugin.java présent', /@CapacitorPlugin\([\s\S]*?name\s*=\s*"GremlinNative"/.test(pl)],
     ['MainActivity.java enregistre GremlinNativePlugin', ma.includes('registerPlugin(GremlinNativePlugin.class)')],
+    ['MainActivity.java applique les marges Android 15 (WindowInsetsCompat)', ma.includes('setOnApplyWindowInsetsListener')],
   ];
   for (const [label, ok] of checks) {
     console.log((ok ? '  OK   ' : '  FAIL ') + label);

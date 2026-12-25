@@ -916,7 +916,7 @@ async function test12() {
   const adLs = makeMemAdapter('ls', 'localStorage');
 
   const eng = new NeuroCoreEngine({ seed: 1502 });
-  const mgr = new NeuroSaveManager(eng, { adapters: [adNative, adIdb, adLs], debounceMs: 50, periodicMs: 0 });
+  const mgr = new NeuroCore.NeuroSaveManager(eng, { adapters: [adNative, adIdb, adLs], debounceMs: 50, periodicMs: 0 });
 
   // 1. 4 états successifs → vérifie rotation current -> backup_1 -> backup_2 -> backup_3
   eng.gremlin.name = 'Néo-v1';
@@ -942,7 +942,7 @@ async function test12() {
 
   // 2. Garde anti-écrasement vide : un cerveau vide ne doit PAS écraser un cerveau riche
   const emptyEng = new NeuroCoreEngine({ seed: 9999 });
-  const emptyMgr = new NeuroSaveManager(emptyEng, { adapters: [adNative, adIdb, adLs], debounceMs: 50, periodicMs: 0 });
+  const emptyMgr = new NeuroCore.NeuroSaveManager(emptyEng, { adapters: [adNative, adIdb, adLs], debounceMs: 50, periodicMs: 0 });
   const guardedRes = await emptyMgr.flushNow({ reason: 'accidental_empty' });
 
   // 3. Corruption volontaire de current sur TOUTES les couches → récupération automatique depuis backup_1 !
@@ -951,13 +951,13 @@ async function test12() {
   adLs.map.set('current', '{"format":"neurocore-snapshot","checksum":"00000000","payload":{"sequence":{},"agent":{}}}');
 
   const recEng = new NeuroCoreEngine({ seed: 777 });
-  const recMgr = new NeuroSaveManager(recEng, { adapters: [adNative, adIdb, adLs], debounceMs: 50, periodicMs: 0 });
+  const recMgr = new NeuroCore.NeuroSaveManager(recEng, { adapters: [adNative, adIdb, adLs], debounceMs: 50, periodicMs: 0 });
   const recRes = await recMgr.loadBest();
 
   // 4. Sélection de la source valide la plus récente entre plusieurs couches (ex. localStorage effacé → IDB/Native gagne)
   adLs.map.clear();
   const syncEng = new NeuroCoreEngine({ seed: 888 });
-  const syncMgr = new NeuroSaveManager(syncEng, { adapters: [adNative, adIdb, adLs], debounceMs: 50, periodicMs: 0 });
+  const syncMgr = new NeuroCore.NeuroSaveManager(syncEng, { adapters: [adNative, adIdb, adLs], debounceMs: 50, periodicMs: 0 });
   const syncRes = await syncMgr.loadBest();
   const lsAutoRepaired = adLs.map.has('current');
 
@@ -969,7 +969,7 @@ async function test12() {
   delete legacyPayload.gremlin.speechHistory;
   legacyAd.map.set('current', JSON.stringify(legacyPayload));
   const legEng = new NeuroCoreEngine({ seed: 555 });
-  const legMgr = new NeuroSaveManager(legEng, { adapters: [legacyAd], debounceMs: 50, periodicMs: 0 });
+  const legMgr = new NeuroCore.NeuroSaveManager(legEng, { adapters: [legacyAd], debounceMs: 50, periodicMs: 0 });
   const legRes = await legMgr.loadBest();
 
   console.log('  Snapshots actifs : ' + keysPresent + ' | sauvegarde v4 = ' + s4.bytes + ' octets (' + s4.layers.join('+') + ')');
@@ -1711,7 +1711,7 @@ function test19() {
     eng.gremlin.visionState.patternsObserved >= 1 && afterTagged >= beforeTagged;
 
   // 3. Protection des réponses Q->R utilisateur + apprentissage d'objets (« Tasse », « Clavier »)
-  eng.gremlin.teachResponse('Que vois-tu ?', 'Réponse personnalisée par Philippe.', { source: 'correction', silent: true });
+  eng.gremlin.teachResponse('Que vois-tu ?', 'Réponse personnalisée par Philou.', { source: 'correction', silent: true });
   const tTasse = cam.teachGridLabel(gridTasse, 'Tasse', { nowMs: 2000 });
   const tClavier = cam.teachGridLabel(gridClavier, 'Clavier', { nowMs: 3000 });
 
@@ -1719,7 +1719,7 @@ function test19() {
   // mais que « À quoi ressemble Tasse ? » a bien été enregistrée
   const dmUser = eng.gremlin.dialogueMemory.find(d => d.q === 'Que vois-tu ?');
   const dmObj = eng.gremlin.dialogueMemory.find(d => /tasse/i.test(d.q));
-  const dialogueSafeOk = !!dmUser && dmUser.a.includes('Philippe') && !!dmObj && /Tasse/i.test(dmObj.a);
+  const dialogueSafeOk = !!dmUser && dmUser.a.includes('Philou') && !!dmObj && /Tasse/i.test(dmObj.a);
 
   // Reconnaissance ultérieure (sans apprentissage) des deux objets + mémoire de travail
   const recTasse = cam.processGrid12(gridTasse, { forceLearn: false, nowMs: 4000 });
@@ -2215,6 +2215,167 @@ async function test22() {
   console.log('');
 }
 
+
+/* ============================================================================
+ * TEST 23 : NeuroCore v1.16.0 — Auto-upgrade mémoire (800→2000), élagage
+ * intelligent sans indice pendant, parole FR fluide, prénom configurable &
+ * statut sauvegarde externe honnête
+ * ============================================================================ */
+async function test23() {
+  console.log('--- TEST 23 : v1.16.0 (Mémoire 2000 + élagage + parole fluide + prénom + ext backup) ---');
+  const t0 = Date.now();
+
+  // 1. Auto-upgrade d'une sauvegarde v1.15.0 saturée (800 mots / 240 dialogues / 12000 synapses)
+  const engV15 = new NeuroCoreEngine({ seed: 116 });
+  engV15.gremlin.loadStarterPackFR();
+  const extraTokens = [];
+  for (let i = 0; i < 650; i++) extraTokens.push('concept' + i);
+  engV15.sequence.learnSequence(extraTokens.join(' '), { epochs: 1 });
+  // Consolide STC sur un sous-ensemble
+  engV15.sequence.net.captureTaggedSynapses(0.95);
+  for (let i = 0; i < 210; i++) {
+    engV15.gremlin.teachWebKnowledge('Sujet ' + i, 'Découverte encyclopédique numéro ' + i + ' sur les réseaux biologiques.', { source: 'portal' });
+  }
+  const exported = JSON.parse(engV15.exportBrain());
+  // Simule une vraie sauvegarde v1.15.0 plafonnée à 800 / 12000 / 240
+  exported.sequence.maxVocab = 800;
+  exported.sequence.net.config.maxSynapses = 12000;
+  if (exported.gremlin.dialogueMemory.length > 240) exported.gremlin.dialogueMemory.length = 240;
+  const v15Words = exported.sequence.idToToken.length;
+  const v15Dialogues = exported.gremlin.dialogueMemory.length;
+  const v15ConsolBefore = exported.sequence.net.synapses.filter(s => s.length >= 14 && s[13] > 0).length;
+
+  const engUp = new NeuroCoreEngine({ seed: 1 });
+  engUp.importBrain(exported);
+  const v16ConsolAfter = engUp.sequence.net.synapses.filter(s => s.alive && s.consol > 0).length;
+  const upgradeOk =
+    engUp.sequence.maxVocab === 2000 &&
+    engUp.sequence.net.maxSynapses === 24000 &&
+    engUp.sequence.idToToken.length === v15Words &&
+    engUp.gremlin.dialogueMemory.length === v15Dialogues &&
+    v16ConsolAfter === v15ConsolBefore;
+
+  // 2. Élagage intelligent du vocabulaire au plafond : protège mots consolidés/protégés, 0 indice pendant
+  const slSmall = new SequenceLearner({ maxVocab: 12, maxSynapses: 200, seed: 7 });
+  slSmall.learnSequence('bonjour cerveau synaptique protégé', { epochs: 3, protected: true });
+  slSmall.net.captureTaggedSynapses(0.95);
+  slSmall.learnSequence('alpha beta gamma delta epsilon zeta eta theta', { epochs: 1 });
+  const beforeCap = slSmall.idToToken.length;
+  // Déclenche 3 évictions intelligentes
+  slSmall.learnSequence('nouveau1 nouveau2 nouveau3', { epochs: 1 });
+  const protKept = ['bonjour', 'cerveau', 'synaptique', 'protégé'].every(w => slSmall.tokenToId.has(w));
+  const newInserted = ['nouveau1', 'nouveau2', 'nouveau3'].every(w => slSmall.tokenToId.has(w));
+  // Vérifie invariants stricts : 0 indice pendant dans synapses / _outSyn / _inSyn / _synMap
+  let invariantsOk = slSmall.idToToken.length === 12 && slSmall.tokenToId.size === 12 && slSmall.evictedCount >= 3;
+  const nLen = slSmall.net.neurons.length;
+  for (let i = 0; i < slSmall.net.synapses.length; i++) {
+    const s = slSmall.net.synapses[i];
+    if (s.alive && (s.pre < 0 || s.pre >= nLen || s.post < 0 || s.post >= nLen)) invariantsOk = false;
+  }
+  for (let nid = 0; nid < nLen; nid++) {
+    for (const idx of slSmall.net._outSyn[nid]) {
+      const s = slSmall.net.synapses[idx];
+      if (!s || !s.alive || s.pre !== nid) invariantsOk = false;
+    }
+    for (const idx of slSmall.net._inSyn[nid]) {
+      const s = slSmall.net.synapses[idx];
+      if (!s || !s.alive || s.post !== nid) invariantsOk = false;
+    }
+  }
+  const smartPruneOk = beforeCap === 12 && protKept && newInserted && invariantsOk;
+
+  // 3. Parole française fluide : 30+ phrases générées sans infinitif nu pendant après groupe nominal
+  const engSpeech = new NeuroCoreEngine({ seed: 42 });
+  engSpeech.sequence.learnSequence(
+    'dentelle point d\'alençon frotter dentelle point d\'alençon briller marche marcher écouter observer lumière étoile océan frotter',
+    { epochs: 3 }
+  );
+  const directClean = SequenceLearner.cleanFreeTokens(['dentelle', 'point', "d'alençon", 'frotter']);
+  let bareInfinitiveCount = 0;
+  for (let i = 0; i < 32; i++) {
+    const out = engSpeech.gremlin.speakFreely({ mode: i % 2 === 0 ? 'free' : 'creative', source: 'snn' });
+    const raw = (out.text || '').replace(/[«»"'.,!?…]+/g, ' ').trim();
+    const parts = raw.split(/s+/).filter(Boolean);
+    if (parts.length >= 2) {
+      const last = parts[parts.length - 1];
+      const prev = parts[parts.length - 2];
+      if (SequenceLearner.isLikelyFrenchInfinitive(last) && !SequenceLearner.precedesInfinitive(prev)) {
+        bareInfinitiveCount++;
+      }
+    }
+  }
+  const speechSmoothOk = directClean === "Dentelle point d'alençon." && bareInfinitiveCount === 0;
+
+  // 4. Prénom configurable (défaut "Philou", personnalisé "Alex", vide -> "Dis-moi"), persisté en JSON
+  const engName = new NeuroCoreEngine({ seed: 99 });
+  engName.gremlin.pushWorkingMemory('Dentelle', 'web', 0.9);
+  engName.gremlin.pushWorkingMemory('Optique', 'chat', 0.8);
+  const defaultOk = engName.gremlin.userName === 'Philou';
+  const qDefault = engName.gremlin.speakFreely({ source: 'question' }).text;
+
+  engName.gremlin.setUserName('Alex');
+  const exportedAlex = engName.exportBrain();
+  const engAlex = new NeuroCoreEngine({ seed: 1 });
+  engAlex.importBrain(exportedAlex);
+  engAlex.gremlin.pushWorkingMemory('Dentelle', 'web', 0.9);
+  engAlex.gremlin.pushWorkingMemory('Optique', 'chat', 0.8);
+  const alexNameOk = engAlex.gremlin.userName === 'Alex';
+  const qAlex = engAlex.gremlin.speakFreely({ source: 'question' }).text;
+
+  engAlex.gremlin.setUserName('');
+  const exportedBlank = engAlex.exportBrain();
+  const engBlank = new NeuroCoreEngine({ seed: 1 });
+  engBlank.importBrain(exportedBlank);
+  engBlank.gremlin.pushWorkingMemory('Dentelle', 'web', 0.9);
+  engBlank.gremlin.pushWorkingMemory('Optique', 'chat', 0.8);
+  const qBlank = engBlank.gremlin.speakFreely({ source: 'question' }).text;
+
+  const userNameOk =
+    defaultOk &&
+    qDefault.includes('Dis Philou,') &&
+    alexNameOk &&
+    qAlex.includes('Dis Alex,') &&
+    engBlank.gremlin.userName === '' &&
+    qBlank.includes('Dis-moi,');
+
+  // 5. Statut sauvegarde externe honnête (navigateur / OK avec octets / erreur)
+  const smWeb = new NeuroCore.NeuroSaveManager(engName, { adapters: [] });
+  const sumWeb = smWeb.getExternalBackupSummary();
+
+  const mockNativeOk = {
+    saveExternalBackup: async ({ content }) => ({
+      ok: true, mediastoreOk: true, safOk: false, target: 'MediaStore',
+      fileName: 'neurocore-cerveau.json', savedAt: Date.now(), bytes: content.length
+    })
+  };
+  const smOk = new NeuroCore.NeuroSaveManager(engName, { adapters: [], nativePlugin: mockNativeOk });
+  const sumPending = smOk.getExternalBackupSummary();
+  await smOk.saveExternalMirror();
+  const sumOk = smOk.getExternalBackupSummary();
+
+  const mockNativeErr = {
+    saveExternalBackup: async () => ({ ok: false, error: 'Permission refusée' })
+  };
+  const smErr = new NeuroCore.NeuroSaveManager(engName, { adapters: [], nativePlugin: mockNativeErr });
+  await smErr.saveExternalMirror();
+  const sumErr = smErr.getExternalBackupSummary();
+
+  const extStatusOk =
+    sumWeb.state === 'web_only' && !sumWeb.ok && /Android uniquement/i.test(sumWeb.pillText) &&
+    sumPending.state === 'pending' && !sumPending.ok &&
+    sumOk.state === 'ok' && sumOk.ok && sumOk.sizeBytes > 0 && /Ext OK/.test(sumOk.pillText) && /Ko/.test(sumOk.pillText) &&
+    sumErr.state === 'error' && !sumErr.ok && /Permission refusée/.test(sumErr.error || '');
+
+  const elapsedMs = Date.now() - t0;
+  console.log('  Upgrade v1.15→v1.16 : maxVocab=' + engUp.sequence.maxVocab + ', maxSynapses=' + engUp.sequence.net.maxSynapses + ', STC=' + v16ConsolAfter + ' | Prune évictions=' + slSmall.evictedCount + ' | clean="' + directClean + '" | Ext="' + sumOk.pillText + '" (' + elapsedMs + ' ms)');
+  check('Auto-upgrade v1.15→v1.16 (800→2000 mots, 12k→24k synapses, 0 perte, STC intact)', upgradeOk);
+  check('Élagage vocabulaire intelligent (mots protégés gardés, nouveaux insérés, 0 indice pendant)', smartPruneOk);
+  check('Parole libre FR fluide (0 infinitif nu pendant sur 32 essais + cleanFreeTokens)', speechSmoothOk);
+  check('Prénom configurable (défaut Philou, Alex persisté JSON, vide -> Dis-moi)', userNameOk);
+  check('Statut sauvegarde externe honnête (web_only / pending / OK+Ko / erreur)', extStatusOk);
+  console.log('');
+}
+
 test7().then(async () => {
   test8();
   await test9();
@@ -2231,8 +2392,9 @@ test7().then(async () => {
   test20();
   await test21();
   await test22();
+  await test23();
   console.log('====================================================================');
-  console.log('  RÉSULTAT GLOBAL : ' + (allPassed ? 'TOUS LES BENCHMARKS RÉUSSIS (22/22)' : 'CERTAINS TESTS ONT ÉCHOUÉ'));
+  console.log('  RÉSULTAT GLOBAL : ' + (allPassed ? 'TOUS LES BENCHMARKS RÉUSSIS (23/23)' : 'CERTAINS TESTS ONT ÉCHOUÉ'));
   console.log('====================================================================');
   process.exit(allPassed ? 0 : 1);
 }).catch((e) => {

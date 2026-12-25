@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover">
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 64 64%27%3E%3Crect width=%2764%27 height=%2764%27 rx=%2714%27 fill=%27%230b0f14%27/%3E%3Crect x=%273%27 y=%273%27 width=%2758%27 height=%2758%27 rx=%2712%27 fill=%27none%27 stroke=%27%2338bdf8%27 stroke-width=%274%27/%3E%3Ctext x=%2732%27 y=%2741%27 font-family=%27monospace%27 font-size=%2724%27 font-weight=%27bold%27 fill=%27%2338bdf8%27 text-anchor=%27middle%27%3ENC%3C/text%3E%3C/svg%3E">
-<title>NeuroCore v1.15 — Banc d'auto-apprentissage SNN</title>
+<title>NeuroCore v1.16 — Banc d'auto-apprentissage SNN</title>
 <style>
   :root {
     --bg: #0b0f14;
@@ -44,7 +44,10 @@
   .app {
     max-width: 1240px;
     margin: 0 auto;
-    padding: 12px;
+    padding-top: max(12px, env(safe-area-inset-top, 0px));
+    padding-right: max(12px, env(safe-area-inset-right, 0px));
+    padding-bottom: max(28px, env(safe-area-inset-bottom, 0px));
+    padding-left: max(12px, env(safe-area-inset-left, 0px));
     display: flex;
     flex-direction: column;
     gap: 12px;
@@ -487,7 +490,7 @@
     .grid-2, .diag-grid { grid-template-columns: minmax(0, 1fr); }
   }
   @media (max-width: 520px) {
-    .app { padding: 8px; gap: 8px; }
+    .app { padding-top: max(12px, env(safe-area-inset-top, 0px)); padding-right: max(8px, env(safe-area-inset-right, 0px)); padding-bottom: max(28px, env(safe-area-inset-bottom, 0px)); padding-left: max(8px, env(safe-area-inset-left, 0px)); gap: 8px; }
     .telemetry { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .btn { padding: 7px 9px; font-size: 12px; }
@@ -533,8 +536,12 @@
     left: auto;
     max-width: calc(100vw - 28px - var(--sar) - var(--sal));
   }
-  .check-tap { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 6px 2px; cursor: pointer; }
-  .check-tap input[type="checkbox"] { width: 20px; height: 20px; min-width: 20px; margin: 0; accent-color: var(--accent); flex-shrink: 0; }
+  .check-tap { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 6px 4px; cursor: pointer; touch-action: manipulation; user-select: none; }
+  .check-tap input[type="checkbox"] { -webkit-appearance: none; appearance: none; width: 24px; height: 24px; min-width: 24px; margin: 0; flex-shrink: 0; border-radius: 7px; border: 1.5px solid var(--border-strong); background: #0f172a; display: inline-grid; place-content: center; cursor: pointer; touch-action: manipulation; transition: background-color 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease; }
+  .check-tap input[type="checkbox"]::after { content: ""; width: 12px; height: 7px; border-left: 2.5px solid #04131c; border-bottom: 2.5px solid #04131c; transform: translateY(-1px) rotate(-45deg) scale(0); transition: transform 0.14s ease; }
+  .check-tap input[type="checkbox"]:checked { background: var(--accent); border-color: #7dd3fc; box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.2), 0 0 10px rgba(56, 189, 248, 0.35); }
+  .check-tap input[type="checkbox"]:checked::after { transform: translateY(-1px) rotate(-45deg) scale(1); }
+  .check-tap input[type="checkbox"]:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   .web-warning { border: 1px solid var(--warn); background: rgba(245, 158, 11, 0.12); color: #fcd34d; border-radius: 7px; padding: 7px 9px; font-size: 12px; overflow-wrap: anywhere; }
   .web-warning[hidden] { display: none; }
   .export-summary { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -550,10 +557,10 @@
   }
   @media (max-width: 520px) {
     .app {
-      padding-top: calc(8px + var(--sat));
-      padding-right: calc(8px + var(--sar));
-      padding-bottom: calc(8px + var(--sab));
-      padding-left: calc(8px + var(--sal));
+      padding-top: max(12px, calc(10px + var(--sat)));
+      padding-right: max(8px, calc(8px + var(--sar)));
+      padding-bottom: max(28px, calc(28px + var(--sab)));
+      padding-left: max(8px, calc(8px + var(--sal)));
     }
   }
 
@@ -1119,8 +1126,8 @@
       <div class="brand">
         <div class="brand-mark">NC</div>
         <div>
-          <h1>NeuroCore <span class="badge accent">SNN v1.15</span></h1>
-          <div class="brand-sub">SNN v1.15 · Apprentissage Porte Web profond, Vocab 800 &amp; Synapses STC</div>
+          <h1>NeuroCore <span class="badge accent">SNN v1.16</span></h1>
+          <div class="brand-sub">SNN v1.16 · Marges Android 15, Mémoire 2 000 mots &amp; Sauvegarde externe</div>
         </div>
       </div>
       <div class="actions">
@@ -1179,6 +1186,8 @@
           <div class="gremlin-name-wrap">
             <label for="gremlinNameInput" class="hint" style="margin:0;white-space:nowrap;">Nom :</label>
             <input class="gremlin-name-input" id="gremlinNameInput" type="text" maxlength="24" value="Gizmo-SNN" aria-label="Nom du Gremlin">
+            <label for="gremlinUserNameInput" class="hint" style="margin:0;white-space:nowrap;">Prénom / pseudo :</label>
+            <input class="gremlin-name-input" id="gremlinUserNameInput" type="text" maxlength="32" value="Philou" placeholder="Philou" aria-label="Votre prénom ou pseudo">
           </div>
           <div class="row" style="gap:6px;">
             <span class="badge accent" id="gremlinMoodBadge">curieuse</span>
@@ -1202,6 +1211,7 @@
 
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
           <span class="save-pill" id="gremlinSavePill">Auto-sauvegarde · initialisation…</span>
+          <span class="save-pill" id="gremlinExtBackupPill" title="Statut de la copie externe Documents/NeuroCore/ (Android)">Ext : vérification…</span>
           <button type="button" class="save-pill" id="gremlinCuriosityPill" style="cursor:pointer;min-height:40px;" title="Ouvrir la curiosité autonome Wikipédia FR">🧭 Curiosité : OFF</button>
           <button type="button" class="save-pill" id="gremlinPortalPill" style="cursor:pointer;min-height:40px;" title="Ouvrir la Porte Web — Promenade libre sur Internet">🚪 Porte Web : Maison</button>
           <span class="badge" id="gremlinVoicePill">Voix : détection…</span>
@@ -2068,6 +2078,24 @@ brain.importBrain(sauvegarde);</pre>
     clearTimeout(toast._t);
     toast._t = setTimeout(() => el.classList.remove('show'), 2600);
   }
+  function updateExternalBackupPill(summary) {
+    const extPill = $('gremlinExtBackupPill');
+    if (!extPill || !summary) return;
+    extPill.textContent = summary.pillText || 'Ext : en attente';
+    if (summary.state === 'ok') {
+      extPill.className = 'save-pill ok';
+      extPill.title = 'Copie externe confirmée (' + (summary.target || 'MediaStore') + ')';
+    } else if (summary.state === 'error') {
+      extPill.className = 'save-pill warn';
+      extPill.title = 'Erreur sauvegarde externe : ' + (summary.error || 'inconnue');
+    } else if (summary.state === 'pending') {
+      extPill.className = 'save-pill dirty';
+      extPill.title = 'En attente de la première copie dans Documents/NeuroCore/';
+    } else {
+      extPill.className = 'save-pill';
+      extPill.title = 'Sauvegarde externe automatique disponible dans l’application Android';
+    }
+  }
   function formatLayerCodes(layers) {
     const map = { native: 'Native', idb: 'IDB', ls: 'LS', ext: 'Documents' };
     if (!Array.isArray(layers) || !layers.length) return 'local';
@@ -2098,6 +2126,9 @@ brain.importBrain(sauvegarde);</pre>
     }
     if (pill) { pill.textContent = text; pill.className = cls; }
     if (note) note.textContent = text;
+    if (typeof updateExternalBackupPill === 'function') {
+      updateExternalBackupPill(st.externalMeta || saveManager.getExternalBackupSummary());
+    }
     if (st.state === 'saved' || st.state === 'loaded' || st.state === 'recovered' || st.state === 'restored') {
       renderSnapshotsList();
     }
@@ -2512,7 +2543,7 @@ brain.importBrain(sauvegarde);</pre>
   });
 
   function renderSequence() {
-    $('seqVocabBadge').textContent = engine.sequence.idToToken.length + ' mots';
+    $('seqVocabBadge').textContent = engine.sequence.idToToken.length + ' / ' + (engine.sequence.maxVocab || 2000).toLocaleString('fr-FR') + ' mots';
     const trans = engine.sequence.getTopTransitions(8);
     const el = $('seqTransList');
     if (trans.length === 0) {
@@ -3111,12 +3142,15 @@ brain.importBrain(sauvegarde);</pre>
     if ($('gremlinNameInput') && document.activeElement !== $('gremlinNameInput')) {
       $('gremlinNameInput').value = g.name;
     }
+    if ($('gremlinUserNameInput') && document.activeElement !== $('gremlinUserNameInput')) {
+      $('gremlinUserNameInput').value = typeof g.userName === 'string' ? g.userName : 'Philou';
+    }
     $('gremlinMoodBadge').textContent = g.mood;
     $('btnGremlinAuto').textContent = g.autonomous ? 'Autonome : ON' : 'Autonome : PAUSE';
     $('btnGremlinSleep').textContent = g.sleeping ? 'Réveiller' : 'Dormir';
     $('gremlinStepBadge').textContent = b.agentSteps + ' pas';
     $('gremlinSpeechText').textContent = g.speech;
-    $('gremlinSpeechMeta').textContent = 'Parole SNN réelle · ' + b.vocabWords + ' mots · ' + b.webPages + ' page(s) web';
+    $('gremlinSpeechMeta').textContent = 'Parole SNN réelle · ' + b.vocabWords + ' / ' + (b.maxVocab || 2000).toLocaleString('fr-FR') + ' mots · ' + b.webPages + ' page(s) web';
     if (typeof renderSpeechHistory === 'function') renderSpeechHistory();
 
     const pct = (v) => Math.round(v * 100) + '%';
@@ -3137,7 +3171,7 @@ brain.importBrain(sauvegarde);</pre>
     $('gStatSurprise').textContent = b.avgSurprise.toFixed(3);
     $('gStatMem').textContent = b.vocabWords + ' mots · ' + b.webPages + ' p.';
     setTextIfChanged($('gStatSleep'), String(g.sleepCycles));
-    setTextIfChanged($('gremlinDialogueCountBadge'), (g.dialoguePairs || 0) + ' dialogues');
+    setTextIfChanged($('gremlinDialogueCountBadge'), (g.dialoguePairs || 0) + ' / ' + (g.maxDialogues || 600) + ' dialogues');
     if ($('gremlinThemeSelect') && $('gremlinThemeSelect').value !== (g.habitatTheme || 'auto')) {
       $('gremlinThemeSelect').value = g.habitatTheme || 'auto';
     }
@@ -3206,7 +3240,7 @@ brain.importBrain(sauvegarde);</pre>
       const L = cx.lobes;
       $('lobeLangPct').textContent = L.langage.pct + '%';
       $('lobeLangBar').style.width = L.langage.pct + '%';
-      $('lobeLangSub').textContent = L.langage.vocabWords + ' mots · surp. ' + L.langage.surprise.toFixed(2);
+      $('lobeLangSub').textContent = L.langage.vocabWords + ' / ' + (engine.sequence.maxVocab || 2000).toLocaleString('fr-FR') + ' mots · surp. ' + L.langage.surprise.toFixed(2);
 
       $('lobeVisPct').textContent = L.vision.pct + '%';
       $('lobeVisBar').style.width = L.vision.pct + '%';
@@ -4045,6 +4079,13 @@ brain.importBrain(sauvegarde);</pre>
   }, 60);
 
   // Boutons d'interaction du Gremlin
+  if ($('gremlinUserNameInput')) {
+    $('gremlinUserNameInput').addEventListener('change', () => {
+      engine.gremlin.setUserName($('gremlinUserNameInput').value);
+      renderGremlinStats();
+      scheduleAutoSave();
+    });
+  }
   $('gremlinNameInput').addEventListener('change', () => {
     engine.gremlin.setName($('gremlinNameInput').value);
     renderGremlinStats();
@@ -5664,23 +5705,32 @@ brain.importBrain(sauvegarde);</pre>
    * ========================================================================= */
   async function refreshExternalBackupUI() {
     const line = $('extBackupStatusLine');
-    if (!line) return;
     try {
       const st = await saveManager.getExternalBackupStatus();
+      const summary = (st && st.summary) ? st.summary : saveManager.getExternalBackupSummary();
+      updateExternalBackupPill(summary);
+      if (!line) return;
       if (!st || !st.available) {
-        line.textContent = '🌐 Mode navigateur : utilise Exporter / Importer JSON (sur Android, miroir auto dans Documents/NeuroCore/).';
+        line.textContent = '🌐 Mode navigateur : sauvegarde externe Android uniquement (utilise Exporter / Importer JSON ici).';
         return;
       }
       const parts = [];
       if (st.mediastoreSupported) parts.push('Documents/NeuroCore/ actif');
       else parts.push('API ' + (st.apiLevel || '?') + ' : utilise un dossier SAF');
       if (st.safFolderLabel) parts.push('SAF : ' + st.safFolderLabel);
-      if (st.lastExternalSaveAt && st.lastExternalSaveAt > 0) {
-        parts.push('dernière copie ' + new Date(st.lastExternalSaveAt).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }));
+      if (summary.state === 'ok') {
+        const hm = new Date(summary.time).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+        const ko = summary.sizeBytes > 0 ? ' (' + Math.max(1, Math.round(summary.sizeBytes / 1024)) + ' Ko)' : '';
+        parts.push('dernière copie OK ' + hm + ko + (summary.target ? ' · ' + summary.target : ''));
+      } else if (summary.state === 'error') {
+        parts.push('⚠ erreur : ' + (summary.error || 'écriture refusée'));
+      } else {
+        parts.push('en attente de première copie');
       }
       line.textContent = '📁 Sauvegarde externe : ' + parts.join(' · ');
     } catch (e) {
-      line.textContent = '📁 Sauvegarde externe : prête.';
+      updateExternalBackupPill(saveManager.getExternalBackupSummary());
+      if (line) line.textContent = '📁 Sauvegarde externe : état indisponible.';
     }
   }
 

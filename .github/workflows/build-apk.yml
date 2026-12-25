@@ -25,8 +25,8 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  APK_NAME: neurocore-v1.15.0-debug.apk
-  RELEASE_TAG: android-v1.15.0
+  APK_NAME: neurocore-v1.16.0-debug.apk
+  RELEASE_TAG: android-v1.16.0
   EXPECTED_CERT_SHA256: fc606624d16c02855ec1e1138552b072a46906815e48a2db2f13c6bd34d6fc09
 
 jobs:
@@ -55,7 +55,7 @@ jobs:
       - name: Version de Capacitor
         run: npx cap --version
 
-      - name: Benchmarks NeuroCore (22/22 requis)
+      - name: Benchmarks NeuroCore (23/23 requis)
         run: node bench.js
 
       - name: Générer le projet Android
@@ -64,7 +64,7 @@ jobs:
             npx cap add android
           fi
 
-      - name: Appliquer la version 1.15.0 et les réglages Android
+      - name: Appliquer la version 1.16.0 et les réglages Android
         run: node scripts/patch-android.js
 
       - name: Copier les fichiers web dans Android (cap sync)
@@ -116,7 +116,7 @@ jobs:
           BT="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)"
           echo "--- aapt dump badging ($BT) ---"
           "$BT/aapt" dump badging "dist/$APK_NAME" | grep -E "^package:|sdkVersion|targetSdkVersion|uses-permission|launchable-activity|application-debuggable" || true
-          "$BT/aapt" dump badging "dist/$APK_NAME" | grep -q "package: name='fr.neurocore.app' versionCode='16' versionName='1.15.0'"
+          "$BT/aapt" dump badging "dist/$APK_NAME" | grep -q "package: name='fr.neurocore.app' versionCode='17' versionName='1.16.0'"
           "$BT/aapt" dump badging "dist/$APK_NAME" | grep -q "sdkVersion:'23'"
           "$BT/aapt" dump badging "dist/$APK_NAME" | grep -q "targetSdkVersion:'35'"
           "$BT/aapt" dump badging "dist/$APK_NAME" | grep -q "uses-permission: name='android.permission.CAMERA'"
@@ -132,14 +132,14 @@ jobs:
       - name: Publier l'artefact (zip, 30 jours)
         uses: actions/upload-artifact@v4
         with:
-          name: neurocore-v1.15.0-debug-apk
+          name: neurocore-v1.16.0-debug-apk
           path: |
-            dist/neurocore-v1.15.0-debug.apk
-            dist/neurocore-v1.15.0-debug.apk.sha256
+            dist/neurocore-v1.16.0-debug.apk
+            dist/neurocore-v1.16.0-debug.apk.sha256
           retention-days: 30
           if-no-files-found: error
 
-      - name: Publier l'APK dans la Release GitHub android-v1.15.0
+      - name: Publier l'APK dans la Release GitHub android-v1.16.0
         if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')
         env:
           GH_TOKEN: ${{ github.token }}
@@ -148,13 +148,14 @@ jobs:
           set -euo pipefail
           SHA="$(cut -d' ' -f1 "dist/$APK_NAME.sha256")"
           {
-            echo "APK Android de **NeuroCore v1.15.0** (versionCode 16), compilé automatiquement par GitHub Actions."
+            echo "APK Android de **NeuroCore v1.16.0** (versionCode 17), compilé automatiquement par GitHub Actions."
             echo
-            echo "**Nouveautés v1.15.0 :**"
+            echo "**Nouveautés v1.16.0 :**"
             echo "- **Mise à jour directe par-dessus v1.14.0** : même clé de signature fixe (aucune désinstallation, aucune perte de données) et déblocage automatique des cerveaux v1.14 (plafond 240 → 800 mots)."
-            echo "- **Apprentissage profond en promenade Porte Web** : vocabulaire SNN étendu `240 → 800` (`maxSynapses 12 000`), `dialogueMemory 120 → 240`, correction des méthodes Gremlin (`pushWorkingMemory`, `teachWebKnowledge`, `onWebPageLearned`), empreinte 12×12 dans `PatternLearner`, nouveauté dans `AnomalyDetector` et STC modulé par la surprise."
-            echo "- **Bilan d'apprentissage & rappel en chat** : carte « Bilan : +X mots · +Y synapses · +Z concepts · Cortex A%→B% », bouton « 💬 Lui demander » (panneau + plein écran), et rappel naturel en chat (« Qu'as-tu vu en promenade ? », « Parle-moi de … »)."
-            echo "- **Extraction HTML & Android natif améliorés** : filtrage des bandeaux cookies/nav/footer, détection honnête des pages JS pauvres (0 faux apprentissage), détection charset HTTP/meta dans `fetchPublicPage` et anti-SSRF strict intact."
+            echo "- **Marges Android 15 (safe-area)** : `MainActivity` applique `WindowInsetsCompat` (`systemBars`, `displayCutout`, `ime`) sur fond sombre `#0b0f14` + `env(safe-area-inset-*)` en CSS afin que la barre de navigation Android ne masque plus le bas de l'interface."
+            echo "- **Mémoire élargie & élagage intelligent** : `maxVocab 800 → 2 000`, `maxSynapses 12 000 → 24 000`, `dialogueMemory 240 → 600`, `portalLog 30 → 60`, mise à niveau automatique des sauvegardes v1.14/v1.15 sans perte, éviction intelligente des mots peu consolidés (0 indice pendant) et affichage des capacités réelles."
+            echo "- **Indicateur de sauvegarde externe honnête** : pastille dédiée pour `Documents/NeuroCore/` (heure, taille en Ko, cible MediaStore/SAF ou état honnête hors Android) + case plein écran stylée thème sombre/cyan."
+            echo "- **Parole française plus fluide & prénom configurable** : suppression des infinitifs nus pendants en fin de phrase libre SNN et champ « Prénom / pseudo » configurable (`Philou` par défaut, repli « Dis-moi » si vide)."
             echo
             echo "- Paquet : `fr.neurocore.app` — Android 6.0 (API 23) minimum, cible API 35."
             echo "- Commit : `$GITHUB_SHA`"
@@ -166,7 +167,7 @@ jobs:
             gh release edit "$RELEASE_TAG" --notes-file dist/notes.md --target "$GITHUB_SHA"
           else
             gh release create "$RELEASE_TAG" "dist/$APK_NAME" "dist/$APK_NAME.sha256" \
-              --title "NeuroCore v1.15.0 — APK Android" \
+              --title "NeuroCore v1.16.0 — APK Android" \
               --notes-file dist/notes.md \
               --target "$GITHUB_SHA" \
               --latest
