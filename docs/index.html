@@ -1,0 +1,507 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#080c14">
+  <meta name="description" content="NeuroCore v1.15.0 : compagnon Android propulsé par un vrai réseau de neurones impulsionnels local, créé par Philou Cyberpunk. 100 % local, sans modèle externe.">
+  <title>NeuroCore v1.15.0 — compagnon Android SNN local</title>
+  <meta property="og:title" content="NeuroCore">
+  <link rel="canonical" href="https://philippe015.github.io/neurocore/">
+  <meta property="og:url" content="https://philippe015.github.io/neurocore/">
+  <meta property="og:type" content="website">
+  <meta property="og:image" content="https://philippe015.github.io/neurocore/og.jpg">
+  <meta property="og:image:type" content="image/jpeg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+  <a class="skip-link" href="#contenu">Aller au contenu</a>
+
+  <header class="site-header">
+    <div class="wrap header-inner">
+      <a class="brand" href="#haut">
+        <span class="brand-mark" aria-hidden="true"></span>
+        NeuroCore
+      </a>
+      <nav class="nav" aria-label="Navigation principale">
+        <a href="#cerveau">Cerveau SNN</a>
+        <a href="#capacites">Capacités</a>
+        <a href="#captures">Captures</a>
+        <a href="#evolution">Évolution</a>
+        <a class="nav-cta" href="#telecharger">Télécharger</a>
+      </nav>
+      <button class="menu-btn" type="button" aria-expanded="false" aria-controls="menu-mobile" aria-label="Ouvrir le menu">
+        <span aria-hidden="true"></span>
+      </button>
+    </div>
+    <nav class="wrap mobile-nav" id="menu-mobile" aria-label="Navigation mobile">
+      <a href="#cerveau">Cerveau SNN</a>
+      <a href="#capacites">Capacités</a>
+      <a href="#captures">Captures</a>
+      <a href="#evolution">Évolution</a>
+      <a href="#telecharger">Télécharger l’APK</a>
+    </nav>
+  </header>
+
+  <main id="contenu">
+    <section class="hero" id="haut">
+      <div class="wrap hero-grid">
+        <div>
+          <p class="kicker">Compagnon Android · Philou Cyberpunk</p>
+          <h1>Un vrai cerveau <span>impulsionnel</span>, sur votre téléphone.</h1>
+          <p class="lead">NeuroCore v1.15.0 est un compagnon Android dont l’apprentissage repose sur un réseau de neurones impulsionnels (SNN) numérique, exécuté localement. Aucun modèle externe n’est appelé.</p>
+          <div class="badges" aria-label="Caractéristiques principales">
+            <span class="badge">v1.15.0</span>
+            <span class="badge">Android 6.0+</span>
+            <span class="badge">100 % local</span>
+            <span class="badge">0 modèle externe</span>
+          </div>
+          <div class="cta-row">
+            <a class="btn btn-primary" href="#cerveau">Découvrir le cerveau SNN</a>
+            <a class="btn btn-ghost" href="#telecharger">Télécharger l’APK</a>
+          </div>
+          <p class="hero-note">Le dépôt GitHub <strong>philippe015/neurocore</strong> est public : l’APK v1.15.0 se télécharge directement, sans connexion.</p>
+        </div>
+        <figure class="canvas-card">
+          <canvas id="neural-canvas" width="640" height="420" aria-label="Visualisation illustrative d’impulsions neuronales. Cliquez ou survolez pour déclencher des impulsions."></canvas>
+          <figcaption class="canvas-caption">Visualisation illustrative d’impulsions neuronales</figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <section class="section" id="cerveau">
+      <div class="wrap">
+        <div class="section-head">
+          <p class="kicker">Architecture réelle</p>
+          <h2>Le cerveau SNN de <code>neurocore.js</code></h2>
+          <p>Les neurones, la plasticité et les modules ci-dessous décrivent l’implémentation réelle de NeuroCore. Les chiffres de référence ont été mesurés en v1.11 (STC / BCM).</p>
+        </div>
+
+        <div class="grid-3">
+          <article class="card">
+            <h3>Neurones LIF</h3>
+            <p>Neurones <em>Leaky Integrate-and-Fire</em>, avec adaptation de fréquence (SFA) et homéostasie.</p>
+          </article>
+          <article class="card">
+            <h3>Plasticité synaptique</h3>
+            <p>STDP triplet, méta-plasticité BCM, R-STDP à double trace d’éligibilité (<code>e</code>, <code>eSlow</code>) et capture synaptique STC (<code>w</code>, <code>wBase</code>, <code>consol</code>, <code>tag</code>, <code>eSlow</code>), consolidée au sommeil.</p>
+          </article>
+          <article class="card">
+            <h3>Cinq modules intégrés</h3>
+            <ul>
+              <li><strong>SequenceLearner</strong> — vocabulaire 800 mots, 12 000 synapses max</li>
+              <li><strong>PatternLearner</strong> — 12×12 WTA + STDP</li>
+              <li><strong>AnomalyDetector</strong> — surprise / noradrénaline</li>
+              <li><strong>AutonomousAgent</strong> — R-STDP en boucle fermée</li>
+              <li><strong>GremlinCreature</strong> — émotions, énergie, faim, mémoire de travail, dialogue 240 paires Q→R</li>
+            </ul>
+          </article>
+        </div>
+
+        <div class="section-head" style="margin-top: 36px;">
+          <h2>Mesures de référence v1.11</h2>
+          <p>Chiffres mesurés après l’introduction de STC et BCM. Ils décrivent ce banc d’essai, pas une promesse générale.</p>
+        </div>
+        <div class="metrics">
+          <article class="card metric">
+            <span class="value">0,1318 → 0,0908</span>
+            <span class="label">Surprise séquentielle, soit −31,1 %</span>
+          </article>
+          <article class="card metric">
+            <span class="value">50,3 % → 26,5 %</span>
+            <span class="label">Saturation à <code>wMax</code></span>
+          </article>
+          <article class="card metric">
+            <span class="value">5,3 % → 0,0 %</span>
+            <span class="label">Synapses silencieuses</span>
+          </article>
+          <article class="card metric">
+            <span class="value">4/5 → 5/5</span>
+            <span class="label">Séparation de motifs</span>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="capacites">
+      <div class="wrap">
+        <div class="section-head">
+          <p class="kicker">NeuroCore v1.15.0</p>
+          <h2>Les grandes capacités</h2>
+          <p>Chaque capture ci-dessous est un écran réel de l’application. Les légendes décrivent uniquement ce qui a été observé.</p>
+        </div>
+
+        <article class="feature">
+          <div class="feature-copy">
+            <h3>Porte Web — Promenade libre</h3>
+            <p>De v1.14 à v1.15, la Porte Web accepte une URL publique libre et suit les liens page après page. Les sources intégrées sont Wikipédia FR, Wiktionnaire FR, Wikivoyage FR et Wikiquote FR. Les pages trop pauvres en contenu utile, notamment certaines pages très dépendantes de JavaScript, sont signalées honnêtement.</p>
+            <p>Le filtrage anti-SSRF est strict : schémas <code>http</code> / <code>https</code> uniquement, résolution DNS à chaque redirection (maximum 4), blocage des IP privées, loopback, link-local, CGNAT et multicast, timeouts de 6 s / 8 s, 300 Ko maximum, sans cookies ni exécution JavaScript. La promenade démarre à OFF à froid.</p>
+            <p>Exemple réel mesuré sur <code>fr.wikivoyage.org/wiki/Kyoto</code> : <strong>+78 mots, +500 synapses, +6 concepts, Cortex 20 % → 31 %</strong>.</p>
+            <div class="tag-row">
+              <span class="tag">v1.14 → v1.15</span>
+              <span class="tag">OFF au démarrage</span>
+              <span class="tag">Anti-SSRF</span>
+            </div>
+          </div>
+          <figure>
+            <div class="phone">
+              <div class="phone-notch" aria-hidden="true"></div>
+              <div class="phone-screen">
+                <button class="shot-btn" type="button" data-shot="images/portal-learn-v115-mobile.png" data-alt="Porte Web v1.15.0 après une promenade sur Wikivoyage Kyoto" data-caption="Porte Web v1.15.0 en action (test réel fr.wikivoyage.org/wiki/Kyoto) : +78 nouveaux mots, +500 synapses, Cortex 20 % → 31 % et bouton « Lui demander ».">
+                  <img src="images/portal-learn-v115-mobile.png" alt="Capture réelle : Porte Web NeuroCore v1.15.0, promenade Kyoto, +78 mots et +500 synapses" width="390" height="844">
+                </button>
+              </div>
+            </div>
+            <figcaption class="shot-caption">Porte Web v1.15.0 en action (test réel <code>fr.wikivoyage.org/wiki/Kyoto</code>) : +78 nouveaux mots, +500 synapses, Cortex 20 % → 31 % et bouton « Lui demander ».</figcaption>
+          </figure>
+        </article>
+
+        <article class="feature reverse">
+          <div class="feature-copy">
+            <h3>Rappel en chat après la promenade</h3>
+            <p>Après la lecture de la page Kyoto, le chat restitue : « Kyoto ou Kyōto est une ville du Japon. » L’écran montre 377 mots, 43 dialogues et une mémoire active mise à jour, avec les pastilles Kyoto, Empreinte: Kyoto, Français et ville.</p>
+          </div>
+          <figure>
+            <div class="phone">
+              <div class="phone-notch" aria-hidden="true"></div>
+              <div class="phone-screen">
+                <button class="shot-btn" type="button" data-shot="images/portal-learn-v115-chat.png" data-alt="Chat NeuroCore rappelant Kyoto après la promenade web" data-caption="Rappel en chat après la promenade : réponse « Kyoto ou Kyōto est une ville du Japon. », 377 mots, 43 dialogues et mémoire active mise à jour.">
+                  <img src="images/portal-learn-v115-chat.png" alt="Capture réelle : chat NeuroCore, réponse sur Kyoto, 377 mots et 43 dialogues" width="390" height="844">
+                </button>
+              </div>
+            </div>
+            <figcaption class="shot-caption">Rappel en chat après la promenade : réponse « Kyoto ou Kyōto est une ville du Japon. », 377 mots, 43 dialogues et mémoire active mise à jour.</figcaption>
+          </figure>
+        </article>
+
+        <article class="feature">
+          <div class="feature-copy">
+            <h3>Habitat vivant et plein écran tactile</h3>
+            <p>L’habitat propose les ambiances Auto, Jour, Crépuscule, Nuit et Néon, un nid, un orbe de connaissances, un cadre 12×12 et une plante à 4 stades. On peut caresser, nourrir, jouer ou faire dormir le Gremlin. En plein écran, le portail étoilé s’ouvre avec l’empreinte 12×12 de Kyoto et le tiroir Porte Web.</p>
+            <div class="tag-row">
+              <span class="tag">Plein écran</span>
+              <span class="tag">Empreinte 12×12</span>
+            </div>
+          </div>
+          <figure>
+            <div class="phone">
+              <div class="phone-notch" aria-hidden="true"></div>
+              <div class="phone-screen">
+                <button class="shot-btn" type="button" data-shot="images/portal-learn-v115-fullscreen.png" data-alt="Mode plein écran NeuroCore avec portail étoilé et tiroir Porte Web" data-caption="Mode plein écran : portail étoilé ouvert, empreinte 12×12 de Kyoto et tiroir Porte Web.">
+                  <img src="images/portal-learn-v115-fullscreen.png" alt="Capture réelle : plein écran NeuroCore, habitat étoilé, Kyoto et tiroir Porte Web" width="390" height="844">
+                </button>
+              </div>
+            </div>
+            <figcaption class="shot-caption">Mode plein écran : portail étoilé ouvert, empreinte 12×12 de Kyoto et tiroir Porte Web.</figcaption>
+          </figure>
+        </article>
+
+        <article class="feature reverse">
+          <div class="feature-copy">
+            <h3>Parole libre autonome</h3>
+            <p>Depuis v1.13, le Gremlin peut parler de lui-même. L’échantillonnage est stochastique, avec une température modulée par la dopamine, la noradrénaline et l’humeur, plus un anti-répétition. Les modes sont Guidé, Libre et Créatif SNN pur. La cadence se règle sur 20 s, 45 s ou 90 s. La parole libre est OFF au démarrage.</p>
+            <p>Le journal interactif 👍 / 👎 applique un renforcement STC réel. En test, la valeur mesurée a suivi 0,437 → 0,522 → 0,457.</p>
+            <div class="tag-row">
+              <span class="tag">v1.13</span>
+              <span class="tag">Guidé / Libre / Créatif</span>
+              <span class="tag">STC 👍 / 👎</span>
+            </div>
+          </div>
+          <figure>
+            <div class="phone">
+              <div class="phone-notch" aria-hidden="true"></div>
+              <div class="phone-screen">
+                <button class="shot-btn" type="button" data-shot="images/free-speech-v113-mobile.png" data-alt="Parole libre SNN avec journal et boutons de renforcement" data-caption="Parole libre autonome SNN : modes Guidé / Libre / Créatif SNN pur et renforcement STC par 👍 / 👎.">
+                  <img src="images/free-speech-v113-mobile.png" alt="Capture réelle : parole libre NeuroCore, mode Créatif SNN pur, journal 👍 / 👎" width="390" height="844">
+                </button>
+              </div>
+            </div>
+            <figcaption class="shot-caption">Parole libre autonome SNN : modes Guidé / Libre / Créatif SNN pur et renforcement STC par 👍 / 👎.</figcaption>
+          </figure>
+        </article>
+
+        <article class="feature">
+          <div class="feature-copy">
+            <h3>Bulle de pensée libre</h3>
+            <p>En plein écran, une pensée spontanée du SNN s’affiche dans une bulle, au-dessus de l’habitat. L’exemple capturé dit : « Grimpe tout à l’heure tard à plus côtés à vrais avec impulsionnels lumière. »</p>
+          </div>
+          <figure>
+            <div class="phone">
+              <div class="phone-notch" aria-hidden="true"></div>
+              <div class="phone-screen">
+                <button class="shot-btn" type="button" data-shot="images/free-speech-v113-fullscreen.png" data-alt="Bulle de pensée libre SNN en plein écran" data-caption="Bulle de pensée libre SNN spontanée en plein écran.">
+                  <img src="images/free-speech-v113-fullscreen.png" alt="Capture réelle : plein écran NeuroCore avec bulle de pensée libre SNN" width="390" height="844">
+                </button>
+              </div>
+            </div>
+            <figcaption class="shot-caption">Bulle de pensée libre SNN spontanée en plein écran.</figcaption>
+          </figure>
+        </article>
+
+        <article class="feature reverse">
+          <div class="feature-copy">
+            <h3>Vision caméra 100 % locale</h3>
+            <p>Depuis v1.12, la caméra encode une grille 12×12 sur l’appareil. Les étiquettes d’objets sont limitées à 64. Le mouvement alimente <code>AnomalyDetector</code>. La caméra est OFF au démarrage, et aucune image n’est envoyée.</p>
+            <div class="tag-row">
+              <span class="tag">v1.12</span>
+              <span class="tag">12×12 local</span>
+              <span class="tag">OFF par défaut</span>
+            </div>
+          </div>
+          <figure>
+            <div class="phone">
+              <div class="phone-notch" aria-hidden="true"></div>
+              <div class="phone-screen">
+                <button class="shot-btn" type="button" data-shot="images/camera-v112-mobile.png" data-alt="Vision caméra locale 12×12 reconnaissant une tasse" data-caption="Vision caméra locale 12×12 (OFF par défaut, zéro image envoyée).">
+                  <img src="images/camera-v112-mobile.png" alt="Capture réelle : vision caméra NeuroCore 12×12, objet reconnu Tasse, traitement local" width="390" height="844">
+                </button>
+              </div>
+            </div>
+            <figcaption class="shot-caption">Vision caméra locale 12×12 (OFF par défaut, zéro image envoyée).</figcaption>
+          </figure>
+        </article>
+
+        <article class="feature">
+          <div class="feature-copy">
+            <h3>Sauvegarde triple couche et confidentialité</h3>
+            <p>La mémoire s’appuie sur IndexedDB, localStorage et un fichier interne atomique Android (<code>fsync</code> puis renommage), avec rotation <code>current</code> + <code>backup_1..3</code>. Sur Android 10+, un miroir externe est écrit dans <code>Documents/NeuroCore/neurocore-cerveau.json</code>. Un dossier auto SAF et une restauration en 1 clic sont disponibles.</p>
+            <p>La sérialisation STC est sans perte (<code>maxΔ = 0,0005</code> sur 2 778 synapses). Une garde s’applique au démarrage, <code>allowBackup="false"</code> est défini, et la signature APK fixe depuis v1.14.0 permet les mises à jour par-dessus, sans désinstaller.</p>
+          </div>
+          <figure>
+            <div class="phone">
+              <div class="phone-notch" aria-hidden="true"></div>
+              <div class="phone-screen">
+                <button class="shot-btn" type="button" data-shot="images/backup-v114-mobile.png" data-alt="Écran de sauvegarde NeuroCore, dossier SAF et récupération 1 clic" data-caption="Sauvegarde externe Documents/NeuroCore/, dossier auto SAF et récupération en 1 clic.">
+                  <img src="images/backup-v114-mobile.png" alt="Capture réelle : sauvegarde NeuroCore, Documents/NeuroCore, SAF et récupération en 1 clic" width="390" height="844">
+                </button>
+              </div>
+            </div>
+            <figcaption class="shot-caption">Sauvegarde externe <code>Documents/NeuroCore/</code>, dossier auto SAF et récupération en 1 clic.</figcaption>
+          </figure>
+        </article>
+      </div>
+    </section>
+
+    <section class="section" id="captures">
+      <div class="wrap">
+        <div class="section-head">
+          <p class="kicker">Galerie</p>
+          <h2>Captures réelles</h2>
+          <p>Touchez une capture pour l’agrandir. Les flèches du clavier permettent de parcourir la galerie.</p>
+        </div>
+        <div class="shots">
+          <article class="card shot-card">
+            <div class="phone">
+              <div class="phone-notch" aria-hidden="true"></div>
+              <div class="phone-screen">
+                <button class="shot-btn" type="button" data-shot="images/portal-learn-v115-mobile.png" data-alt="Porte Web v1.15.0" data-caption="Porte Web v1.15.0 en action (test réel fr.wikivoyage.org/wiki/Kyoto) : +78 nouveaux mots, +500 synapses, Cortex 20 % → 31 % et bouton « Lui demander ».">
+                  <img src="images/portal-learn-v115-mobile.png" alt="Porte Web v1.15.0 en action" width="390" height="844">
+                </button>
+              </div>
+            </div>
+            <p class="shot-caption">Porte Web v1.15.0 — Kyoto</p>
+          </article>
+          <article class="card shot-card">
+            <div class="phone">
+              <div class="phone-notch" aria-hidden="true"></div>
+              <div class="phone-screen">
+                <button class="shot-btn" type="button" data-shot="images/portal-learn-v115-chat.png" data-alt="Rappel chat Kyoto" data-caption="Rappel en chat après la promenade : réponse « Kyoto ou Kyōto est une ville du Japon. », 377 mots, 43 dialogues et mémoire active mise à jour.">
+                  <img src="images/portal-learn-v115-chat.png" alt="Rappel en chat après la promenade Kyoto" width="390" height="844">
+                </button>
+              </div>
+            </div>
+            <p class="shot-caption">Rappel chat — Kyoto</p>
+          </article>
+          <article class="card shot-card">
+            <div class="phone">
+              <div class="phone-notch" aria-hidden="true"></div>
+              <div class="phone-screen">
+                <button class="shot-btn" type="button" data-shot="images/portal-learn-v115-fullscreen.png" data-alt="Plein écran Porte Web" data-caption="Mode plein écran : portail étoilé ouvert, empreinte 12×12 de Kyoto et tiroir Porte Web.">
+                  <img src="images/portal-learn-v115-fullscreen.png" alt="Mode plein écran avec portail étoilé" width="390" height="844">
+                </button>
+              </div>
+            </div>
+            <p class="shot-caption">Plein écran — Porte Web</p>
+          </article>
+          <article class="card shot-card">
+            <div class="phone">
+              <div class="phone-notch" aria-hidden="true"></div>
+              <div class="phone-screen">
+                <button class="shot-btn" type="button" data-shot="images/backup-v114-mobile.png" data-alt="Sauvegarde externe" data-caption="Sauvegarde externe Documents/NeuroCore/, dossier auto SAF et récupération en 1 clic.">
+                  <img src="images/backup-v114-mobile.png" alt="Sauvegarde externe Documents/NeuroCore" width="390" height="844">
+                </button>
+              </div>
+            </div>
+            <p class="shot-caption">Sauvegarde — v1.14</p>
+          </article>
+          <article class="card shot-card">
+            <div class="phone">
+              <div class="phone-notch" aria-hidden="true"></div>
+              <div class="phone-screen">
+                <button class="shot-btn" type="button" data-shot="images/free-speech-v113-mobile.png" data-alt="Parole libre SNN" data-caption="Parole libre autonome SNN : modes Guidé / Libre / Créatif SNN pur et renforcement STC par 👍 / 👎.">
+                  <img src="images/free-speech-v113-mobile.png" alt="Parole libre autonome SNN" width="390" height="844">
+                </button>
+              </div>
+            </div>
+            <p class="shot-caption">Parole libre — v1.13</p>
+          </article>
+          <article class="card shot-card">
+            <div class="phone">
+              <div class="phone-notch" aria-hidden="true"></div>
+              <div class="phone-screen">
+                <button class="shot-btn" type="button" data-shot="images/free-speech-v113-fullscreen.png" data-alt="Pensée libre plein écran" data-caption="Bulle de pensée libre SNN spontanée en plein écran.">
+                  <img src="images/free-speech-v113-fullscreen.png" alt="Bulle de pensée libre SNN en plein écran" width="390" height="844">
+                </button>
+              </div>
+            </div>
+            <p class="shot-caption">Pensée libre — plein écran</p>
+          </article>
+          <article class="card shot-card">
+            <div class="phone">
+              <div class="phone-notch" aria-hidden="true"></div>
+              <div class="phone-screen">
+                <button class="shot-btn" type="button" data-shot="images/camera-v112-mobile.png" data-alt="Vision caméra 12×12" data-caption="Vision caméra locale 12×12 (OFF par défaut, zéro image envoyée).">
+                  <img src="images/camera-v112-mobile.png" alt="Vision caméra locale 12×12" width="390" height="844">
+                </button>
+              </div>
+            </div>
+            <p class="shot-caption">Caméra locale — v1.12</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="evolution">
+      <div class="wrap">
+        <div class="section-head">
+          <p class="kicker">Explorateur</p>
+          <h2>De v1.0 à v1.15.0</h2>
+          <p>Choisissez une étape pour lire ce qui a réellement été ajouté.</p>
+        </div>
+        <div class="timeline card">
+          <div class="timeline-nav" role="tablist" aria-label="Versions de NeuroCore">
+            <button type="button" role="tab" data-version="v1.0–v1.5" aria-selected="false">v1.0–v1.5</button>
+            <button type="button" role="tab" data-version="v1.6–v1.8" aria-selected="false">v1.6–v1.8</button>
+            <button type="button" role="tab" data-version="v1.9" aria-selected="false">v1.9</button>
+            <button type="button" role="tab" data-version="v1.10" aria-selected="false">v1.10</button>
+            <button type="button" role="tab" data-version="v1.11" aria-selected="false">v1.11</button>
+            <button type="button" role="tab" data-version="v1.12" aria-selected="false">v1.12</button>
+            <button type="button" role="tab" data-version="v1.13" aria-selected="false">v1.13</button>
+            <button type="button" role="tab" data-version="v1.14" aria-selected="false">v1.14</button>
+            <button type="button" role="tab" data-version="v1.15.0" aria-selected="true">v1.15.0</button>
+          </div>
+          <div class="timeline-panel" role="tabpanel">
+            <h3 data-timeline-title>v1.15.0</h3>
+            <p data-timeline-text>Vocabulaire 240 → 800, apprentissage multi-modules en promenade Porte Web, bilan d’apprentissage, rappel chat « Lui demander », encodage HTTP/meta Android.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="telecharger">
+      <div class="wrap">
+        <div class="section-head">
+          <p class="kicker">Qualité et transparence</p>
+          <h2>Fiche technique et téléchargement</h2>
+          <p>Les informations ci-dessous correspondent à la version Android v1.15.0 vérifiée. Aucun compteur d’utilisateurs, aucun témoignage.</p>
+        </div>
+
+        <div class="tech-grid">
+          <article class="card tech-item">
+            <dl>
+              <dt>Paquet</dt>
+              <dd>fr.neurocore.app</dd>
+            </dl>
+          </article>
+          <article class="card tech-item">
+            <dl>
+              <dt>Version</dt>
+              <dd>versionName 1.15.0 · versionCode 16</dd>
+            </dl>
+          </article>
+          <article class="card tech-item">
+            <dl>
+              <dt>Android</dt>
+              <dd>min. 6.0 (API 23) · cible API 35</dd>
+            </dl>
+          </article>
+          <article class="card tech-item">
+            <dl>
+              <dt>Taille APK</dt>
+              <dd>4,10 Mo</dd>
+            </dl>
+          </article>
+          <article class="card tech-item">
+            <dl>
+              <dt>Capacitor</dt>
+              <dd>7.6.11</dd>
+            </dl>
+          </article>
+          <article class="card tech-item">
+            <dl>
+              <dt>Banc neuronal</dt>
+              <dd>node bench.js · 22/22</dd>
+            </dl>
+          </article>
+        </div>
+
+        <div class="grid-2" style="margin-top: 16px;">
+          <article class="card">
+            <h3>Vérifications automatisées</h3>
+            <ul>
+              <li><code>node bench.js</code> : 22/22</li>
+              <li>Playwright portrait 390×844, paysage 844×390, bureau 1280×800</li>
+              <li><code>aapt</code> et <code>apksigner</code> OK en CI GitHub Actions</li>
+            </ul>
+          </article>
+          <article class="card">
+            <h3>Empreinte publique du certificat SHA-256</h3>
+            <p class="fingerprint">FC:60:66:24:D1:6C:02:85:5E:C1:E1:13:85:52:B0:72:A4:69:06:81:5E:48:A2:DB:2F:13:C6:BD:34:D6:FC:09</p>
+          </article>
+        </div>
+
+        <article class="card notice" style="margin-top: 16px;">
+          <p>Les tests de la caméra physique, de la voix TTS native, de la batterie et des boîtes de dialogue SAF/MediaStore sur un téléphone Android réel restent à confirmer par l’utilisateur.</p>
+        </article>
+
+        <article class="card" style="margin-top: 16px;">
+          <h3>Liens de la version android-v1.15.0</h3>
+          <p class="muted">Le dépôt GitHub <strong>philippe015/neurocore</strong> est public : l’APK v1.15.0 se télécharge directement, sans connexion.</p>
+          <div class="download-links">
+            <a href="https://github.com/philippe015/neurocore/releases/download/android-v1.15.0/neurocore-v1.15.0-debug.apk" rel="noopener noreferrer">Télécharger neurocore-v1.15.0-debug.apk <span aria-hidden="true">↗</span></a>
+            <a href="https://github.com/philippe015/neurocore/releases/tag/android-v1.15.0" rel="noopener noreferrer">Release android-v1.15.0 <span aria-hidden="true">↗</span></a>
+            <a href="https://github.com/philippe015/neurocore" rel="noopener noreferrer">Dépôt GitHub philippe015/neurocore <span aria-hidden="true">↗</span></a>
+          </div>
+        </article>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap">
+      <p>NeuroCore v1.15.0 — créé par Philou Cyberpunk.</p>
+      <p>Site de présentation. Aucun cookie, aucun traceur, aucun formulaire d’envoi.</p>
+    </div>
+  </footer>
+
+  <dialog class="lightbox" aria-labelledby="lightbox-title">
+    <div class="lightbox-inner">
+      <div class="lightbox-bar">
+        <p id="lightbox-title" data-lightbox-caption></p>
+        <div class="lightbox-actions">
+          <button class="icon-btn" type="button" data-prev aria-label="Capture précédente">‹</button>
+          <button class="icon-btn" type="button" data-next aria-label="Capture suivante">›</button>
+          <button class="icon-btn" type="button" data-close aria-label="Fermer">✕</button>
+        </div>
+      </div>
+      <img alt="">
+    </div>
+  </dialog>
+
+  <script src="js/app.js"></script>
+</body>
+</html>
