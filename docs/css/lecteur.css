@@ -33,3 +33,9 @@ meter::-moz-meter-bar{background:#54e8d1}
 #lab td:last-child{color:#76e3d3}
 #lab .box p{font-size:.9rem}
 @media(max-width:500px){#lab header{margin-bottom:20px;font-size:.9rem}#lab .line{gap:6px}#lab #page{font-size:.8rem}#lab button:not(.btn){padding:6px 9px}}
+.pasteActions{display:flex;justify-content:center;flex-wrap:wrap;gap:10px}
+#manual{max-width:620px;margin:12px auto}
+#manual summary{cursor:pointer;color:#76e3d3;padding:10px}
+#manual label{display:block;text-align:left;font-size:.95rem}
+#jsonText{box-sizing:border-box;width:100%;display:block;resize:vertical;margin:10px 0 16px;padding:12px;border:1px solid #477082;border-radius:10px;background:#081324;color:#edffff;font:16px/1.45 monospace;overflow-wrap:anywhere}
+@media(max-width:520px){.pasteActions button{width:100%}}

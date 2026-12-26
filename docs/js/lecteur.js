@@ -129,7 +129,7 @@ if(typeof document!=='undefined'){
   }
   async function add(input){
     if(reading)return;
-    reading=true;$('pick').disabled=$('clear').disabled=true;
+    reading=true;$('paste').disabled=$('analyze').disabled=$('pick').disabled=$('clear').disabled=true;
     const errors=[];
     for(const f of input){
       if(files.length>=12){errors.push('Limite de 12 fichiers atteinte.');break;}
@@ -141,15 +141,56 @@ if(typeof document!=='undefined'){
         files.push(d);
       }catch(e){errors.push(f.name+' · '+(e instanceof SyntaxError?'JSON invalide.':e.message))}
     }
-    reading=false;$('pick').disabled=$('clear').disabled=false;
+    reading=false;$('paste').disabled=$('analyze').disabled=$('pick').disabled=$('clear').disabled=false;
     $('status').textContent=errors.join('\n');render();
+    return !errors.length;
   }
+  let pending=0;
+  function resetPaste(){
+    pending++;
+    $('jsonText').value='';
+    $('manual').open=false;
+    $('paste').disabled=reading;
+  }
+  function manual(message){
+    $('manual').open=true;
+    $('status').textContent=message;
+    $('jsonText').focus();
+  }
+  async function analyze(text){
+    if(reading)return;
+    if(!text.trim()){manual('Le presse-papiers est vide. Copiez le JSON depuis NeuroCore.');return;}
+    const size=text.length>32000000?text.length:new TextEncoder().encode(text).length;
+    const ok=await add([{name:'JSON collé',size,text:async()=>text}]);
+    resetPaste();
+    if(ok){
+      $('status').textContent='Sauvegarde analysée. Vous pouvez ajouter un autre export.';
+      $('panel').scrollIntoView({block:'start'});
+    }else if(files.length<12) $('manual').open=true;
+  }
+  $('paste').onclick=async()=>{
+    const token=++pending;
+    $('paste').disabled=true;
+    let text;
+    try{text=await navigator.clipboard.readText();}
+    catch{
+      if(token===pending){
+        $('paste').disabled=reading;
+        manual('Collage automatique indisponible. Collez le texte dans la zone puis touchez « Analyser le JSON ».');
+      }
+      return;
+    }
+    if(token===pending){$('paste').disabled=reading;await analyze(text);}
+  };
+  $('analyze').onclick=()=>{pending++;return analyze($('jsonText').value)};
+  $('cancelPaste').onclick=()=>{resetPaste();$('status').textContent=''};
+  window.addEventListener('pagehide',resetPaste);
   $('pick').onclick=()=>$('files').click();
   $('files').onchange=e=>{add([...e.target.files]);e.target.value=''};
   $('drop').ondragover=e=>{e.preventDefault();$('drop').classList.add('over')};
   $('drop').ondragleave=()=>$('drop').classList.remove('over');
   $('drop').ondrop=e=>{e.preventDefault();$('drop').classList.remove('over');add([...e.dataTransfer.files])};
-  $('clear').onclick=()=>{files.length=0;$('status').textContent='';$('filter').value='';render()};
+  $('clear').onclick=()=>{resetPaste();files.length=0;$('status').textContent='';$('filter').value='';render()};
   $('net').onchange=changeNet;
   for(const k of ['start','end','metric'])$(k).onchange=update;
   $('prev').onclick=()=>{page--;detail()};$('next').onclick=()=>{page++;detail()};

@@ -3,18 +3,24 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <title>Lecteur JSON · NeuroCore</title>
-<link rel="icon" href="favicon.svg"><link rel="stylesheet" href="css/styles.css"><link rel="stylesheet" href="css/lecteur.css">
-<script defer src="js/lecteur.js"></script></head>
+<link rel="icon" href="favicon.svg"><link rel="stylesheet" href="css/styles.css"><link rel="stylesheet" href="css/lecteur.css?v=2">
+<script defer src="js/lecteur.js?v=2"></script></head>
 <body><main class="wrap" id="lab">
 <header><a class="brand" href="./"><span class="brand-mark"></span>NeuroCore</a><a href="./#cerveau">← Retour au site</a></header>
 <p class="kicker">Lecteur JSON · Analyse locale</p>
 <h1>Évolution des <span>neurones</span></h1>
-<p>Dans NeuroCore, touchez <strong>Exporter JSON</strong>. Ouvrez un fichier pour examiner les réseaux ou ajoutez plusieurs dates du même cerveau pour suivre son évolution.</p>
+<p>Dans NeuroCore, touchez <strong>Exporter JSON</strong> puis <strong>Copier le JSON</strong>. Revenez ici et touchez <strong>Coller le JSON</strong>. Ajoutez une autre sauvegarde du même cerveau pour comparer deux dates.</p>
 <section id="drop">
 <input type="file" id="files" accept=".json,application/json" multiple hidden>
-<button class="btn btn-primary" id="pick">Ouvrir des fichiers JSON</button>
-<p>ou déposez-les ici · 12 fichiers maximum, 32 Mo par fichier</p>
-<small>Lecture sur cet appareil. Aucun envoi de fichier. Seules les mesures restent en mémoire jusqu’à la fermeture de la page ou à l’effacement.</small>
+<div class="pasteActions"><button type="button" class="btn btn-primary" id="paste">Coller le JSON</button>
+<button type="button" id="pick">Ouvrir des fichiers JSON</button></div>
+<details id="manual"><summary>Coller manuellement</summary>
+<label for="jsonText">Faites un appui long dans la zone, puis choisissez « Coller ».</label>
+<textarea id="jsonText" rows="3" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Collez ici le JSON complet de NeuroCore"></textarea>
+<div class="pasteActions"><button type="button" class="btn btn-primary" id="analyze">Analyser le JSON</button><button type="button" id="cancelPaste">Annuler</button></div>
+</details>
+<p>Vous pouvez aussi déposer des fichiers ici. Jusqu’à 12 sauvegardes de 32 Mo chacune.</p>
+<small>Lecture sur cet appareil. Le lecteur ne transmet pas vos données. Après analyse, la zone de collage est vidée. Le presse-papiers de votre téléphone reste inchangé.</small>
 </section>
 <p id="status" role="status"></p>
 <div id="panel" hidden>
