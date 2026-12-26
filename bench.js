@@ -3057,6 +3057,39 @@ test7().then(async () => {
     w.cancelPlan();assert.strictEqual(w.planning.active,null);
     check('Reprise du chantier, annulation et étalonnage distinct du duo',true);
   }
+  {
+    const e=new NeuroCoreEngine({seed:1310}),w=e.island,g=e.gremlin,c=e.companion;
+    w.auto=false;c.enabled=false;w.plan(0,'tower');
+    w.step(g,c);
+    const copy=new w.constructor(JSON.parse(JSON.stringify(w)));
+    assert.deepStrictEqual(copy.experience,w.experience);
+    copy.cancelPlan();
+    assert.strictEqual(copy.experience.pending[0][0],0);
+    assert.strictEqual(copy.experience.recent[0].length,0);
+    for(let i=0;i<20 && w.project;i++)w.step(g,c);
+    assert(w.priorities(0)[2].score>0);
+    assert.strictEqual(w.experience.recent[1].length,0);
+    check('Bilan individuel des collectes, reprise et annulation sans faux souvenir',true);
+    w.plots=['home','mill','tower','garden','garden','home'].map(kind=>({kind,level:1}));
+    w.auto=true;w.choose(g,c);
+    assert.strictEqual(w.project.kind,'mill');
+    assert.match(w.experienceReport(0),/À niveau égal/);
+    w.plan(2,'tower');w.choose(g,c);
+    assert.strictEqual(w.project.kind,'tower');
+    w.cancelPlan();w.plots[1].level=2;
+    w.choose(g,c);assert.notStrictEqual(w.project.kind,'mill');
+    check('Les bilans départagent les bâtiments sans remplacer un ordre ni favoriser un niveau supérieur',true);
+    w.cancelPlan();w.plots[1].level=1;
+    c.enabled=true;
+    w.experience.recent=[[[10,0,0,4,0]],[[10,9,0,0,0]]];
+    w.choose(g,c);assert.strictEqual(w.project.kind,'garden');
+    w.cancelPlan();c.enabled=false;w.choose(g,c);assert.strictEqual(w.project.kind,'mill');
+    const before=JSON.stringify(w);w.experienceReport(0);assert.strictEqual(JSON.stringify(w),before);
+    for(let i=0;i<500;i++)w.step(g,c);
+    assert.strictEqual(w.experience.recent[0].length,6);
+    assert.strictEqual(w.experience.recent[1].length,1);
+    check('Bilan commun, retour au solo, consultation neutre et six expériences par compagnon',true);
+  }
   await test29();
   {
     const e=new NeuroCoreEngine(),g=e.gremlin,c=e.companion,w=e.island;
@@ -3515,7 +3548,7 @@ test7().then(async () => {
     check('Journal personnel : rappel, correction, limites, effacement et migration', true);
   }
   console.log('====================================================================');
-  console.log('  RÉSULTAT GLOBAL : ' + (allPassed ? 'TOUS LES BENCHMARKS RÉUSSIS (59/59)' : 'CERTAINS TESTS ONT ÉCHOUÉ'));
+  console.log('  RÉSULTAT GLOBAL : ' + (allPassed ? 'TOUS LES BENCHMARKS RÉUSSIS (62/62)' : 'CERTAINS TESTS ONT ÉCHOUÉ'));
   console.log('====================================================================');
   process.exit(allPassed ? 0 : 1);
 }).catch((e) => {

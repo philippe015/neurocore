@@ -22,7 +22,7 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
 
-  const VERSION = '1.30.0';
+  const VERSION = '1.31.0';
   function round4(v) { return typeof v === 'number' && Number.isFinite(v) ? Math.round(v * 10000) / 10000 : 0; }
 
   function clamp(v, lo, hi) {
@@ -7269,6 +7269,15 @@
       this.project=null;
       if(o.project) this.plan(o.project.site,o.project.kind);
       const p=o.planning, a=p?.active;
+      // Une ligne par compagnon : tours actifs, pénurie, repos, collecte, étude.
+      const row=r=>[0,1,2,3,4].map(k=>int(r?.[k],int(r?.[0])));
+      const history=o.experience;
+      this.experience={
+        recent:[0,1].map(i=>Array.isArray(history?.recent?.[i])?
+          history.recent[i].slice(-6).map(row).filter(r=>r[0]):[]),
+        pending:[0,1].map(i=>row(this.project && a?history?.pending?.[i]:null)),
+        reason:this.project && typeof history?.reason==='string'?history.reason.slice(0,200):''
+      };
       this.planning={
         rates:[0,1].map(i=>Number.isFinite(p?.rates?.[i])?clamp(p.rates[i],1,6):1),
         done:int(p?.done), changes:int(p?.changes),
@@ -7287,6 +7296,10 @@
       const p=this.plots[site];
       if(p && p.kind!==kind) return false;
       if(this.planning && (site!==this.project?.site || kind!==this.project?.kind))this.planning.active=null;
+      if(this.experience){
+        this.experience.reason='';
+        if(site!==this.project?.site || kind!==this.project?.kind)this.clearPending();
+      }
       this.project={site,kind};
       return true;
     }
@@ -7313,7 +7326,53 @@
       const [,wood,gems]=this.recipes[kind];
       return [wood*tier,gems*tier];
     }
-    choose(g) {
+    clearPending(){
+      this.experience.pending=[[0,0,0,0,0],[0,0,0,0,0]];
+      this.experience.reason='';
+    }
+    noteNeeds(jobs,g){
+      jobs.forEach((job,i)=>{
+        if(job.site===null)return;
+        const row=this.experience.pending[i];
+        row[0]++;
+        if(!this.food && this.hunger(i,g)>=(i ? .58 : .62))row[1]++;
+        if(job.action==='sleep')row[2]++;
+        if(job.action==='gather')row[3]++;
+        if(job.action==='study')row[4]++;
+      });
+    }
+    finishExperience(){
+      this.experience.pending.forEach((row,i)=>{
+        if(!row[0])return;
+        const history=this.experience.recent[i];
+        history.push(row.slice());
+        if(history.length>6)history.shift();
+      });
+    }
+    priorities(i){
+      const history=this.experience.recent[i];
+      const totals=[0,0,0,0,0];
+      // Pondération linéaire par récence, puis normalisation par tour actif.
+      history.forEach((row,k)=>row.forEach((v,j)=>totals[j]+=v*(k+1)));
+      return ['garden','home','mill','tower'].map((kind,k)=>({
+        kind,score:totals[k+1]/(totals[0]||1),
+        label:['faim sans réserve','repos','collecte','étude'][k]
+      }));
+    }
+    experienceReport(i){
+      const history=this.experience.recent[i];
+      const lines=['Chantiers mémorisés · '+history.length+'/6'];
+      if(history.length){
+        lines.push('Part des tours actifs, avec plus de poids pour les chantiers récents');
+        for(const x of this.priorities(i)){
+          lines.push(this.recipes[x.kind][0]+' · '+x.label+' · '+Math.round(x.score*100)+' %');
+        }
+        lines.push('La faim peut coïncider avec une autre activité.');
+      }else lines.push('Mon premier bilan sera disponible après un chantier terminé avec moi.');
+      lines.push(this.experience.reason || 'Quand les six terrains sont occupés, nos bilans départagent les bâtiments de niveau minimal en mode automatique.');
+      return lines.join('\n');
+    }
+    choose(g,c) {
       if(this.project || !this.auto) return;
       const site=this.plots.indexOf(null);
       if(site>=0) {
@@ -7321,13 +7380,24 @@
         this.plan(site,order.find(k=>!this.level(k)) || (g.hunger>0.4?'garden':'home'));
       } else {
         const min=Math.min(...this.plots.map(p=>p.level));
-        const i=this.plots.findIndex(p=>p.level===min);
-        this.plan(i,this.plots[i].kind);
+        const candidates=this.plots.map((p,i)=>i).filter(i=>this.plots[i].level===min);
+        const voters=[0,1].filter(i=>(i?c?.enabled!==false:!g.sleeping)&&this.experience.recent[i].length);
+        const ranks=voters.map(i=>this.priorities(i));
+        const score=site=>ranks.reduce((sum,list)=>sum+list.find(x=>x.kind===this.plots[site].kind).score,0);
+        const i=candidates.reduce((best,j)=>score(j)>score(best)?j:best);
+        const kind=this.plots[i].kind;
+        this.plan(i,kind);
+        if(candidates.length>1 && score(i)>0 && candidates.some(j=>score(j)<score(i))){
+          const label=ranks[0].find(x=>x.kind===kind).label;
+          this.experience.reason='À niveau égal, '+(voters.length===2?'nos deux bilans':('le bilan de '+(voters[0]?c?.name||'Nova':g.name)))+
+            (voters.length===2?' donnent':' donne')+' la priorité au bâtiment « '+this.recipes[kind][0]+' » · '+label+'.';
+        }
       }
     }
     toJSON() {
       // Ne pas alourdir les anciennes sauvegardes avant la première visite.
       const saved={...this};
+      if(!this.experience.recent.some(h=>h.length) && !this.experience.pending.some(r=>r[0]) && !this.experience.reason)delete saved.experience;
       if(!this.planning.done && !this.planning.active && !this.planning.changes)delete saved.planning;
       if(this.awayEnabled)delete saved.awayEnabled;
       if(!this.awaySince)delete saved.awaySince;
@@ -7357,7 +7427,7 @@
       let turns=0;
       while(turns<due && turns<batch){
         if(!this.step(g,c)){this.awaySince=0;return {turns,left:0};}
-        this.choose(g);
+        this.choose(g,c);
         turns++;
       }
       const left=due-turns;
@@ -7529,6 +7599,7 @@
     }
     get toolBonus(){return Math.min(3,this.tech[2])+Math.floor(Math.sqrt(Math.max(0,this.tech[2]-3)));}
     cancelPlan(){
+      this.clearPending();
       this.project=null;
       this.planning.active=null;
     }
@@ -7680,11 +7751,12 @@
       return 'Découverte · '+topic+' niv. '+this.tech[k];
     }
     step(g,c) {
-      this.choose(g);
+      this.choose(g,c);
       const jobs=this.decisions(g,c);
       if(jobs.every(j=>j.site===null)) return false;
       const planning=this.planning;
       if(this.project && !planning.active)planning.active=this.forecast(g,c);
+      if(this.project)this.noteNeeds(jobs,g);
       planning.changes+=jobs.filter(j=>j.redirected).length;
       this.turn++;
       const workers=[], notes=[];
@@ -7767,6 +7839,7 @@
         if(a){
           const elapsed=this.turn-a.start;
           planning.rates[a.team]=clamp(.75*planning.rates[a.team]+.25*elapsed/a.ideal,1,6);
+          this.finishExperience();
           planning.done++;
           planning.last=this.recipes[kind][0]+' · durée en tours · prévision '+a.expected+' · résultat '+elapsed;
         }

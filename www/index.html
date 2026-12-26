@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover">
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 64 64%27%3E%3Crect width=%2764%27 height=%2764%27 rx=%2714%27 fill=%27%230b0f14%27/%3E%3Crect x=%273%27 y=%273%27 width=%2758%27 height=%2758%27 rx=%2712%27 fill=%27none%27 stroke=%27%2338bdf8%27 stroke-width=%274%27/%3E%3Ctext x=%2732%27 y=%2741%27 font-family=%27monospace%27 font-size=%2724%27 font-weight=%27bold%27 fill=%27%2338bdf8%27 text-anchor=%27middle%27%3ENC%3C/text%3E%3C/svg%3E">
-<title>NeuroCore v1.30.0 — Banc d'auto-apprentissage SNN</title>
+<title>NeuroCore v1.31.0 — Banc d'auto-apprentissage SNN</title>
 <style>
   :root {
     --bg: #0b0f14;
@@ -1220,8 +1220,8 @@
       <div class="brand">
         <div class="brand-mark">NC</div>
         <div>
-          <h1>NeuroCore <span class="badge accent">SNN v1.30.0</span></h1>
-          <div class="brand-sub">SNN v1.30.0 · Planification à deux</div>
+          <h1>NeuroCore <span class="badge accent">SNN v1.31.0</span></h1>
+          <div class="brand-sub">SNN v1.31.0 · Mémoire des chantiers</div>
         </div>
       </div>
       <div class="actions">
@@ -1338,6 +1338,7 @@
                   <option value="plan">Quel est ton prochain objectif ?</option>
                   <option value="last">Pourquoi cette action ?</option>
                   <option value="past">De quoi te souviens-tu ?</option>
+                  <option value="experience">Que retiens-tu de tes chantiers ?</option>
                   <option value="team">Quel est notre plan de chantier ?</option>
                   <option value="strategy">Comment adaptes-tu ta stratégie ?</option>
                   <option value="know">Que sais-tu prévoir ?</option>
@@ -4273,6 +4274,7 @@ brain.importBrain(sauvegarde);</pre>
         (profile.goal===intent.action?'\nObjectif suivi depuis le tour '+profile.since+'.':''),
       last:profile.last||'Aucune décision enregistrée depuis la mise à jour.',
       past:past.length?past.map(e=>'Tour '+e.turn+' · '+e.text).join('\n\n'):'Les événements marquants apparaîtront ici au fil des tours.',
+      experience:question==='experience'?w.experienceReport(i):'',
       team:question==='team'?w.teamReport(g,c):'',
       strategy:profile.strategy(),
       know:profile.perception(),
@@ -4337,7 +4339,7 @@ brain.importBrain(sauvegarde);</pre>
   }
   function worldChange() {
     islandProgress=0;
-    engine.island.choose(engine.gremlin);
+    engine.island.choose(engine.gremlin,engine.companion);
     refreshIsland();
     scheduleAutoSave();
   }
@@ -4423,7 +4425,7 @@ brain.importBrain(sauvegarde);</pre>
     $('islandPanel').showModal();
     showLibrary();
     if(islandOwner!==engine.island){islandProgress=0;islandOwner=engine.island;}
-    engine.island.choose(engine.gremlin);
+    engine.island.choose(engine.gremlin,engine.companion);
     islandSelected=engine.island.project?.site??0;
     refreshIsland();
   };
@@ -4462,7 +4464,7 @@ brain.importBrain(sauvegarde);</pre>
         islandProgress=0;
         const who=w.terminalUser;
         const use=who!==null && w.decisions(g,c)[who].action==='computer';
-        if(w.step(g,c)){w.choose(g);scheduleAutoSave();}
+        if(w.step(g,c)){w.choose(g,c);scheduleAutoSave();}
         w.terminalUser=null;
         if(use && $('pcAuto').checked){
           terminalDue=Date.now()+60000;
