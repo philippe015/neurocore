@@ -2249,8 +2249,8 @@ async function test23() {
   engUp.importBrain(exported);
   const v16ConsolAfter = engUp.sequence.net.synapses.filter(s => s.alive && s.consol > 0).length;
   const upgradeOk =
-    engUp.sequence.maxVocab === 6000 &&
-    engUp.sequence.net.maxSynapses === 72000 &&
+    engUp.sequence.maxVocab === 8000 &&
+    engUp.sequence.net.maxSynapses === 96000 &&
     engUp.sequence.idToToken.length === v15Words &&
     engUp.gremlin.dialogueMemory.length === v15Dialogues &&
     v16ConsolAfter === v15ConsolBefore;
@@ -2368,7 +2368,7 @@ async function test23() {
 
   const elapsedMs = Date.now() - t0;
   console.log('  Upgrade v1.15→v1.16 : maxVocab=' + engUp.sequence.maxVocab + ', maxSynapses=' + engUp.sequence.net.maxSynapses + ', STC=' + v16ConsolAfter + ' | Prune évictions=' + slSmall.evictedCount + ' | clean="' + directClean + '" | Ext="' + sumOk.pillText + '" (' + elapsedMs + ' ms)');
-  check('Auto-upgrade v1.15→v1.16 (800→6000 mots, 12k→72k synapses, 0 perte, STC intact)', upgradeOk);
+  check('Auto-upgrade v1.15→v1.16 (800→8000 mots, 12k→96k synapses, 0 perte, STC intact)', upgradeOk);
   check('Élagage vocabulaire intelligent (mots protégés gardés, nouveaux insérés, 0 indice pendant)', smartPruneOk);
   check('Parole libre FR fluide (0 infinitif nu pendant sur 32 essais + cleanFreeTokens)', speechSmoothOk);
   check('Prénom configurable (défaut Philou, Alex persisté JSON, vide -> Dis-moi)', userNameOk);
@@ -3031,6 +3031,39 @@ test7().then(async () => {
   await test28();
   await test29();
   {
+    const e=new NeuroCoreEngine(),[mind,nova]=e.island.minds;
+    const old=JSON.parse(JSON.stringify(mind));
+    old.state=old.state.slice(0,8);
+    delete old.contextWeights;
+    old.weights[1][2]=.04;
+    old.state[1]=[.02,.01,.1];
+    const upgraded=new mind.constructor(old);
+    assert.deepStrictEqual(upgraded.state.slice(0,8),old.state);
+    assert.deepStrictEqual(upgraded.weights,old.weights);
+    assert.strictEqual(upgraded.state.length,32);
+    assert.strictEqual(upgraded.learnedLinks,0);
+    check('Migration des huit neurones et des poids existants vers 32 LIF',true);
+    // Expérience contrôlée : la même action rapporte le jour et coûte la nuit.
+    const task={action:'study',site:0,drive:.55};
+    const input=(night,hunger)=>[1,hunger,.5,night,0,0];
+    for(let i=0;i<32;i++){
+      const job=mind.predict([task],input(i%2,.33));
+      mind.finish(job,{energy:1},i%2?-.7:.7,false);
+    }
+    assert(mind.learnedLinks>0 && nova.learnedLinks===0);
+    assert(mind.state.slice(8).some(([s,t,r])=>s>0&&t>0&&r>0));
+    const trained=new mind.constructor({contextWeights:mind.contextWeights});
+    const options=[task,{action:'walk',site:1,drive:.55}];
+    for(const night of [0,1]){
+      const job=trained.predict(options,input(night,.36));
+      const estimate=trained.estimate('study',job.activity);
+      assert(Math.abs(estimate-(night?-.7:.7))<.1);
+      assert.strictEqual(job.action,night?'walk':'study');
+      assert.strictEqual(nova.estimate('study',job.activity),0);
+    }
+    check('Apprentissage jour/nuit isolé, prédiction et sélection par les nouveaux neurones',true);
+  }
+  {
     const e=new NeuroCoreEngine(),w=e.island;
     w.auto=false;
     w.plots[0]={kind:'tower',level:3};
@@ -3146,9 +3179,9 @@ test7().then(async () => {
     Object.assign(old.companion,{maxVocab:400,maxSynapses:4500,maxDialogues:120});
     e.importBrain(old);
     const w=e.island;
-    assert.strictEqual(e.sequence.maxVocab,6000);
-    assert.strictEqual(e.companion.sequence.maxVocab,2000);
-    assert.strictEqual(e.companion.sequence.net.maxSynapses,24000);
+    assert.strictEqual(e.sequence.maxVocab,8000);
+    assert.strictEqual(e.companion.sequence.maxVocab,4000);
+    assert.strictEqual(e.companion.sequence.net.maxSynapses,48000);
     assert.strictEqual(e.companion.maxDialogues,500);
     w.terminalUser=1;
     assert.strictEqual(w.decisions(e.gremlin,e.companion)[1].action,'computer');
@@ -3343,7 +3376,7 @@ test7().then(async () => {
     check('Journal personnel : rappel, correction, limites, effacement et migration', true);
   }
   console.log('====================================================================');
-  console.log('  RÉSULTAT GLOBAL : ' + (allPassed ? 'TOUS LES BENCHMARKS RÉUSSIS (46/46)' : 'CERTAINS TESTS ONT ÉCHOUÉ'));
+  console.log('  RÉSULTAT GLOBAL : ' + (allPassed ? 'TOUS LES BENCHMARKS RÉUSSIS (48/48)' : 'CERTAINS TESTS ONT ÉCHOUÉ'));
   console.log('====================================================================');
   process.exit(allPassed ? 0 : 1);
 }).catch((e) => {

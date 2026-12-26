@@ -27,6 +27,9 @@ with sync_playwright() as pw:
  assert 'Améliorer au niveau' in p.locator('#islandChoices button:visible').inner_text()
  assert 'maximum' not in p.locator('#islandProject').text_content()
  assert int(p.locator('#islandProject').text_content().split('niveau ')[-1])>3
+ assert p.locator('#islandMinds').text_content().count('32 neurones LIF')==2
+ assert '8000 mots' in p.locator('#islandMinds').text_content()
+ assert '4000 mots' in p.locator('#islandMinds').text_content()
  p.click('#islandPause')
  p.click('#islandFullscreen')
  for w,h in [(360,780),(844,390),(320,640),(1280,720)]:

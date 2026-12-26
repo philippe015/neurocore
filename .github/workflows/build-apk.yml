@@ -25,8 +25,8 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  APK_NAME: neurocore-v1.25.0-debug.apk
-  RELEASE_TAG: android-v1.25.0
+  APK_NAME: neurocore-v1.26.0-debug.apk
+  RELEASE_TAG: android-v1.26.0
   EXPECTED_CERT_SHA256: fc606624d16c02855ec1e1138552b072a46906815e48a2db2f13c6bd34d6fc09
 
 jobs:
@@ -55,7 +55,7 @@ jobs:
       - name: Version de Capacitor
         run: npx cap --version
 
-      - name: Benchmarks NeuroCore (46/46 requis)
+      - name: Benchmarks NeuroCore (48/48 requis)
         run: node bench.js
 
       - name: Tester le plein écran de l’île sur Chrome
@@ -70,7 +70,7 @@ jobs:
             npx cap add android
           fi
 
-      - name: Appliquer la version 1.25.0 et les réglages Android
+      - name: Appliquer la version 1.26.0 et les réglages Android
         run: node scripts/patch-android.js
 
       - name: Copier les fichiers web dans Android (cap sync)
@@ -122,7 +122,7 @@ jobs:
           BT="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)"
           echo "--- aapt dump badging ($BT) ---"
           "$BT/aapt" dump badging "dist/$APK_NAME" | grep -E "^package:|sdkVersion|targetSdkVersion|uses-permission|launchable-activity|application-debuggable" || true
-          "$BT/aapt" dump badging "dist/$APK_NAME" | grep -q "package: name='fr.neurocore.app' versionCode='33' versionName='1.25.0'"
+          "$BT/aapt" dump badging "dist/$APK_NAME" | grep -q "package: name='fr.neurocore.app' versionCode='34' versionName='1.26.0'"
           "$BT/aapt" dump badging "dist/$APK_NAME" | grep -q "sdkVersion:'23'"
           "$BT/aapt" dump badging "dist/$APK_NAME" | grep -q "targetSdkVersion:'35'"
           "$BT/aapt" dump badging "dist/$APK_NAME" | grep -q "uses-permission: name='android.permission.CAMERA'"
@@ -142,14 +142,14 @@ jobs:
       - name: Publier l'artefact (zip, 30 jours)
         uses: actions/upload-artifact@v4
         with:
-          name: neurocore-v1.25.0-debug-apk
+          name: neurocore-v1.26.0-debug-apk
           path: |
-            dist/neurocore-v1.25.0-debug.apk
-            dist/neurocore-v1.25.0-debug.apk.sha256
+            dist/neurocore-v1.26.0-debug.apk
+            dist/neurocore-v1.26.0-debug.apk.sha256
           retention-days: 30
           if-no-files-found: error
 
-      - name: Publier l'APK dans la Release GitHub android-v1.25.0
+      - name: Publier l'APK dans la Release GitHub android-v1.26.0
         if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')
         env:
           GH_TOKEN: ${{ github.token }}
@@ -158,12 +158,12 @@ jobs:
           set -euo pipefail
           SHA="$(cut -d' ' -f1 "dist/$APK_NAME.sha256")"
           printf '%s\n' \
-            'APK Android de **NeuroCore v1.25.0** (versionCode 33), compilé automatiquement par GitHub Actions.' \
+            'APK Android de **NeuroCore v1.26.0** (versionCode 34), compilé automatiquement par GitHub Actions.' \
             '' \
-            '**Île de Nova · Évolution sans plafond de niveau**' \
-            '- Les six terrains, les quatre types de bâtiments et les trois domaines de recherche continuent au-delà du niveau 3.' \
-            '- Les chantiers automatiques améliorent les bâtiments les moins avancés. Le stockage de bois et de cristal dépasse désormais 99 unités.' \
-            '- Les niveaux et recherches en cours sont conservés dans les sauvegardes.' \
+            '**Apprentissage du contexte sur l’île**' \
+            '- Chaque compagnon utilise 24 neurones LIF de contexte et les 8 neurones de décision existants. La faim, la fatigue et le cycle jour/nuit influencent les associations apprises.' \
+            '- Le panneau Activité neuronale de l’île affiche les connexions apprises et le vocabulaire. Capacités de 8 000 mots pour GIZEMO et 4 000 pour Nova.' \
+            '- Les anciennes sauvegardes conservent leurs souvenirs et poids appris.' \
             '' \
             "- Paquet : \`fr.neurocore.app\` — Android 6.0 (API 23) minimum, cible API 35." \
             "- Commit : \`$GITHUB_SHA\`" \
@@ -175,7 +175,7 @@ jobs:
             gh release edit "$RELEASE_TAG" --notes-file dist/notes.md --target "$GITHUB_SHA"
           else
             gh release create "$RELEASE_TAG" "dist/$APK_NAME" "dist/$APK_NAME.sha256" \
-              --title "NeuroCore v1.25.0 — APK Android" \
+              --title "NeuroCore v1.26.0 — APK Android" \
               --notes-file dist/notes.md \
               --target "$GITHUB_SHA" \
               --latest

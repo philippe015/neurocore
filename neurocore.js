@@ -22,7 +22,7 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
 
-  const VERSION = '1.25.0';
+  const VERSION = '1.26.0';
   function round4(v) { return typeof v === 'number' && Number.isFinite(v) ? Math.round(v * 10000) / 10000 : 0; }
 
   function clamp(v, lo, hi) {
@@ -1174,7 +1174,7 @@
   class SequenceLearner {
     constructor(opts) {
       const o = opts || {};
-      this.maxVocab = o.maxVocab || 6000;
+      this.maxVocab = o.maxVocab || 8000;
       this.evictedCount = 0;
       this._touchSeq = 0;
       this.stepTicks = o.stepTicks || 5; // 5 ticks entre deux tokens consécutifs
@@ -1191,7 +1191,7 @@
         tauMinus: 6.0,
         wMax: 0.75,
         maxDelay: 10,
-        maxSynapses: o.maxSynapses || 72000,
+        maxSynapses: o.maxSynapses || 96000,
         pruneThreshold: 0.02,
         pruneMinAge: 80,
         sproutThreshold: 0.2,
@@ -1930,12 +1930,12 @@
 
     static fromJSON(data) {
       const sl = new SequenceLearner({
-        maxVocab: Math.max(Number(data.maxVocab) || 0, 6000),
+        maxVocab: Math.max(Number(data.maxVocab) || 0, 8000),
         stepTicks: data.stepTicks,
-        maxSynapses: 72000
+        maxSynapses: 96000
       });
       sl.net = SpikingNetwork.fromJSON(data.net);
-      sl.net.maxSynapses = Math.max(Number(sl.net.maxSynapses) || 0, 72000);
+      sl.net.maxSynapses = Math.max(Number(sl.net.maxSynapses) || 0, 96000);
       sl.inhibId = data.inhibId;
       sl.idToToken = (data.idToToken || []).map(e => ({
         token: e.token,
@@ -6596,8 +6596,8 @@
       this.voiceURI = String(o.voiceURI || '').slice(0,160);
       this.pitch = o.pitch !== undefined ? clamp(Number(o.pitch) || 1.38, 0.7, 1.8) : 1.38;
       this.rate = o.rate !== undefined ? clamp(Number(o.rate) || 1.0, 0.7, 1.5) : 1.0;
-      this.maxVocab = clamp(Number(o.maxVocab) || 2000, 80, 4000);
-      this.maxSynapses = clamp(Number(o.maxSynapses) || 24000, 500, 48000);
+      this.maxVocab = clamp(Number(o.maxVocab) || 4000, 80, 4000);
+      this.maxSynapses = clamp(Number(o.maxSynapses) || 48000, 500, 48000);
       this.maxDialogues = clamp(Number(o.maxDialogues) || 500, 20, 1000);
       this.maxExchanges = clamp(Number(o.maxExchanges) || 60, 5, 100);
       this.hasResearch = !!o.hasResearch;
@@ -6980,7 +6980,7 @@
     }
 
     static fromJSON(engine, data) {
-      if(data) data={...data,maxVocab:Math.max(data.maxVocab||0,2000),maxSynapses:Math.max(data.maxSynapses||0,24000),
+      if(data) data={...data,maxVocab:Math.max(data.maxVocab||0,4000),maxSynapses:Math.max(data.maxSynapses||0,48000),
         maxDialogues:Math.max(data.maxDialogues||0,500),maxExchanges:Math.max(data.maxExchanges||0,60)};
       if (data && !(data.voiceProfileVersion >= 2) && data.rate === 1.04) data = {...data, rate:1};
       return new CompanionGremlin(engine, data && !data.voiceProfileVersion ? {...data, voiceEnabled:true, pitch:data.pitch === 1.24 ? 1.38 : data.pitch} : data || {});
@@ -6990,23 +6990,32 @@
   // Simulation déterministe. Une action arrive à destination toutes les cinq secondes.
   const islandMemoryLimit=512;
   const islandActions=['walk','eat','sleep','harvest','study','gather','build','computer'];
+  // Quatre préférences de faim × trois de fatigue × jour/nuit.
+  const contextCount=24;
   class IslandMind {
     constructor(o={}) {
       const num=(v,a,b)=>Number.isFinite(v)?clamp(v,a,b):0;
       const vector=(v,a,b)=>Array.from({length:6},(_,k)=>num(v?.[k],a,b));
       this.weights=islandActions.map((_,j)=>vector(o?.weights?.[j],-.13,.13));
-      this.state=islandActions.map((_,j)=>{
+      this.contextWeights=islandActions.map((_,j)=>Array.from({length:contextCount},
+        (_,k)=>num(o?.contextWeights?.[j]?.[k],-1,1)));
+      this.state=Array.from({length:islandActions.length+contextCount},(_,j)=>{
         const row=o?.state?.[j];
         return [num(row?.[0],0,.75),num(row?.[1],0,.32),num(row?.[2],0,1)];
       });
       this.memory=Array.isArray(o?.memory)?o.memory.slice(-islandMemoryLimit)
         .filter(m=>islandActions.includes(m?.action))
         .map(m=>({action:m.action,x:vector(m.x,0,1),reward:num(m.reward,-1,1)})):[];
-      this.spikes=Math.floor(num(o?.spikes,0,96));
+      this.spikes=Math.floor(num(o?.spikes,0,384));
       this.replays=Math.floor(num(o?.replays,0,1e9));
     }
     // Une fenêtre de décision repart au repos, en conservant les seuils adaptatifs.
     get capacity(){return islandMemoryLimit;}
+    get learnedLinks(){return this.contextWeights.reduce((n,row)=>n+row.filter(w=>Math.abs(w)>.001).length,0);}
+    estimate(action,activity){
+      const row=this.contextWeights[islandActions.indexOf(action)];
+      return activity.reduce((sum,v,k)=>sum+v*row[k],0);
+    }
     predict(options,x) {
       const net=new SpikingNetwork({thetaPlus:.008,thetaMax:.32,refracAbs:1});
       const inputs=islandActions.map((action,j)=>{
@@ -7030,10 +7039,30 @@
         const learned=this.weights[j].reduce((s,w,k)=>s+w*x[k],0);
         return task.drive+clamp(learned+.018*recall,-.16,.19);
       });
+      const offset=inputs.length;
+      const activity=Array(contextCount).fill(0);
+      for(let k=0;k<contextCount;k++){
+        const id=net.addNeuron({group:'islandContext',type:'E',homeostatic:true,vBase:1});
+        const [sfa,theta,avgRate]=this.state[id];
+        Object.assign(net.neurons[id],{sfa,theta,avgRate});
+        const hunger=3*x[1]-k%4, fatigue=2*x[2]-Math.floor(k/4)%3;
+        const sameTime=Math.floor(k/12)===x[3];
+        inputs.push(sameTime?Math.max(0,.84-.74*(hunger*hunger+fatigue*fatigue)):0);
+      }
       let spikes=0;
       const votes=inputs.map(()=>0);
       for(let t=0;t<12;t++){
+        // Les impulsions des quatre premiers pas modulent le courant moteur.
+        if(t===4){
+          const total=activity.reduce((sum,v)=>sum+v,0)||1;
+          activity.forEach((v,k)=>{activity[k]=v/total;});
+          for(const task of options){
+            const j=islandActions.indexOf(task.action);
+            inputs[j]+=this.estimate(task.action,activity)*.14;
+          }
+        }
         for(const j of net.step(inputs,{learn:false,structural:false})){
+          if(j>=offset && t<4)activity[j-offset]++;
           votes[j]+=1+(12-t)/100;
           spikes++;
         }
@@ -7043,7 +7072,7 @@
         return votes[j]+net.neurons[j].v/1000;
       };
       const {action,site}=options.reduce((a,b)=>score(b)>score(a)?b:a);
-      return {action,site,x,spikes,state:net.neurons.map(n=>[n.sfa,n.theta,n.avgRate])};
+      return {action,site,x,activity,spikes,state:net.neurons.map(n=>[n.sfa,n.theta,n.avgRate])};
     }
     reinforce(m,rate) {
       const row=this.weights[islandActions.indexOf(m.action)];
@@ -7059,6 +7088,11 @@
         this.replays++;
       }
       const m={action:job.action,x:job.x,reward:clamp(reward,-1,1)};
+      // Corriger uniquement les connexions actives de l’action exécutée.
+      const row=this.contextWeights[islandActions.indexOf(m.action)];
+      const error=m.reward-this.estimate(m.action,job.activity);
+      const norm=job.activity.reduce((sum,v)=>sum+v*v,0)||1;
+      job.activity.forEach((v,k)=>{row[k]=clamp(row[k]+.22*error*v/norm,-1,1);});
       this.reinforce(m,.035);
       this.memory.push(m);
       if(this.memory.length>islandMemoryLimit)this.memory.shift();
