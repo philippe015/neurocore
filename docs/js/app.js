@@ -108,6 +108,9 @@
     "v1.25.0": "Les bâtiments et les recherches dépassent le niveau 3. Les réserves de bois et de cristal peuvent dépasser 99 unités. Les projets automatiques privilégient les bâtiments les moins avancés.",
     "v1.26.0": "Chaque compagnon dispose de 32 neurones LIF sur l’île. Les 24 neurones de contexte tiennent compte de la faim, de la fatigue et du cycle jour-nuit.",
     "v1.27.0": "GIZEMO et Nova proposent des recherches sur leur ordinateur. Leurs lectures et leurs expériences influencent le style des constructions. Touchez un bâtiment pour découvrir qui a choisi son apparence.",
+    "v1.28.0": "Chaque compagnon garde une histoire personnelle et suit ses propres objectifs. Interrogez-le sur ses choix dans « Mon histoire et mes objectifs ».",
+    "v1.29.0": "GIZEMO et Nova anticipent la faim et la fatigue sur trois tours. Ils observent aussi les résultats de leur compagnon et distinguent le jour de la nuit.",
+    "v1.30.0": "GIZEMO et Nova comparent les collectes possibles sur deux tours. Après chaque chantier, ils ajustent leurs estimations de durée séparément pour le travail en solo et en duo.",
   };
 
   const timelineNav = document.querySelector(".timeline-nav");
@@ -226,3 +229,24 @@
     button.textContent = night ? 'Voir le jour' : 'Voir la nuit';
   });
 })();
+
+document.addEventListener('DOMContentLoaded', () => {
+  const stock=document.getElementById('teamStock');
+  if(!stock || !window.NeuroCore)return;
+  const demo=new NeuroCore.NeuroCoreEngine({seed:1300});
+  const w=demo.island, g=demo.gremlin, c=demo.companion;
+  w.auto=false;
+  w.plan(0,'tower');
+  w.xp[0]=45;
+  function preview(){
+    [w.wood,w.gems]=stock.value.split(',').map(Number);
+    const roles=w.decisions(g,c).map((job,i)=>{
+      const task=job.action==='build'?'construit l’observatoire':job.site===6?'collecte du bois':'collecte du cristal';
+      return (i?'Nova':'GIZEMO')+' '+task+'.';
+    });
+    const turns=w.forecast(g,c).expected;
+    document.getElementById('teamRoles').textContent=roles.join('\n')+'\nDurée estimée · '+turns+(turns===1?' tour':' tours');
+  }
+  stock.addEventListener('change',preview);
+  preview();
+});

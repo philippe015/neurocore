@@ -4,9 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#080c14">
-  <meta name="description" content="Téléchargez NeuroCore v1.27.0 pour Android. Découvrez les recherches de GIZEMO et Nova et les trois styles de construction de leur village.">
-  <title>NeuroCore v1.27.0 — L’île de Nova sur Android</title>
-  <meta property="og:title" content="NeuroCore v1.27.0 · L’ordinateur et les trois styles de l’île de Nova">
+  <meta name="description" content="Téléchargez NeuroCore v1.30.0 pour Android. Testez la planification à deux sur l’île de Nova et découvrez comment GIZEMO et Nova se partagent les tâches.">
+  <title>NeuroCore v1.30.0 — L’île de Nova sur Android</title>
+  <meta property="og:title" content="NeuroCore v1.30.0 · GIZEMO et Nova planifient leurs chantiers">
   <link rel="canonical" href="https://philippe015.github.io/neurocore/">
   <meta property="og:url" content="https://philippe015.github.io/neurocore/">
   <meta property="og:type" content="website">
@@ -58,18 +58,18 @@
     <section class="hero" id="haut">
       <div class="wrap hero-grid">
         <div>
-          <p class="kicker">NeuroCore v1.27.0 disponible · Android</p>
-          <h1>GIZEMO et Nova <span>bâtissent à leur façon</span></h1>
-          <p class="lead">Un toit fleuri, une cheminée ou des panneaux solaires ? Sur l’île de Nova, les deux compagnons proposent des recherches sur leur ordinateur. Ce qu’ils lisent peut changer l’apparence de leur prochain bâtiment.</p>
+          <p class="kicker">NeuroCore v1.30.0 disponible · Android</p>
+          <h1>GIZEMO et Nova <span>font équipe</span></h1>
+          <p class="lead">Qui ira chercher le bois ? Qui rapportera le cristal ? Sur l’île de Nova, les deux compagnons comparent leurs options sur deux tours et se répartissent la collecte selon les réserves du village et le rendement de chacun.</p>
           <div class="badges" aria-label="Caractéristiques principales">
-            <span class="badge">v1.27.0</span>
+            <span class="badge">v1.30.0</span>
             <span class="badge">Android 6.0+</span>
             <span class="badge">Apprentissage local</span>
             <span class="badge">Deux voix réglables</span>
             <span class="badge visit-counter" id="visit-counter" aria-live="polite" title="Compteur global sans cookie (une visite par session navigateur)">Visites…</span>
           </div>
           <div class="cta-row">
-            <a class="btn btn-primary" href="https://github.com/philippe015/neurocore/releases/download/android-v1.27.0/neurocore-v1.27.0-debug.apk">Télécharger l’APK v1.27.0</a>
+            <a class="btn btn-primary" href="https://github.com/philippe015/neurocore/releases/download/android-v1.30.0/neurocore-v1.30.0-debug.apk">Télécharger l’APK v1.30.0</a>
             <a class="btn btn-ghost" href="#cerveau">Stimuler les neurones</a>
             <a class="btn btn-ghost" href="#nouveautes">Voir les nouveautés</a>
           </div>
@@ -89,7 +89,32 @@
     <section class="section" id="nouveautes">
       <div class="wrap">
         <div class="section-head">
-          <p class="kicker">Nouveautés · v1.27.0</p>
+          <p class="kicker">Nouveautés · v1.30.0</p>
+          <h2>Un observatoire à construire à deux</h2>
+          <p>Pour ce premier chantier, il faut 3 unités de bois et 5 de cristal. GIZEMO peut en rapporter 4 par tour, Nova une seule. Changez les réserves du village pour voir qui part chercher chaque matériau.</p>
+        </div>
+        <div class="grid-2">
+          <article class="card">
+            <h3>À vous de changer les stocks</h3>
+            <div class="nova-cost">
+              <label>Réserves du village
+                <select id="teamStock">
+                  <option value="2,0">2 bois · 0 cristal</option>
+                  <option value="0,4">0 bois · 4 cristaux</option>
+                  <option value="3,5">3 bois · 5 cristaux</option>
+                </select>
+              </label>
+              <output id="teamRoles" for="teamStock" style="white-space:pre-line" aria-live="polite"></output>
+            </div>
+            <p class="muted">Cet exemple utilise le moteur v1.30.0 dans votre navigateur. Votre partie Android reste indépendante.</p>
+          </article>
+          <article class="card">
+            <h3>Retrouver leur plan dans l’application</h3>
+            <p>Sur l’île, ouvrez <strong>Mon histoire et mes objectifs</strong> et choisissez <strong>Quel est notre plan de chantier ?</strong> Vous verrez les matériaux manquants, le rôle de chacun et le temps estimé.</p>
+            <p>Si l’un des deux doit manger ou dormir, la collecte s’adapte. À la fin du chantier, les compagnons comparent la durée réelle à leur prévision. Ils ajustent leurs prochaines estimations en distinguant le travail en solo et en duo.</p>
+          </article>
+        </div>
+        <div class="section-head" style="margin-top:32px">
           <h2>Trois styles pour un même village</h2>
           <p>À chaque construction ou amélioration, un bâtisseur choisit le style selon ses expériences, ses lectures et les bâtiments voisins. Touchez le terrain pour découvrir son nom et, si une lecture a inspiré son choix, le titre de la fiche.</p>
         </div>
@@ -207,7 +232,7 @@
         <div class="section-head">
           <p class="kicker">Architecture réelle</p>
           <h2>Comment réagissent GIZEMO et Nova ?</h2>
-          <p>Choisissez une situation ou touchez un neurone pour lui envoyer une impulsion. Les deux réseaux de l’île calculent leur réponse avec le moteur NeuroCore v1.27.0. Cette démonstration locale ne lit ni ne modifie votre partie Android.</p>
+          <p>Choisissez une situation ou touchez un neurone pour lui envoyer une impulsion. Les deux réseaux de l’île calculent leur réponse avec le moteur NeuroCore v1.30.0. Cette démonstration locale ne lit ni ne modifie votre partie Android.</p>
         </div>
         <div id="neuroLab">
           <div class="stimuli" role="group" aria-label="Situation à tester">
@@ -282,7 +307,7 @@
     <section class="section" id="capacites">
       <div class="wrap">
         <div class="section-head">
-          <p class="kicker">NeuroCore v1.27.0</p>
+          <p class="kicker">NeuroCore v1.30.0</p>
           <h2>Les grandes capacités</h2>
           <p>Les captures présentent les fonctions de NeuroCore au fil des versions. Certaines montrent une interface antérieure.</p>
         </div>
@@ -531,7 +556,7 @@
       <div class="wrap">
         <div class="section-head">
           <p class="kicker">Explorateur</p>
-          <h2>De v1.0 à v1.27.0</h2>
+          <h2>De v1.0 à v1.30.0</h2>
           <p>Choisissez une étape pour lire ce qui a réellement été ajouté.</p>
         </div>
         <div class="timeline card">
@@ -558,11 +583,14 @@
             <button type="button" role="tab" data-version="v1.24.0" aria-selected="false">v1.24.0</button>
             <button type="button" role="tab" data-version="v1.25.0" aria-selected="false">v1.25.0</button>
             <button type="button" role="tab" data-version="v1.26.0" aria-selected="false">v1.26.0</button>
-            <button type="button" role="tab" data-version="v1.27.0" aria-selected="true">v1.27.0</button>
+            <button type="button" role="tab" data-version="v1.27.0" aria-selected="false">v1.27.0</button>
+            <button type="button" role="tab" data-version="v1.28.0" aria-selected="false">v1.28.0</button>
+            <button type="button" role="tab" data-version="v1.29.0" aria-selected="false">v1.29.0</button>
+            <button type="button" role="tab" data-version="v1.30.0" aria-selected="true">v1.30.0</button>
           </div>
           <div class="timeline-panel" role="tabpanel">
-            <h3 data-timeline-title>v1.27.0</h3>
-            <p data-timeline-text>GIZEMO et Nova proposent des recherches sur leur ordinateur. Leurs lectures et leurs expériences influencent le style des constructions. Touchez un bâtiment pour découvrir qui a choisi son apparence.</p>
+            <h3 data-timeline-title>v1.30.0</h3>
+            <p data-timeline-text>GIZEMO et Nova comparent les collectes possibles sur deux tours. Après chaque chantier, ils ajustent leurs estimations de durée séparément pour le travail en solo et en duo.</p>
           </div>
         </div>
       </div>
@@ -573,8 +601,8 @@
         <div class="section-head">
           <p class="kicker">Qualité et transparence</p>
           <h2>Fiche technique et téléchargement</h2>
-          <p>NeuroCore v1.27.0 est disponible pour Android. Si vous avez déjà installé une version signée avec la même clé, ouvrez l’APK et choisissez « Mettre à jour ».</p>
-          <div class="cta-row"><a class="btn btn-primary" href="https://github.com/philippe015/neurocore/releases/download/android-v1.27.0/neurocore-v1.27.0-debug.apk">Télécharger l’APK · 4,38 Mo</a></div>
+          <p>NeuroCore v1.30.0 est disponible pour Android. Si vous avez déjà installé une version signée avec la même clé, ouvrez l’APK et choisissez « Mettre à jour ».</p>
+          <div class="cta-row"><a class="btn btn-primary" href="https://github.com/philippe015/neurocore/releases/download/android-v1.30.0/neurocore-v1.30.0-debug.apk">Télécharger l’APK · 4,38 Mo</a></div>
         </div>
 
         <div class="tech-grid">
@@ -587,7 +615,7 @@
           <article class="card tech-item">
             <dl>
               <dt>Version</dt>
-              <dd>versionName 1.27.0 · versionCode 35</dd>
+              <dd>versionName 1.30.0 · versionCode 38</dd>
             </dl>
           </article>
           <article class="card tech-item">
@@ -611,7 +639,7 @@
           <article class="card tech-item">
             <dl>
               <dt>Banc neuronal</dt>
-              <dd>node bench.js · 50/50</dd>
+              <dd>node bench.js · 59/59</dd>
             </dl>
           </article>
         </div>
@@ -620,7 +648,7 @@
           <article class="card">
             <h3>Vérifications automatisées</h3>
             <ul>
-              <li>50 tests réussis avec <code>node bench.js</code></li>
+              <li>59 tests réussis avec <code>node bench.js</code></li>
               <li>APK téléchargé après publication et comparé au fichier signé</li>
               <li><code>aapt</code> et <code>apksigner</code> OK en CI GitHub Actions</li>
             </ul>
@@ -636,12 +664,12 @@
         </article>
 
         <article class="card" style="margin-top: 16px;">
-          <h3>Liens de la version android-v1.27.0</h3>
+          <h3>Liens de la version android-v1.30.0</h3>
           <p class="muted">Téléchargement direct depuis GitHub, sans compte.</p>
           <div class="download-links">
-            <a href="https://github.com/philippe015/neurocore/releases/download/android-v1.27.0/neurocore-v1.27.0-debug.apk" rel="noopener noreferrer">Télécharger neurocore-v1.27.0-debug.apk <span aria-hidden="true">↗</span></a>
-            <a href="https://github.com/philippe015/neurocore/releases/tag/android-v1.27.0" rel="noopener noreferrer">Release android-v1.27.0 <span aria-hidden="true">↗</span></a>
-            <a href="https://github.com/philippe015/neurocore/releases/download/android-v1.27.0/neurocore-v1.27.0-debug.apk.sha256">Empreinte SHA-256 de l’APK ↗</a>
+            <a href="https://github.com/philippe015/neurocore/releases/download/android-v1.30.0/neurocore-v1.30.0-debug.apk" rel="noopener noreferrer">Télécharger neurocore-v1.30.0-debug.apk <span aria-hidden="true">↗</span></a>
+            <a href="https://github.com/philippe015/neurocore/releases/tag/android-v1.30.0" rel="noopener noreferrer">Release android-v1.30.0 <span aria-hidden="true">↗</span></a>
+            <a href="https://github.com/philippe015/neurocore/releases/download/android-v1.30.0/neurocore-v1.30.0-debug.apk.sha256">Empreinte SHA-256 de l’APK ↗</a>
             <a href="https://github.com/philippe015/neurocore" rel="noopener noreferrer">Dépôt GitHub philippe015/neurocore <span aria-hidden="true">↗</span></a>
           </div>
         </article>
@@ -651,7 +679,7 @@
 
   <footer class="site-footer">
     <div class="wrap">
-      <p>NeuroCore v1.27.0 — créé par Philou Cyberpunk.</p>
+      <p>NeuroCore v1.30.0 — créé par Philou Cyberpunk.</p>
       <p>Site de présentation. Aucun cookie, aucun formulaire d’envoi. Le compteur de visites utilise l’API publique Abacus (<a href="https://abacus.jasoncameron.dev" rel="noopener noreferrer">abacus.jasoncameron.dev</a>), sans cookie : une visite par session navigateur.</p>
     </div>
   </footer>
@@ -670,8 +698,8 @@
     </div>
   </dialog>
 
-  <script src="js/app.js?v=1271"></script>
-  <script defer src="js/moteur-127.js"></script>
+  <script src="js/app.js?v=1300"></script>
+  <script defer src="js/moteur-130.js"></script>
   <script defer src="js/neurones.js"></script>
 </body>
 </html>
