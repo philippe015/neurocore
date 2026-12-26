@@ -7,6 +7,16 @@ with sync_playwright() as pw:
  p.on('pageerror',lambda e: print(e))
  p.goto(pathlib.Path("www/index.html").resolve().as_uri())
  p.click('#openIsland')
+ assert p.is_checked('#islandAway')
+ assert '/512' not in p.locator('#islandMinds').text_content() or 'Souvenirs' in p.locator('#islandMinds').text_content()
+ p.evaluate("""() => {
+   const now = Date.now.bind(Date);
+   window.dispatchEvent(new Event('pagehide'));
+   Date.now = () => now()+30000;
+   window.dispatchEvent(new Event('pageshow'));
+ }""")
+ assert '6 tours' in p.locator('#islandReport').text_content()
+ assert '/512' in p.locator('#islandMinds').text_content()
  p.click('#islandPause')
  p.click('#islandFullscreen')
  for w,h in [(360,780),(844,390),(320,640),(1280,720)]:

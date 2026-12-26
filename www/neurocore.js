@@ -22,7 +22,7 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
 
-  const VERSION = '1.23.1';
+  const VERSION = '1.24.0';
   function round4(v) { return typeof v === 'number' && Number.isFinite(v) ? Math.round(v * 10000) / 10000 : 0; }
 
   function clamp(v, lo, hi) {
@@ -6988,6 +6988,7 @@
   }
 
   // Simulation déterministe. Une action arrive à destination toutes les cinq secondes.
+  const islandMemoryLimit=512;
   const islandActions=['walk','eat','sleep','harvest','study','gather','build','computer'];
   class IslandMind {
     constructor(o={}) {
@@ -6998,13 +6999,14 @@
         const row=o?.state?.[j];
         return [num(row?.[0],0,.75),num(row?.[1],0,.32),num(row?.[2],0,1)];
       });
-      this.memory=Array.isArray(o?.memory)?o.memory.slice(-16)
+      this.memory=Array.isArray(o?.memory)?o.memory.slice(-islandMemoryLimit)
         .filter(m=>islandActions.includes(m?.action))
         .map(m=>({action:m.action,x:vector(m.x,0,1),reward:num(m.reward,-1,1)})):[];
       this.spikes=Math.floor(num(o?.spikes,0,96));
       this.replays=Math.floor(num(o?.replays,0,1e9));
     }
     // Une fenêtre de décision repart au repos, en conservant les seuils adaptatifs.
+    get capacity(){return islandMemoryLimit;}
     predict(options,x) {
       const net=new SpikingNetwork({thetaPlus:.008,thetaMax:.32,refracAbs:1});
       const inputs=islandActions.map((action,j)=>{
@@ -7013,8 +7015,18 @@
         Object.assign(net.neurons[id],{sfa,theta,avgRate});
         const task=options.find(t=>t.action===action);
         if(!task)return 0;
-        const recall=this.memory.filter(m=>m.action===action).slice(-4).reduce((sum,m)=>
-          sum+m.reward*Math.max(0,1-x.reduce((d,v,k)=>d+Math.abs(v-m.x[k]),0)/2),0);
+        // Les quatre derniers épisodes et un souvenir ancien du même contexte.
+        let recall=0,older=0,count=0;
+        for(let k=this.memory.length-1;k>=0;k--){
+          const m=this.memory[k];
+          if(m.action!==action)continue;
+          let distance=0;
+          for(let f=1;f<x.length;f++)distance+=Math.abs(x[f]-m.x[f]);
+          const signal=m.reward*Math.max(0,1-distance/2);
+          if(++count<=4)recall+=signal;
+          else if(Math.abs(signal)>Math.abs(older))older=signal;
+        }
+        recall+=older;
         const learned=this.weights[j].reduce((s,w,k)=>s+w*x[k],0);
         return task.drive+clamp(learned+.018*recall,-.16,.19);
       });
@@ -7049,7 +7061,7 @@
       const m={action:job.action,x:job.x,reward:clamp(reward,-1,1)};
       this.reinforce(m,.035);
       this.memory.push(m);
-      if(this.memory.length>16)this.memory.shift();
+      if(this.memory.length>islandMemoryLimit)this.memory.shift();
     }
   }
 
@@ -7059,6 +7071,8 @@
       const int=(v,max=99999)=>Number.isInteger(v)?clamp(v,0,max):0;
       this.auto=o.auto!==false;
       this.turn=int(o.turn,1e9);
+      this.awayEnabled=o.awayEnabled!==false;
+      this.awaySince=this.awayEnabled && Number.isSafeInteger(o.awaySince) && o.awaySince>0 ? o.awaySince : 0;
       this.minds=[0,1].map(i=>new IslandMind(o.minds?.[i]));
       this.wood=int(o.wood,99);
       this.gems=int(o.gems,99);
@@ -7141,6 +7155,8 @@
     toJSON() {
       // Ne pas alourdir les anciennes sauvegardes avant la première visite.
       const saved={...this};
+      if(this.awayEnabled)delete saved.awayEnabled;
+      if(!this.awaySince)delete saved.awaySince;
       if(!this.turn)delete saved.minds;
       if(!this.library.length) delete saved.library;
       for(const field of ['observed','research','tech','nextStudy','visits']) {
@@ -7150,6 +7166,27 @@
       if(this.novaHunger===0.32) delete saved.novaHunger;
       for(const field of ['food','ripe','growth']) if(!this[field]) delete saved[field];
       return saved;
+    }
+    leaveIslandRunning(now=Date.now()){
+      if(!this.awayEnabled || this.awaySince)return false;
+      this.terminalUser=null;
+      this.awaySince=now;
+      return true;
+    }
+    // Une reprise ne lance ni requêtes réseau ni entrées/sorties multimédia.
+    resumeIsland(g,c,now=Date.now(),batch=5760){
+      if(!this.awaySince)return {turns:0,left:0};
+      const due=this.awayEnabled?clamp(Math.floor((now-this.awaySince)/5000),0,5760):0;
+      this.terminalUser=null;
+      let turns=0;
+      while(turns<due && turns<batch){
+        if(!this.step(g,c)){this.awaySince=0;return {turns,left:0};}
+        this.choose(g);
+        turns++;
+      }
+      const left=due-turns;
+      this.awaySince=left?now-left*5000:0;
+      return {turns,left};
     }
     computerTopic() {
       const topics=[

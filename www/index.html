@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover">
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 64 64%27%3E%3Crect width=%2764%27 height=%2764%27 rx=%2714%27 fill=%27%230b0f14%27/%3E%3Crect x=%273%27 y=%273%27 width=%2758%27 height=%2758%27 rx=%2712%27 fill=%27none%27 stroke=%27%2338bdf8%27 stroke-width=%274%27/%3E%3Ctext x=%2732%27 y=%2741%27 font-family=%27monospace%27 font-size=%2724%27 font-weight=%27bold%27 fill=%27%2338bdf8%27 text-anchor=%27middle%27%3ENC%3C/text%3E%3C/svg%3E">
-<title>NeuroCore v1.23.1 — Banc d'auto-apprentissage SNN</title>
+<title>NeuroCore v1.24.0 — Banc d'auto-apprentissage SNN</title>
 <style>
   :root {
     --bg: #0b0f14;
@@ -1215,8 +1215,8 @@
       <div class="brand">
         <div class="brand-mark">NC</div>
         <div>
-          <h1>NeuroCore <span class="badge accent">SNN v1.23.1</span></h1>
-          <div class="brand-sub">SNN v1.23.1 · Île de Nova en plein écran · Décisions LIF</div>
+          <h1>NeuroCore <span class="badge accent">SNN v1.24.0</span></h1>
+          <div class="brand-sub">SNN v1.24.0 · 512 souvenirs par compagnon · Progression en veille</div>
         </div>
       </div>
       <div class="actions">
@@ -1305,6 +1305,9 @@
               <div id="islandStock"></div>
               <canvas width="900" height="720" id="islandMap" aria-label="Île avec six terrains. Touchez un terrain ou utilisez le sélecteur."></canvas>
               <div id="islandMeals"></div>
+              <label><input type="checkbox" id="islandAway" checked> Progression en veille</label>
+              <div><small>Gardez l’île ouverte, sans pause. Au retour, les compagnons rattrapent jusqu’à 8 h d’absence, sans Internet ni voix. Fermer l’île arrête la progression.</small></div>
+              <div id="islandReport" role="status" style="color:#7df3db"></div>
               <div id="islandSkills"></div>
               <details id="pcPanel">
                 <summary>💻 Ordinateur · <span id="pcCount">Internet</span></summary>
@@ -2449,6 +2452,7 @@ brain.importBrain(sauvegarde);</pre>
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden' || document.hidden) {
       appHidden = true;
+      markIslandAway();
       stopGremlinVoice();
       if (window.__ncPerf) window.__ncPerf.pausedCount++;
       if (typeof gremlinMic !== 'undefined' && gremlinMic && gremlinMic.state !== 'idle') {
@@ -2465,6 +2469,7 @@ brain.importBrain(sauvegarde);</pre>
       }
     } else if (document.visibilityState === 'visible' && !document.hidden) {
       appHidden = false;
+      resumeVillage();
       if (window.__ncPerf) window.__ncPerf.resumedCount++;
       if (typeof startGremlinLoop === 'function') startGremlinLoop();
       if (engine.gremlin) engine.gremlin.resumeFreeSpeechFromBackground();
@@ -2473,6 +2478,7 @@ brain.importBrain(sauvegarde);</pre>
     }
   });
   window.addEventListener('pagehide', () => {
+    markIslandAway();
     if (engine.gremlin) engine.gremlin.pauseFreeSpeechForBackground();
     if (engine.portal) engine.portal.pauseForBackground();
     if (engine.camera) engine.camera.pauseForBackground();
@@ -2487,6 +2493,7 @@ brain.importBrain(sauvegarde);</pre>
   try {
     if (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.GremlinNative && typeof window.Capacitor.Plugins.GremlinNative.addListener === 'function') {
       window.Capacitor.Plugins.GremlinNative.addListener('appPause', () => {
+        markIslandAway();
         if (engine.gremlin) engine.gremlin.pauseFreeSpeechForBackground();
         if (engine.curiosity) engine.curiosity.pauseForBackground();
         if (engine.portal) engine.portal.pauseForBackground();
@@ -2527,6 +2534,7 @@ brain.importBrain(sauvegarde);</pre>
     if (typeof refreshExternalBackupUI === 'function') refreshExternalBackupUI();
   }).catch(() => {}).finally(() => {
     $('openIsland').disabled=false;
+    resumeVillage();
     if ($('bootRestoreBanner')) $('bootRestoreBanner').classList.remove('show');
   });
 
@@ -4142,6 +4150,7 @@ brain.importBrain(sauvegarde);</pre>
     const w=engine.island;
     const plot=w.plots[islandSelected], p=w.project;
     $('islandAuto').checked=w.auto;
+    $('islandAway').checked=w.awayEnabled;
     $('islandPause').textContent=islandPaused?'Reprendre':'Pause';
     $('islandSelect').value=String(islandSelected);
     $('islandStock').textContent='Bois '+w.wood+'   ·   Cristal '+w.gems+'   ·   Jour '+(1+Math.floor(w.turn/36));
@@ -4153,7 +4162,7 @@ brain.importBrain(sauvegarde);</pre>
       const name=(i?c:g).name, last=mind.memory[mind.memory.length-1];
       if(!last)return name+' · En attente du premier choix';
       return name+' · '+verbs[last.action]+'\n'+mind.spikes+' impulsions · Bilan '+last.reward.toFixed(2).replace('.',',')+
-        '\nSouvenirs '+mind.memory.length+'/16 · Consolidations '+mind.replays;
+        '\nSouvenirs '+mind.memory.length+'/'+mind.capacity+' · Consolidations '+mind.replays;
     }).join('\n\n');
     $('islandMeals').textContent='Provisions '+w.food+'/12 · '+(w.level('garden')?'Fruits mûrs '+w.ripe+' · Pousse '+w.growth+'/'+w.harvestDelay:'Jardin à construire');
     $('islandSkills').replaceChildren(...jobs.map(({action,site},i)=>{
@@ -4210,6 +4219,49 @@ brain.importBrain(sauvegarde);</pre>
     $('islandChoices').appendChild(btn);
   }
   $('islandAuto').onchange=e=>{engine.island.auto=e.target.checked;worldChange();};
+  let replaying=null;
+  function markIslandAway(){
+    if(!$('islandPanel').open || islandPaused)return;
+    if(engine.island.leaveIslandRunning())scheduleAutoSave();
+  }
+  function resumeVillage(){
+    const w=engine.island;
+    if(document.hidden || !w.awaySince || replaying===w)return;
+    replaying=w;
+    const at=Date.now(), grid=$('islandPanel').querySelector('.isleGrid');
+    let total=0;
+    grid.inert=true;
+    $('openIsland').disabled=true;
+    function finish(){
+      replaying=null;
+      grid.inert=false;
+      $('openIsland').disabled=false;
+    }
+    function run(){
+      if(engine.island!==w || document.hidden){finish();return;}
+      const {turns,left}=w.resumeIsland(engine.gremlin,engine.companion,at,100);
+      total+=turns;
+      scheduleAutoSave();
+      if(left){
+        $('islandReport').textContent='Reprise de l’île · '+left+' tours restants';
+        setTimeout(run,0);
+        return;
+      }
+      finish();
+      $('islandReport').textContent=total?'Dernière absence · '+total+' tours rattrapés':'';
+      if($('islandPanel').open)refreshIsland();
+      renderGremlinStats();
+    }
+    run();
+  }
+  window.addEventListener('pageshow',resumeVillage);
+  window.addEventListener('focus',resumeVillage);
+  $('islandAway').onchange=e=>{
+    engine.island.awayEnabled=e.target.checked;
+    engine.island.awaySince=0;
+    $('islandReport').textContent='';
+    scheduleAutoSave();
+  };
   $('islandPause').onclick=()=>{islandPaused=!islandPaused;refreshIsland();};
   $('islandRecycle').onclick=()=>{
     if(window.confirm('Démonter le bâtiment du terrain '+(islandSelected+1)+' ? La moitié des matériaux est récupérée, arrondie vers le bas (stock limité à 99). Les projets automatiques seront désactivés.')){
@@ -4249,11 +4301,12 @@ brain.importBrain(sauvegarde);</pre>
   window.addEventListener('popstate',()=>setIslandFull(false,true));
   islandDialog.addEventListener('close',()=>setIslandFull(false));
   $('closeIsland').onclick=()=>$('islandPanel').close();
-  $('islandPanel').addEventListener('close',()=>{stopComputer();scheduleAutoSave();renderGremlinStats();});
+  $('islandPanel').addEventListener('close',()=>{engine.island.awaySince=0;stopComputer();scheduleAutoSave();renderGremlinStats();});
   function islandFrame(dt){
     const w=engine.island,g=engine.gremlin,c=engine.companion;
     if(islandOwner!==w){islandProgress=0;islandOwner=w;refreshIsland();}
-    if(!islandPaused) {
+    if(w.awaySince && document.hasFocus() && !document.hidden)resumeVillage();
+    if(!islandPaused && !w.awaySince && !document.hidden) {
       islandTime+=dt;
       gremlinAnimTime+=dt;
       islandProgress+=dt/5;

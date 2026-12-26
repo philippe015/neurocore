@@ -3032,6 +3032,35 @@ test7().then(async () => {
   await test29();
   {
     const e=new NeuroCoreEngine(),w=e.island,g=e.gremlin,c=e.companion;
+    for(let i=0;i<16;i++)w.step(g,c);
+    const old=JSON.parse(e.exportBrain());
+    const copy=new NeuroCoreEngine();copy.importBrain(old);
+    assert.deepStrictEqual(copy.island.minds,w.minds);
+    for(let i=0;i<510;i++)w.step(g,c);
+    assert(w.minds.every(m=>m.memory.length===512 && m.capacity===512));
+    copy.importBrain(e.exportBrain());
+    assert.deepStrictEqual(copy.island.minds,w.minds);
+    check('Migration des 16 souvenirs et conservation des 512 derniers par compagnon',true);
+    const t=1000000;
+    w.awayEnabled=false;assert(!w.leaveIslandRunning(t));
+    w.awayEnabled=true;assert(w.leaveIslandRunning(t));
+    assert(!w.leaveIslandRunning(t+500));
+    copy.importBrain(e.exportBrain());
+    const x=copy.island;
+    let run=()=>x.resumeIsland(copy.gremlin,copy.companion,t+600000,100);
+    assert.deepStrictEqual(run(),{turns:100,left:20});
+    assert.deepStrictEqual(run(),{turns:20,left:0});
+    assert.strictEqual(run().turns,0);
+    w.awaySince=0;
+    for(let i=0;i<120;i++){w.step(g,c);w.choose(g);}
+    assert.deepStrictEqual(JSON.parse(JSON.stringify(x)),JSON.parse(JSON.stringify(w)));
+    x.leaveIslandRunning(t);
+    assert.strictEqual(x.resumeIsland(copy.gremlin,copy.companion,t+86400000,1).left,5759);
+    assert.strictEqual(x.resumeIsland(copy.gremlin,copy.companion,t-1).turns,0);
+    check('Veille, reprise unique après restauration, plafond et horloge reculée',true);
+  }
+  {
+    const e=new NeuroCoreEngine(),w=e.island,g=e.gremlin,c=e.companion;
     w.auto=false;
     w.plots[0]={kind:'garden',level:1};
     w.plots[1]={kind:'tower',level:1};
@@ -3282,7 +3311,7 @@ test7().then(async () => {
     check('Journal personnel : rappel, correction, limites, effacement et migration', true);
   }
   console.log('====================================================================');
-  console.log('  RÉSULTAT GLOBAL : ' + (allPassed ? 'TOUS LES BENCHMARKS RÉUSSIS (42/42)' : 'CERTAINS TESTS ONT ÉCHOUÉ'));
+  console.log('  RÉSULTAT GLOBAL : ' + (allPassed ? 'TOUS LES BENCHMARKS RÉUSSIS (44/44)' : 'CERTAINS TESTS ONT ÉCHOUÉ'));
   console.log('====================================================================');
   process.exit(allPassed ? 0 : 1);
 }).catch((e) => {
