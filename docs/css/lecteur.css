@@ -1,0 +1,35 @@
+#lab{max-width:980px;padding-bottom:72px}
+#lab [hidden]{display:none}
+#lab header,.line,.fields{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+#lab header{padding:24px 0;margin-bottom:32px;border-bottom:1px solid var(--line)}
+#lab h1{font-size:clamp(2rem,6vw,4rem);line-height:1.04;margin:10px 0 16px}
+#lab h1 span,#lab a:not(.brand),#lab strong{color:#65dcff}
+#lab h2{font-size:1.3rem;margin:10px 0}
+#lab p:not(.kicker),#lab small{color:#bbc9dd;line-height:1.55}
+#drop,.box{padding:clamp(12px,3vw,26px);border:1px solid #26415c;border-radius:20px;margin:22px 0;background:#0d1729}
+#drop{text-align:center;border:1px dashed #45bada;background:radial-gradient(ellipse at top,#163656,#0b1526);padding-block:32px}
+#drop.over{outline:3px solid #44efbf}
+#lab button,#lab input,#lab select{font:inherit;min-height:44px;border-radius:11px;padding:9px 12px}
+#lab button:not(.btn),#lab input,#lab select{background:#12243a;color:#ecfeff;border:1px solid #365275}
+#lab button{cursor:pointer}
+#lab button:disabled{opacity:.5;cursor:default}
+#lab button:hover{border-color:#65dcff}
+#lab label{flex:1 1 240px;min-width:0;color:#a6d9fc}
+#lab select,#lab input{display:block;width:100%;margin-top:5px}
+#lab #status,#lab #warning{white-space:pre-line;overflow-wrap:anywhere;color:#fbd491}
+#list .line{flex-wrap:nowrap;border-bottom:1px solid var(--line);padding:8px 0}
+#list span{overflow-wrap:anywhere;min-width:0}
+#chart{display:grid;gap:12px;margin:22px 0}
+#chart .line{font-variant-numeric:tabular-nums;font-size:.94rem}
+#chart meter{width:100%;height:13px;display:block;appearance:none;background:#20354b;border:0;border-radius:8px}
+meter::-webkit-meter-bar{background:#20354b;border:none}
+meter::-webkit-meter-optimum-value{background:linear-gradient(90deg,#9881ff,#54e8d1);border-radius:8px}
+meter::-moz-meter-bar{background:#54e8d1}
+.scroll{overflow:auto;margin:16px 0}
+#lab table{width:100%;font-size:clamp(.78rem,2vw,.96rem);border-collapse:collapse;font-variant-numeric:tabular-nums}
+#lab th,#lab td{text-align:right;padding:10px 6px;border-bottom:1px solid var(--line)}
+#lab th{color:#b4cae5}
+#lab :is(th,td):first-child{text-align:left;overflow-wrap:anywhere}
+#lab td:last-child{color:#76e3d3}
+#lab .box p{font-size:.9rem}
+@media(max-width:500px){#lab header{margin-bottom:20px;font-size:.9rem}#lab .line{gap:6px}#lab #page{font-size:.8rem}#lab button:not(.btn){padding:6px 9px}}
