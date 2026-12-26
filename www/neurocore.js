@@ -22,7 +22,7 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
 
-  const VERSION = '1.24.0';
+  const VERSION = '1.25.0';
   function round4(v) { return typeof v === 'number' && Number.isFinite(v) ? Math.round(v * 10000) / 10000 : 0; }
 
   function clamp(v, lo, hi) {
@@ -7068,20 +7068,20 @@
   class Island {
     constructor(data) {
       const o=data || {};
-      const int=(v,max=99999)=>Number.isInteger(v)?clamp(v,0,max):0;
+      const int=(v,max=Number.MAX_SAFE_INTEGER)=>Number.isInteger(v)?clamp(v,0,max):0;
       this.auto=o.auto!==false;
-      this.turn=int(o.turn,1e9);
+      this.turn=int(o.turn);
       this.awayEnabled=o.awayEnabled!==false;
       this.awaySince=this.awayEnabled && Number.isSafeInteger(o.awaySince) && o.awaySince>0 ? o.awaySince : 0;
       this.minds=[0,1].map(i=>new IslandMind(o.minds?.[i]));
-      this.wood=int(o.wood,99);
-      this.gems=int(o.gems,99);
+      this.wood=int(o.wood);
+      this.gems=int(o.gems);
       this.xp=[0,1].map(i=>int(o.xp?.[i]));
       this.pos=[0,1].map(i=>o.pos?.[i]===undefined?8:int(o.pos[i],8));
       this.plots=Array.from({length:6},(_,i)=>{
         const p=o.plots?.[i];
-        return p && ['home','garden','mill','tower'].includes(p.kind) && int(p.level,3)
-          ? {kind:p.kind,level:int(p.level,3)} : null;
+        return p && ['home','garden','mill','tower'].includes(p.kind) && int(p.level)
+          ? {kind:p.kind,level:int(p.level)} : null;
       });
       this.library=Array.isArray(o.library)?o.library.slice(0,200).filter(r=>r && typeof r.title==='string'&&typeof r.question==='string'&&typeof r.answer==='string'&&validatePublicUrl(r.url).ok)
         .map(r=>({...r,extra:r.extra&&typeof r.extra.answer==='string'&&validatePublicUrl(r.extra.url).ok?r.extra:null})):[];
@@ -7095,11 +7095,11 @@
         return Number.isInteger(site)&&this.plots[site]?.kind==='home'?site:null;
       });
       const nums=(key,count,max)=>Array.from({length:count},(_,i)=>int(o[key]?.[i],max));
-      this.tech=nums('tech',3,3);
-      this.observed=nums('observed',3,1e9);
-      this.research=nums('research',3,7);
+      this.tech=nums('tech',3);
+      this.observed=nums('observed',3);
+      this.research=nums('research',3);
       this.nextStudy=nums('nextStudy',2,this.turn+4);
-      this.visits=nums('visits',2,1e9);
+      this.visits=nums('visits',2);
       this.log=Array.isArray(o.log)?o.log.filter(t=>typeof t==='string').slice(0,8).map(t=>t.slice(0,140)):[];
       this.project=null;
       if(o.project) this.plan(o.project.site,o.project.kind);
@@ -7112,7 +7112,7 @@
     plan(site,kind) {
       if(!Number.isInteger(site)||site<0||site>=6||typeof kind!=='string'||!Object.prototype.hasOwnProperty.call(this.recipes,kind)) return false;
       const p=this.plots[site];
-      if(p && (p.kind!==kind||p.level>=3)) return false;
+      if(p && p.kind!==kind) return false;
       this.project={site,kind};
       return true;
     }
@@ -7121,8 +7121,8 @@
       const {kind,level}=this.plots[site];
       const [name,wood,gem]=this.recipes[kind];
       const factor=level*(level+1)/4;
-      this.wood=Math.min(99,this.wood+Math.floor(wood*factor));
-      this.gems=Math.min(99,this.gems+Math.floor(gem*factor));
+      this.wood=Math.min(Number.MAX_SAFE_INTEGER,this.wood+Math.floor(wood*factor));
+      this.gems=Math.min(Number.MAX_SAFE_INTEGER,this.gems+Math.floor(gem*factor));
       this.plots[site]=null;
       this.beds=this.beds.map(v=>v===site?null:v);
       if(!this.level('garden')) { this.growth=0; this.ripe=0; }
@@ -7146,10 +7146,8 @@
         this.plan(site,order.find(k=>!this.level(k)) || (g.hunger>0.4?'garden':'home'));
       } else {
         const min=Math.min(...this.plots.map(p=>p.level));
-        if(min<3) {
-          const i=this.plots.findIndex(p=>p.level===min);
-          this.plan(i,this.plots[i].kind);
-        }
+        const i=this.plots.findIndex(p=>p.level===min);
+        this.plan(i,this.plots[i].kind);
       }
     }
     toJSON() {
@@ -7275,9 +7273,16 @@
     get findings() {
       return ['Irrigation','Isolation','Outils'];
     }
-    get harvestDelay() { return 5-this.tech[0]; }
+    get harvestDelay() { return Math.max(1,5-this.tech[0]); }
     hunger(i,g) { return i ? this.novaHunger : g.hunger; }
     // Ne jamais confondre une visite et une construction sur la même case.
+    // Les bonus biologiques ralentissent pour préserver le cycle faim/repos.
+    get restBonus(){return .035*Math.min(3,this.tech[1])+.18*(1-1/(1+Math.max(0,this.tech[1]-3)/8));}
+    get mealBonus(){
+      const extra=Math.max(0,this.tech[0]-4)+Math.max(0,this.level('garden')-3);
+      return .12*extra/(extra+10);
+    }
+    get toolBonus(){return Math.min(3,this.tech[2])+Math.floor(Math.sqrt(Math.max(0,this.tech[2]-3)));}
     decisions(g,c) {
       const [w,m]=this.cost;
       const wood=this.wood<w, gems=this.gems<m;
@@ -7303,9 +7308,9 @@
           if(home>=0 && tired>.37)add('sleep',home,.14+.58*tired);
           if(garden>=0 && this.ripe>0 && this.food<10 && !jobs.some(j=>j.action==='harvest'))
             add('harvest',garden,.38+.32/(1+this.food)+.04*this.ripe);
-          if(tower>=0 && actor.energy>.35 && this.tech.some(x=>x<3)
+          if(tower>=0 && actor.energy>.35
             && this.turn>=this.nextStudy[i] && !jobs.some(j=>j.action==='study'))
-            add('study',tower,.55+.11*actor.energy);
+            add('study',tower,.55+.11*actor.energy+Math.min(.5,.04*(this.turn-this.nextStudy[i])));
           if(this.project){
             if(!wood&&!gems)add('build',this.project.site,.78);
             else add('gather',wood&&gems?(i?7:6):wood?6:7,.58+.1*actor.energy);
@@ -7320,7 +7325,7 @@
     targets(g,c) { return this.decisions(g,c).map(j=>j.site); }
     study(i,site) {
       // Les observations du village déterminent la priorité des recherches.
-      const options=[0,1,2].filter(k=>this.tech[k]<3);
+      const options=[0,1,2].filter(k=>this.tech[k]===Math.min(...this.tech));
       if(!options.length) return '';
       const score=k=>(this.observed[k]+1)/(1+this.tech[k]);
       const k=options.sort((a,b)=>score(b)-score(a))[0];
@@ -7356,7 +7361,7 @@
             this.observed[1]+=3;
             notes.push(name+' entre au refuge '+(d+1));
           } else {
-            actor.energy=clamp(actor.energy+0.15+0.03*this.plots[d].level+0.035*this.tech[1],0,1);
+            actor.energy=clamp(actor.energy+0.15+0.24*this.plots[d].level/(7+this.plots[d].level)+this.restBonus,0,1);
             if(actor.energy>=0.92){
               this.beds[i]=null;
               notes.push(name+' se réveille');
@@ -7371,7 +7376,7 @@
         if(actor.energy<=0.4) this.observed[1]++;
         if(action==='eat') {
           this.food--;
-          hunger=clamp(hunger-0.64,0,1);
+          hunger=clamp(hunger-0.64-this.mealBonus,0,1);
           actor.energy=clamp(actor.energy+0.09,0,1);
           notes.push(name+' mange une portion');
         } else if(action==='harvest') {
@@ -7385,9 +7390,10 @@
         } else if(action==='build') workers.push(name);
         else if(action==='gather') {
           this.observed[2]++;
-          const amount=1+Math.min(3,this.level('mill'))+Math.min(3,Math.floor(this.xp[i]/15))+this.tech[2];
+          const mill=this.level('mill');
+          const amount=1+Math.min(3,mill)+Math.floor(Math.sqrt(Math.max(0,mill-3)))+Math.min(3,Math.floor(this.xp[i]/15))+this.toolBonus;
           const key=d===6?'wood':'gems';
-          const gain=Math.min(99-this[key],amount);
+          const gain=Math.min(Number.MAX_SAFE_INTEGER-this[key],amount);
           this[key]+=gain;
           notes.push(name+' +'+gain+(d===6?' bois':' cristal'));
         }
@@ -7395,7 +7401,7 @@
         const progress=action==='study' ? .48 : action==='build' ? .65 : Math.min(.7,gained*.32);
         mind.finish(jobs[i],actor,need-hunger+actor.energy-before+progress-jobs[i].spikes*.00012,false);
         if(i) this.novaHunger=hunger; else g.hunger=hunger;
-        this.xp[i]=Math.min(99999,this.xp[i]+1+(action==='study'?this.plots[d].level:0));
+        this.xp[i]=Math.min(Number.MAX_SAFE_INTEGER,this.xp[i]+1+(action==='study'?this.plots[d].level:0));
       }
       if(this.project && workers.length) {
         const [w,m]=this.cost;

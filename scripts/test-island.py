@@ -17,6 +17,16 @@ with sync_playwright() as pw:
  }""")
  assert '6 tours' in p.locator('#islandReport').text_content()
  assert '/512' in p.locator('#islandMinds').text_content()
+ p.evaluate("""() => {
+   const now = Date.now.bind(Date);
+   window.dispatchEvent(new Event('pagehide'));
+   Date.now = () => now()+5000000;
+   window.dispatchEvent(new Event('pageshow'));
+ }""")
+ p.wait_for_function("document.querySelector('#islandReport').textContent.includes('1000 tours')")
+ assert 'Améliorer au niveau' in p.locator('#islandChoices button:visible').inner_text()
+ assert 'maximum' not in p.locator('#islandProject').text_content()
+ assert int(p.locator('#islandProject').text_content().split('niveau ')[-1])>3
  p.click('#islandPause')
  p.click('#islandFullscreen')
  for w,h in [(360,780),(844,390),(320,640),(1280,720)]:

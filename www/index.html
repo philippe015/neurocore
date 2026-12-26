@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover">
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 64 64%27%3E%3Crect width=%2764%27 height=%2764%27 rx=%2714%27 fill=%27%230b0f14%27/%3E%3Crect x=%273%27 y=%273%27 width=%2758%27 height=%2758%27 rx=%2712%27 fill=%27none%27 stroke=%27%2338bdf8%27 stroke-width=%274%27/%3E%3Ctext x=%2732%27 y=%2741%27 font-family=%27monospace%27 font-size=%2724%27 font-weight=%27bold%27 fill=%27%2338bdf8%27 text-anchor=%27middle%27%3ENC%3C/text%3E%3C/svg%3E">
-<title>NeuroCore v1.24.0 — Banc d'auto-apprentissage SNN</title>
+<title>NeuroCore v1.25.0 — Banc d'auto-apprentissage SNN</title>
 <style>
   :root {
     --bg: #0b0f14;
@@ -1215,8 +1215,8 @@
       <div class="brand">
         <div class="brand-mark">NC</div>
         <div>
-          <h1>NeuroCore <span class="badge accent">SNN v1.24.0</span></h1>
-          <div class="brand-sub">SNN v1.24.0 · 512 souvenirs par compagnon · Progression en veille</div>
+          <h1>NeuroCore <span class="badge accent">SNN v1.25.0</span></h1>
+          <div class="brand-sub">SNN v1.25.0 · Île de Nova · Constructions et recherches sans plafond</div>
         </div>
       </div>
       <div class="actions">
@@ -1339,9 +1339,9 @@
               <div id="islandLog" role="status"></div>
               <details><summary>Comment développer l’île ?</summary>
                 <p>Les compagnons agissent toutes les 5 secondes quand l’île est ouverte. Ils récoltent les matériaux manquants avant de construire. Fermer l’île suspend leur travail.</p>
-                <p>Touchez un terrain puis un projet pour le rendre prioritaire. Les matériaux sont dépensés à la fin. Décochez Projets auto pour choisir vous-même le projet suivant. Chaque bâtiment reste sur son terrain et peut atteindre le niveau 3.</p>
+                <p>Touchez un terrain puis un projet pour le rendre prioritaire. Les matériaux sont dépensés à la fin. Décochez Projets auto pour choisir vous-même le projet suivant. Chaque bâtiment reste sur son terrain et peut toujours gagner un niveau. Une fois les six terrains occupés, les projets automatiques améliorent en priorité les bâtiments les moins avancés.</p>
                 <p>Le jardin produit des fruits. Chacun peut les récolter et choisir de consommer une portion du stock commun. Quand la fatigue augmente, les compagnons rentrent au refuge. Ils se couchent plus tôt la nuit. Leurs besoins restent actifs en mode manuel.</p>
-                <p>À l’observatoire, ils étudient les épisodes de faim, la fatigue et les trajets de collecte. Chaque découverte améliore un domaine du village, jusqu’au niveau 3. L’irrigation accélère la pousse, l’isolation rend le sommeil plus réparateur et les outils augmentent la collecte de bois et de cristal. L’atelier augmente aussi les récoltes. Tous les 15 XP, chaque compagnon récolte une unité supplémentaire, jusqu’à trois bonus.</p>
+                <p>À l’observatoire, ils étudient les épisodes de faim, la fatigue et les trajets de collecte. Les recherches continuent sans niveau maximal. Les compagnons privilégient les domaines les moins avancés. L’irrigation accélère la pousse puis améliore la valeur nutritive des fruits, l’isolation rend le sommeil plus réparateur et les outils augmentent la collecte de bois et de cristal. L’atelier augmente aussi les récoltes. Tous les 15 XP, chaque compagnon récolte une unité supplémentaire, jusqu’à trois bonus.</p>
               </details>
             </div>
           </div>
@@ -4006,7 +4006,7 @@ brain.importBrain(sauvegarde);</pre>
         label(active?'◆':'+',0,-2,active?'#93fffb':'#e0ffde',29);
         if(active){line(-30,0,-30,-44,'#522c36',4);poly('#ffb050',-30,-44,-6,-37,-30,-28);}
       }else{
-        const h=22+p.level*7;
+        const h=22+Math.min(3,p.level)*7;
         if(p.kind==='garden'){
           for(let j=0;j<3;j++){
             const v=j*10-13;
@@ -4019,7 +4019,7 @@ brain.importBrain(sauvegarde);</pre>
           }
         }else if(p.kind==='tower'){
           poly('#94a6dd',-19,4,-13,-h,13,-h,19,4);
-          for(let j=0;j<p.level;j++)line(-11,-9-j*10,11,-9-j*10,'#314876',5);
+          for(let j=0;j<Math.min(3,p.level);j++)line(-11,-9-j*10,11,-9-j*10,'#314876',5);
           oval(0,-h,24,19,'#9b93ff');oval(-6,-h-4,9,8,'#daffff');
           line(6,-h,31,-h-16,'#303a68',11);oval(31,-h-16,6,7,'#88ffff');
         }else{
@@ -4035,19 +4035,24 @@ brain.importBrain(sauvegarde);</pre>
             oval(0,0,5,5,'#905d46');ctx.restore();
           }
         }
-        for(let j=0;j<p.level;j++)oval((j-(p.level-1)/2)*10,13,3,3,'#ffe885');
+        if(p.level<=3){
+          for(let j=0;j<p.level;j++)oval((j-(p.level-1)/2)*10,13,3,3,'#ffe885');
+        }else{
+          oval(0,13,30,10,'#101e38');
+          label('N'+p.level,0,13,'#ffe885',p.level>=10000?10:13);
+        }
       }
       if(p?.kind==='home'){
         const inside=w.beds.map((bed,k)=>bed===i&&(k===0||c.enabled)?(k?c.name:g.name):'').filter(Boolean);
         if(inside.length){
-          oval(0,-(22+p.level*7)-31,53,14,'#12162e');
-          label(inside.join(' + ')+'  zZ',0,-(22+p.level*7)-31,'#fee6a1',15);
+          oval(0,-(22+Math.min(3,p.level)*7)-31,53,14,'#12162e');
+          label(inside.join(' + ')+'  zZ',0,-(22+Math.min(3,p.level)*7)-31,'#fee6a1',15);
           oval(-10,-8,5,7,'#ffec93');
         }
       }
       if(p?.kind==='tower'&&w.visits[0]+w.visits[1]>0){
         ctx.strokeStyle='#c4eaff';ctx.lineWidth=2;
-        ctx.beginPath();ctx.arc(0,-28-p.level*7,25+sin(t*3)*3,0,tau);ctx.stroke();
+        ctx.beginPath();ctx.arc(0,-28-Math.min(3,p.level)*7,25+sin(t*3)*3,0,tau);ctx.stroke();
       }
       label(String(i+1),0,34,'#ffffff',15);
       ctx.restore();
@@ -4171,17 +4176,17 @@ brain.importBrain(sauvegarde);</pre>
       box.textContent=actor.name+' · '+w.xp[i]+' XP\n'+status+'\nFaim '+Math.round(w.hunger(i,g)*100)+' % · Énergie '+Math.round(actor.energy*100)+' %';
       return box;
     }));
-    const gains=['Pousse en '+w.harvestDelay+' tours','Repos +'+(3.5*w.tech[1])+' pts/tour','Collecte +'+w.tech[2]];
+    const gains=['Pousse en '+w.harvestDelay+(w.harvestDelay===1?' tour':' tours')+' · Satiété '+Math.round(64+100*w.mealBonus)+' pts','Repos +'+(100*w.restBonus).toFixed(1)+' pts/tour','Collecte +'+w.toolBonus];
     $('islandScience').textContent=(w.level('tower')?'Observatoire · '+(w.visits[0]+w.visits[1])+' études':'Observatoire à construire')+'\n'+w.findings.map((name,k)=>
-      name+' '+w.tech[k]+'/3 · '+(w.tech[k]?gains[k]+' · ':'')+(w.tech[k]===3?'Max':w.research[k]+'/'+(4+2*w.tech[k])+' pts')).join('\n');
+      name+' · niv. '+w.tech[k]+' · '+gains[k]+' · '+w.research[k]+'/'+(4+2*w.tech[k])+' pts').join('\n');
     $('islandCancel').hidden=!p;
     $('islandRecycle').hidden=!plot;
-    $('islandProject').textContent=plot?w.recipes[plot.kind][0]+' · niveau '+plot.level+(plot.level===3?' · maximum':''):'Terrain libre';
+    $('islandProject').textContent=plot?w.recipes[plot.kind][0]+' · niveau '+plot.level:'Terrain libre';
     for(const btn of $('islandChoices').children){
       const k=btn.dataset.kind, [name,wood,gem,effect]=w.recipes[k], tier=(plot?.level||0)+1;
-      btn.hidden=!!plot&&(plot.kind!==k||tier>3);
+      btn.hidden=!!plot&&plot.kind!==k;
       if(btn.hidden)continue;
-      btn.textContent=(plot?'Améliorer · ':'')+name+' · '+wood*tier+' bois + '+gem*tier+' cristal';
+      btn.textContent=(plot?'Améliorer au niveau '+tier+' · ':'')+name+' · '+wood*tier+' bois + '+gem*tier+' cristal';
       btn.title=effect;
       btn.setAttribute('aria-pressed',String(p?.site===islandSelected&&p.kind===k));
     }
@@ -4264,7 +4269,7 @@ brain.importBrain(sauvegarde);</pre>
   };
   $('islandPause').onclick=()=>{islandPaused=!islandPaused;refreshIsland();};
   $('islandRecycle').onclick=()=>{
-    if(window.confirm('Démonter le bâtiment du terrain '+(islandSelected+1)+' ? La moitié des matériaux est récupérée, arrondie vers le bas (stock limité à 99). Les projets automatiques seront désactivés.')){
+    if(window.confirm('Démonter le bâtiment du terrain '+(islandSelected+1)+' ? La moitié des matériaux est récupérée, arrondie vers le bas. Les projets automatiques seront désactivés.')){
       if(engine.island.recycle(islandSelected))worldChange();
     }
   };
