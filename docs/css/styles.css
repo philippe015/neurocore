@@ -826,3 +826,15 @@ a:hover {
 .site-footer a {
   color: #7dd3fc;
 }
+
+#nouveautes .feature > * { min-width: 0; }
+.duo-preview { margin: 0; }
+.duo-preview img { width: 100%; height: auto; display: block; border: 1px solid var(--line); border-radius: 22px; }
+.voices { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.voices caption { text-align: left; font-weight: 700; margin-bottom: .45rem; }
+.voices th, .voices td { padding: .6rem .25rem; border-bottom: 1px solid var(--line); text-align: right; }
+.voices th:first-child { text-align: left; }
+.voices thead { color: #b7c8db; font-size: .85rem; }
+.voices tbody tr:first-child { color: #67e8f9; }
+.voices tbody tr:last-child { color: #d8b4fe; }
+@media(max-width: 380px) { .voices { font-size: .85rem; } }

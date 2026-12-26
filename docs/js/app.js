@@ -78,6 +78,11 @@
       "Signature APK fixe, sauvegarde externe Documents/NeuroCore/ et SAF, sérialisation STC sans perte, Porte Web.",
     "v1.15.0":
       "Vocabulaire 240 → 800, apprentissage multi-modules en promenade Porte Web, bilan d’apprentissage, rappel chat « Lui demander », encodage HTTP/meta Android.",
+    "v1.16–v1.17": "Le dialogue au micro arrive sur Android. La dictée système et la reprise de l’écoute après la parole complètent le mode ambiant.",
+    "v1.18.0": "Nova rejoint l’habitat avec sa propre mémoire et son réseau de neurones. Elle échange avec le Gremlin lorsque son ennui augmente.",
+    "v1.19.0": "Nova apparaît aux côtés du Gremlin dans les deux modes d’affichage. Le journal personnel conserve jusqu’à 120 souvenirs datés.",
+    "v1.19.1": "Les deux compagnons prennent la parole à tour de rôle. Chacun possède ses propres réglages de voix, de hauteur et de débit.",
+    "v1.19.2": "GIZEMO parle plus lentement par défaut. Le bouton « Rétablir les débits et hauteurs » conserve les voix sélectionnées.",
   };
 
   const timelineNav = document.querySelector(".timeline-nav");

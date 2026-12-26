@@ -4,8 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#080c14">
-  <meta name="description" content="NeuroCore v1.15.0 : compagnon Android propulsé par un vrai réseau de neurones impulsionnels local, créé par Philou Cyberpunk. 100 % local, sans modèle externe.">
-  <title>NeuroCore v1.15.0 — compagnon Android SNN local</title>
+  <meta name="description" content="Téléchargez NeuroCore v1.19.2 pour Android. Découvrez GIZEMO et Nova, leurs voix personnalisables, le journal et leur apprentissage neuronal local.">
+  <title>NeuroCore v1.19.2 — compagnon Android SNN local</title>
   <meta property="og:title" content="NeuroCore">
   <link rel="canonical" href="https://philippe015.github.io/neurocore/">
   <meta property="og:url" content="https://philippe015.github.io/neurocore/">
@@ -16,7 +16,7 @@
   <meta property="og:image:height" content="630">
   <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="css/styles.css">
+  <link rel="stylesheet" href="css/styles.css?v=1192">
 </head>
 <body>
   <a class="skip-link" href="#contenu">Aller au contenu</a>
@@ -52,25 +52,58 @@
       <div class="wrap hero-grid">
         <div>
           <p class="kicker">Compagnon Android · Philou Cyberpunk</p>
-          <h1>Un vrai cerveau <span>impulsionnel</span>, sur votre téléphone.</h1>
-          <p class="lead">NeuroCore v1.15.0 est un compagnon Android dont l’apprentissage repose sur un réseau de neurones impulsionnels (SNN) numérique, exécuté localement. Aucun modèle externe n’est appelé.</p>
+          <h1>GIZEMO et <span>Nova</span> sur votre téléphone.</h1>
+          <p class="lead">NeuroCore v1.19.2 réunit deux compagnons qui apprennent sur votre téléphone grâce à des réseaux de neurones impulsionnels. GIZEMO parle désormais plus lentement. Chaque voix se règle séparément.</p>
           <div class="badges" aria-label="Caractéristiques principales">
-            <span class="badge">v1.15.0</span>
+            <span class="badge">v1.19.2</span>
             <span class="badge">Android 6.0+</span>
-            <span class="badge">100 % local</span>
-            <span class="badge">0 modèle externe</span>
+            <span class="badge">Apprentissage local</span>
+            <span class="badge">Deux voix réglables</span>
             <span class="badge visit-counter" id="visit-counter" aria-live="polite" title="Compteur global sans cookie (une visite par session navigateur)">Visites…</span>
           </div>
           <div class="cta-row">
-            <a class="btn btn-primary" href="#cerveau">Découvrir le cerveau SNN</a>
-            <a class="btn btn-ghost" href="#telecharger">Télécharger l’APK</a>
+            <a class="btn btn-primary" href="https://github.com/philippe015/neurocore/releases/download/android-v1.19.2/neurocore-v1.19.2-debug.apk">Télécharger l’APK v1.19.2</a>
+            <a class="btn btn-ghost" href="#nouveautes">Voir les nouveautés</a>
           </div>
-          <p class="hero-note">Le dépôt GitHub <strong>philippe015/neurocore</strong> est public : l’APK v1.15.0 se télécharge directement, sans connexion.</p>
+          <p class="hero-note">4,35 Mo · Android 6.0 ou ultérieur · Sans compte GitHub</p>
         </div>
         <figure class="canvas-card">
           <canvas id="neural-canvas" width="640" height="420" aria-label="Visualisation illustrative d’impulsions neuronales. Cliquez ou survolez pour déclencher des impulsions."></canvas>
           <figcaption class="canvas-caption">Visualisation illustrative d’impulsions neuronales</figcaption>
         </figure>
+      </div>
+    </section>
+    <section class="section" id="nouveautes">
+      <div class="wrap">
+        <div class="feature">
+          <div class="feature-copy">
+            <p class="kicker">Nouveautés · v1.19.2</p>
+            <h2>Deux compagnons, deux voix</h2>
+            <p>Dans l’habitat, Nova accompagne GIZEMO et lui répond à tour de rôle. Ouvrez le panneau du compagnon et touchez <strong>Activer et tester les deux voix</strong> pour les écouter.</p>
+            <table class="voices">
+              <caption>Réglages par défaut</caption>
+              <thead><tr><th scope="col">Compagnon</th><th scope="col">Débit</th><th scope="col">Hauteur</th></tr></thead>
+              <tbody><tr><th scope="row">GIZEMO</th><td>0,80</td><td>1,05</td></tr>
+              <tr><th scope="row">Nova</th><td>1,00</td><td>1,38</td></tr></tbody>
+            </table>
+            <p>La mise à jour remplace les anciennes valeurs par défaut et conserve les autres réglages. Pour retrouver ces valeurs sans changer de voix, touchez <strong>Rétablir les débits et hauteurs</strong>.</p>
+            <p>Les voix disponibles dépendent du moteur Android. Même avec une seule voix française, vous pouvez différencier les deux compagnons en ajustant leur débit et leur hauteur.</p>
+          </div>
+          <figure class="duo-preview">
+            <img src="images/duo-v1192.png" width="780" height="600" alt="GIZEMO en bleu et Nova en violet dans l’habitat, reliés pendant leur échange.">
+            <figcaption class="shot-caption">Aperçu de l’habitat généré avec le moteur graphique de la v1.19.2.</figcaption>
+          </figure>
+        </div>
+        <div class="grid-2">
+          <article class="card"><h3>Un journal de 120 souvenirs</h3>
+            <p>Au clavier, écrivez « Retiens que Nova a appris un mot », puis « Rappelle-moi Nova » ou « Mes souvenirs d’hier ». Pour remonter dans le temps, demandez « Et avant ? ».</p>
+            <p>Les notes sont incluses dans les sauvegardes. Une suppression ne modifie pas les copies déjà exportées.</p>
+          </article>
+          <article class="card"><h3>Microphone et confidentialité</h3>
+            <p>Le micro est désactivé au démarrage. L’écoute ambiante réagit au volume sonore. En mode dialogue, la transcription peut utiliser un service en ligne selon le moteur Android choisi.</p>
+            <p>Le réseau neuronal fonctionne sur le téléphone. La Porte Web accède à Internet pour lire les pages demandées.</p>
+          </article>
+        </div>
       </div>
     </section>
 
@@ -92,13 +125,14 @@
             <p>STDP triplet, méta-plasticité BCM, R-STDP à double trace d’éligibilité (<code>e</code>, <code>eSlow</code>) et capture synaptique STC (<code>w</code>, <code>wBase</code>, <code>consol</code>, <code>tag</code>, <code>eSlow</code>), consolidée au sommeil.</p>
           </article>
           <article class="card">
-            <h3>Cinq modules intégrés</h3>
+            <h3>Modules du moteur</h3>
             <ul>
-              <li><strong>SequenceLearner</strong> — vocabulaire 800 mots, 12 000 synapses max</li>
+              <li><strong>SequenceLearner</strong> — 2 000 mots et 24 000 synapses par défaut</li>
               <li><strong>PatternLearner</strong> — 12×12 WTA + STDP</li>
               <li><strong>AnomalyDetector</strong> — surprise / noradrénaline</li>
               <li><strong>AutonomousAgent</strong> — R-STDP en boucle fermée</li>
-              <li><strong>GremlinCreature</strong> — émotions, énergie, faim, mémoire de travail, dialogue 240 paires Q→R</li>
+              <li><strong>GremlinCreature</strong> — émotions, mémoire de travail et jusqu’à 600 paires de questions et réponses</li>
+              <li><strong>CompanionGremlin</strong> — Nova, avec sa propre mémoire et son réseau neuronal</li>
             </ul>
           </article>
         </div>
@@ -131,9 +165,9 @@
     <section class="section" id="capacites">
       <div class="wrap">
         <div class="section-head">
-          <p class="kicker">NeuroCore v1.15.0</p>
+          <p class="kicker">NeuroCore v1.19.2</p>
           <h2>Les grandes capacités</h2>
-          <p>Chaque capture ci-dessous est un écran réel de l’application. Les légendes décrivent uniquement ce qui a été observé.</p>
+          <p>Les captures présentent les fonctions de NeuroCore au fil des versions. Certaines montrent une interface antérieure.</p>
         </div>
 
         <article class="feature">
@@ -380,7 +414,7 @@
       <div class="wrap">
         <div class="section-head">
           <p class="kicker">Explorateur</p>
-          <h2>De v1.0 à v1.15.0</h2>
+          <h2>De v1.0 à v1.19.2</h2>
           <p>Choisissez une étape pour lire ce qui a réellement été ajouté.</p>
         </div>
         <div class="timeline card">
@@ -393,11 +427,16 @@
             <button type="button" role="tab" data-version="v1.12" aria-selected="false">v1.12</button>
             <button type="button" role="tab" data-version="v1.13" aria-selected="false">v1.13</button>
             <button type="button" role="tab" data-version="v1.14" aria-selected="false">v1.14</button>
-            <button type="button" role="tab" data-version="v1.15.0" aria-selected="true">v1.15.0</button>
+            <button type="button" role="tab" data-version="v1.15.0" aria-selected="false">v1.15.0</button>
+            <button type="button" role="tab" data-version="v1.16–v1.17" aria-selected="false">v1.16–v1.17</button>
+            <button type="button" role="tab" data-version="v1.18.0" aria-selected="false">v1.18.0</button>
+            <button type="button" role="tab" data-version="v1.19.0" aria-selected="false">v1.19.0</button>
+            <button type="button" role="tab" data-version="v1.19.1" aria-selected="false">v1.19.1</button>
+            <button type="button" role="tab" data-version="v1.19.2" aria-selected="true">v1.19.2</button>
           </div>
           <div class="timeline-panel" role="tabpanel">
-            <h3 data-timeline-title>v1.15.0</h3>
-            <p data-timeline-text>Vocabulaire 240 → 800, apprentissage multi-modules en promenade Porte Web, bilan d’apprentissage, rappel chat « Lui demander », encodage HTTP/meta Android.</p>
+            <h3 data-timeline-title>v1.19.2</h3>
+            <p data-timeline-text>GIZEMO parle plus lentement par défaut. Le bouton « Rétablir les débits et hauteurs » conserve les voix sélectionnées.</p>
           </div>
         </div>
       </div>
@@ -408,7 +447,8 @@
         <div class="section-head">
           <p class="kicker">Qualité et transparence</p>
           <h2>Fiche technique et téléchargement</h2>
-          <p>Les informations ci-dessous correspondent à la version Android v1.15.0 vérifiée. Aucun compteur d’utilisateurs, aucun témoignage.</p>
+          <p>NeuroCore v1.19.2 est disponible pour Android. Si vous avez déjà installé une version signée avec la même clé, ouvrez l’APK et choisissez « Mettre à jour ».</p>
+          <div class="cta-row"><a class="btn btn-primary" href="https://github.com/philippe015/neurocore/releases/download/android-v1.19.2/neurocore-v1.19.2-debug.apk">Télécharger l’APK · 4,35 Mo</a></div>
         </div>
 
         <div class="tech-grid">
@@ -421,7 +461,7 @@
           <article class="card tech-item">
             <dl>
               <dt>Version</dt>
-              <dd>versionName 1.15.0 · versionCode 16</dd>
+              <dd>versionName 1.19.2 · versionCode 26</dd>
             </dl>
           </article>
           <article class="card tech-item">
@@ -433,7 +473,7 @@
           <article class="card tech-item">
             <dl>
               <dt>Taille APK</dt>
-              <dd>4,10 Mo</dd>
+              <dd>4,35 Mo</dd>
             </dl>
           </article>
           <article class="card tech-item">
@@ -445,7 +485,7 @@
           <article class="card tech-item">
             <dl>
               <dt>Banc neuronal</dt>
-              <dd>node bench.js · 22/22</dd>
+              <dd>node bench.js · 32/32</dd>
             </dl>
           </article>
         </div>
@@ -454,8 +494,8 @@
           <article class="card">
             <h3>Vérifications automatisées</h3>
             <ul>
-              <li><code>node bench.js</code> : 22/22</li>
-              <li>Playwright portrait 390×844, paysage 844×390, bureau 1280×800</li>
+              <li>32 tests réussis avec <code>node bench.js</code></li>
+              <li>APK téléchargé après publication et comparé au fichier signé</li>
               <li><code>aapt</code> et <code>apksigner</code> OK en CI GitHub Actions</li>
             </ul>
           </article>
@@ -470,11 +510,12 @@
         </article>
 
         <article class="card" style="margin-top: 16px;">
-          <h3>Liens de la version android-v1.15.0</h3>
-          <p class="muted">Le dépôt GitHub <strong>philippe015/neurocore</strong> est public : l’APK v1.15.0 se télécharge directement, sans connexion.</p>
+          <h3>Liens de la version android-v1.19.2</h3>
+          <p class="muted">Téléchargement direct depuis GitHub, sans compte.</p>
           <div class="download-links">
-            <a href="https://github.com/philippe015/neurocore/releases/download/android-v1.15.0/neurocore-v1.15.0-debug.apk" rel="noopener noreferrer">Télécharger neurocore-v1.15.0-debug.apk <span aria-hidden="true">↗</span></a>
-            <a href="https://github.com/philippe015/neurocore/releases/tag/android-v1.15.0" rel="noopener noreferrer">Release android-v1.15.0 <span aria-hidden="true">↗</span></a>
+            <a href="https://github.com/philippe015/neurocore/releases/download/android-v1.19.2/neurocore-v1.19.2-debug.apk" rel="noopener noreferrer">Télécharger neurocore-v1.19.2-debug.apk <span aria-hidden="true">↗</span></a>
+            <a href="https://github.com/philippe015/neurocore/releases/tag/android-v1.19.2" rel="noopener noreferrer">Release android-v1.19.2 <span aria-hidden="true">↗</span></a>
+            <a href="https://github.com/philippe015/neurocore/releases/download/android-v1.19.2/neurocore-v1.19.2-debug.apk.sha256">Empreinte SHA-256 de l’APK ↗</a>
             <a href="https://github.com/philippe015/neurocore" rel="noopener noreferrer">Dépôt GitHub philippe015/neurocore <span aria-hidden="true">↗</span></a>
           </div>
         </article>
@@ -484,7 +525,7 @@
 
   <footer class="site-footer">
     <div class="wrap">
-      <p>NeuroCore v1.15.0 — créé par Philou Cyberpunk.</p>
+      <p>NeuroCore v1.19.2 — créé par Philou Cyberpunk.</p>
       <p>Site de présentation. Aucun cookie, aucun formulaire d’envoi. Le compteur de visites utilise l’API publique Abacus (<a href="https://abacus.jasoncameron.dev" rel="noopener noreferrer">abacus.jasoncameron.dev</a>), sans cookie : une visite par session navigateur.</p>
     </div>
   </footer>
@@ -503,6 +544,6 @@
     </div>
   </dialog>
 
-  <script src="js/app.js"></script>
+  <script src="js/app.js?v=1192"></script>
 </body>
 </html>
