@@ -3030,8 +3030,40 @@ test7().then(async () => {
   await test27();
   await test28();
   await test29();
+  {
+    const engine = new NeuroCoreEngine();
+    const g = engine.gremlin;
+    const now = new Date(2026, 2, 30, 12).getTime();
+    const ask = (txt, date = now) => g.journalCommand(txt, true, date);
+    assert.strictEqual(ask('Bonjour'), null);
+    g.journalCommand('Retiens que privé', false);
+    assert.strictEqual(g.episodes.length, 0);
+    ask('Retiens que SSIAP école', new Date(2026, 2, 29, 11).getTime());
+    ask('Retiens que SSIAP oral');
+    ask('Retiens que SSIAP oral');
+    assert.strictEqual(g.episodes.length, 2);
+    assert.match(ask('Mes souvenirs d’hier'), /école/);
+    assert.match(ask('Rappelle-moi le SSIAP'), /oral/);
+    assert.match(ask('Et avant ?'), /école/);
+    ask('Corrige le dernier souvenir : SSIAP écrit');
+    assert.match(ask('Mes souvenirs aujourd’hui'), /écrit/);
+    assert.match(ask('Rappelle-moi ecole'), /école/);
+    assert.match(ask('Mes souvenirs sur Paris'), /Aucun/);
+    const saved = JSON.parse(engine.exportBrain());
+    engine.importBrain(saved);
+    assert.deepStrictEqual(engine.gremlin.episodes, g.episodes);
+    assert(engine.gremlin.forgetEpisode(0));
+    assert(!engine.exportBrain().includes('SSIAP écrit'));
+    delete saved.gremlin.episodes;
+    engine.importBrain(saved);
+    assert.strictEqual(engine.gremlin.episodes.length, 0);
+    for (let i=0; i<125; i++) engine.gremlin.journalCommand('Retiens que test ' + i);
+    assert.strictEqual(engine.gremlin.episodes.length, 120);
+    assert.strictEqual(engine.gremlin.episodes[119].text, 'test 5');
+    check('Journal personnel : rappel, correction, limites, effacement et migration', true);
+  }
   console.log('====================================================================');
-  console.log('  RÉSULTAT GLOBAL : ' + (allPassed ? 'TOUS LES BENCHMARKS RÉUSSIS (29/29)' : 'CERTAINS TESTS ONT ÉCHOUÉ'));
+  console.log('  RÉSULTAT GLOBAL : ' + (allPassed ? 'TOUS LES BENCHMARKS RÉUSSIS (30/30)' : 'CERTAINS TESTS ONT ÉCHOUÉ'));
   console.log('====================================================================');
   process.exit(allPassed ? 0 : 1);
 }).catch((e) => {

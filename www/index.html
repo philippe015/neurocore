@@ -1320,6 +1320,14 @@
         </div>
         <label class="check-tap hint" style="margin-top:-2px;"><input id="chkGremlinLearnTalk" type="checkbox" checked><span>Apprendre ce que je lui dis (STDP)</span></label>
 
+        <div id="journalReply" role="status" style="color:#67e8f9;overflow-wrap:anywhere"></div>
+        <details id="journalPanel" class="mic-card">
+          <summary style="cursor:pointer;color:#67e8f9">Journal personnel · <span id="journalCount"></span></summary>
+          <p class="hint">Écris « Retiens que je révise le SSIAP » puis « Rappelle-moi le SSIAP », « Mes souvenirs d’hier » ou « Et avant ? ». Pour modifier la dernière note, écris « Corrige le dernier souvenir : … ».</p>
+          <p class="hint">120 notes maximum, 300 caractères chacune. Les plus anciennes sont remplacées. Le journal est inclus dans les sauvegardes. Une suppression ne modifie pas les copies déjà exportées.</p>
+          <div id="journalList" style="max-height:300px;overflow:auto;overflow-wrap:anywhere"></div>
+        </details>
+
         <div class="mic-card" id="gremlinMicCard" aria-label="Écoute par le microphone">
           <div class="mic-head">
             <button class="btn btn-sm btn-primary" id="btnGremlinMicToggle" type="button" aria-pressed="false">🎙️ Écouter</button>
@@ -2147,6 +2155,7 @@ brain.importBrain(sauvegarde);</pre>
         <input id="fsChatInput" type="text" placeholder="Parler au Gremlin…" autocomplete="off">
         <button class="fs-btn" id="btnFsChatSend" type="button">Envoyer</button>
         <button class="fs-btn" id="btnFsTeachToggle" type="button" title="Apprendre une réponse Q→R">🎓</button>
+        <div role="status" id="fsJournalReply" style="flex:0 0 100%;max-height:24vh;overflow:auto;overflow-wrap:anywhere;color:#67e8f9"></div>
         <div class="fs-teach-row" id="fsTeachRow">
           <input id="fsTeachQ" type="text" placeholder="Quand je dis…">
           <input id="fsTeachA" type="text" placeholder="Réponds…">
@@ -3273,6 +3282,7 @@ brain.importBrain(sauvegarde);</pre>
   }
 
   function renderGremlinStats() {
+    if (journalOwner !== engine.gremlin) refreshJournal();
     if (!engine.gremlin) return;
     const g = engine.gremlin.getState();
     const b = g.brain;
@@ -4395,11 +4405,56 @@ brain.importBrain(sauvegarde);</pre>
     }
   }
 
+  var journalOwner;
+  function refreshJournal() {
+    const g = engine.gremlin;
+    if (journalOwner !== g) {
+      journalOwner = g;
+      $('journalReply').textContent = $('fsJournalReply').textContent = '';
+      $('journalPanel').open = false;
+    }
+    $('journalCount').textContent = g.episodes.length + ' / 120';
+    const list = $('journalList');
+    list.textContent = '';
+    if (!$('journalPanel').open) return;
+    g.episodes.forEach((e, i) => {
+      const row = document.createElement('p');
+      row.textContent = new Date(e.ts).toLocaleString('fr-FR') + ' · Clavier · ' + e.text + ' ';
+      const del = document.createElement('button');
+      del.type = 'button';
+      del.className = 'btn btn-sm';
+      del.textContent = 'Effacer';
+      del.onclick = () => {
+        if (engine.gremlin !== g || g.episodes[i] !== e || !confirm('Effacer ce souvenir du journal ?')) return;
+        g.forgetEpisode(i);
+        $('journalReply').textContent = $('fsJournalReply').textContent = '';
+        refreshJournal();
+        scheduleAutoSave();
+      };
+      row.appendChild(del);
+      list.appendChild(row);
+    });
+  }
+  $('journalPanel').addEventListener('toggle', refreshJournal);
+  function handleJournal(inp, learn) {
+    const answer = engine.gremlin.journalCommand(inp.value, learn);
+    $('journalReply').textContent = $('fsJournalReply').textContent = '';
+    if (answer === null) {
+      engine.gremlin.journalCursor = null;
+      return false;
+    }
+    refreshJournal();
+    $(inp.id === 'fsChatInput' ? 'fsJournalReply' : 'journalReply').textContent = answer;
+    inp.value = '';
+    scheduleAutoSave();
+    return true;
+  }
   function runGremlinTalk() {
     const inp = $('gremlinTalkInput');
     const txt = inp.value.trim();
     if (!txt) return;
     const learnOpt = $('chkGremlinLearnTalk') ? $('chkGremlinLearnTalk').checked : true;
+    if (handleJournal(inp, learnOpt)) return;
     const res = engine.gremlin.converse(txt, { learn: learnOpt });
     inp.value = '';
     spawnGremlinFloater('♪', gremlinSmoothPos.x, gremlinSmoothPos.y - 0.16, '#38bdf8');
@@ -5798,6 +5853,7 @@ brain.importBrain(sauvegarde);</pre>
     const txt = inp.value.trim();
     if (!txt) return;
     const learnOpt = $('chkGremlinLearnTalk') ? $('chkGremlinLearnTalk').checked : true;
+    if (handleJournal(inp, learnOpt)) return;
     const res = engine.gremlin.converse(txt, { learn: learnOpt });
     inp.value = '';
     renderGremlinStats();

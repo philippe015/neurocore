@@ -22,7 +22,7 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
 
-  const VERSION = '1.18.0';
+  const VERSION = '1.19.0';
   function round4(v) { return typeof v === 'number' && Number.isFinite(v) ? Math.round(v * 10000) / 10000 : 0; }
 
   function clamp(v, lo, hi) {
@@ -3467,6 +3467,11 @@
       this.userName = (o.userName !== undefined && o.userName !== null)
         ? String(o.userName).trim().slice(0, 32)
         : 'Philou';
+      this.episodes = Array.isArray(o.episodes) ? o.episodes.filter(e =>
+        e && typeof e.text === 'string' && e.text.trim() && e.text.length <= 300 &&
+        Number.isSafeInteger(e.ts) && e.ts >= 0 && e.ts <= 8640000000000000
+      ).slice(0, 120).map(e => ({ text: e.text, ts: e.ts, source: 'clavier' })) : [];
+      this.journalCursor = null;
       this.dialogueMemory = Array.isArray(o.dialogueMemory)
         ? o.dialogueMemory.slice(0, 600).map((it, idx) => {
             if (Array.isArray(it)) {
@@ -4499,6 +4504,65 @@
      * - Génère une réponse 100 % issue des synapses apprises (SequenceLearner + contexte réel SNN)
      * - Journalise dans speechHistory (borné à 16 échanges)
      */
+    // Journal personnel. Seuls les deux champs de saisie manuelle appellent cette méthode.
+    journalCommand(input, learn = true, now = Date.now()) {
+      const raw = String(input).trim();
+      const norm = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+        .replace(/[^a-z0-9]+/g, ' ').trim();
+      const cmd = norm(raw);
+      const save = raw.match(/^(?:retiens que|souviens-toi que|note que|corrige le dernier souvenir)\s*[: ]\s*(.+)$/i);
+      if (save) {
+        if (!learn) return 'Active l’apprentissage pour enregistrer un souvenir.';
+        const correction = cmd.startsWith('corrige ');
+        const value = save[1].trim();
+        if (!value || value.length > 300) return 'Saisis entre 1 et 300 caractères.';
+        const last = this.episodes[0];
+        if (correction && !last) return 'Aucun souvenir à corriger.';
+        if (last && last.text === value && this._journalDay(last.ts) === this._journalDay(now))
+          return 'Déjà enregistré aujourd’hui.';
+        if (correction) this.episodes.shift();
+        this.episodes.unshift({ text: value, ts: correction ? last.ts : now, source: 'clavier' });
+        this.episodes.length = Math.min(120, this.episodes.length);
+        this.journalCursor = null;
+        return correction ? 'Dernier souvenir corrigé.' : 'Souvenir enregistré.';
+      }
+      let hits;
+      if (cmd === 'et avant' || cmd === 'souvenir precedent') {
+        if (!this.journalCursor) return null;
+        hits = this.journalCursor.slice(1);
+      } else {
+        const match = cmd.match(/^(?:mes souvenirs|rappelle moi|tu te souviens|que t ai je dit|de quoi te souviens tu)(?: (.*))?$/);
+        if (!match) return null;
+        let topic = (match[1] || '').replace(/^(?:ce que je t ai dit|mes souvenirs)\b/, '').trim();
+        const yesterday = new Date(now);
+        yesterday.setDate(yesterday.getDate() - 1);
+        const day = /\bhier\b/.test(topic) ? this._journalDay(yesterday)
+          : /\baujourd hui\b/.test(topic) ? this._journalDay(now) : null;
+        const words = topic.replace(/\b(?:hier|aujourd hui|a propos de|sur|de|du|des|d|le|la|les|l|mon|ma|mes)\b/g, ' ').split(/\s+/).filter(Boolean);
+        hits = this.episodes.filter(e => {
+          if (day && this._journalDay(e.ts) !== day) return false;
+          const tokens = norm(e.text).split(' ');
+          return words.every(w => tokens.includes(w));
+        });
+      }
+      this.journalCursor = hits;
+      if (!hits.length) return 'Aucun autre souvenir correspondant.';
+      const e = hits[0];
+      return new Date(e.ts).toLocaleString('fr-FR') + ' · Clavier · « ' + e.text + ' »' +
+        (hits.length > 1 ? ' · Écris « Et avant ? » pour continuer.' : '');
+    }
+
+    _journalDay(ts) {
+      return new Date(ts).toDateString();
+    }
+
+    forgetEpisode(index) {
+      if (!Number.isInteger(index) || index < 0 || index >= this.episodes.length) return false;
+      this.episodes.splice(index, 1);
+      this.journalCursor = null;
+      return true;
+    }
+
     converse(userText, opts) {
       const o = opts || {};
       const raw = String(userText || '').trim();
@@ -5386,6 +5450,7 @@
         starterLoaded: this.starterLoaded,
         userName: this.userName,
         habitatTheme: this.habitatTheme,
+        episodes: this.episodes.map(e => ({ ...e })),
         dialogueMemory: this.dialogueMemory.slice(0, 600).map(it => [it.q, it.a, round4(it.weight), it.uses || 0, it.source || 'user', it.ts || 0])
       };
     }
