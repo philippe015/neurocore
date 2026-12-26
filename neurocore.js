@@ -22,7 +22,7 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
 
-  const VERSION = '1.21.0';
+  const VERSION = '1.22.0';
   function round4(v) { return typeof v === 'number' && Number.isFinite(v) ? Math.round(v * 10000) / 10000 : 0; }
 
   function clamp(v, lo, hi) {
@@ -1174,7 +1174,7 @@
   class SequenceLearner {
     constructor(opts) {
       const o = opts || {};
-      this.maxVocab = o.maxVocab || 2000;
+      this.maxVocab = o.maxVocab || 6000;
       this.evictedCount = 0;
       this._touchSeq = 0;
       this.stepTicks = o.stepTicks || 5; // 5 ticks entre deux tokens consécutifs
@@ -1191,7 +1191,7 @@
         tauMinus: 6.0,
         wMax: 0.75,
         maxDelay: 10,
-        maxSynapses: o.maxSynapses || 24000,
+        maxSynapses: o.maxSynapses || 72000,
         pruneThreshold: 0.02,
         pruneMinAge: 80,
         sproutThreshold: 0.2,
@@ -1930,12 +1930,12 @@
 
     static fromJSON(data) {
       const sl = new SequenceLearner({
-        maxVocab: Math.max(Number(data.maxVocab) || 0, 2000),
+        maxVocab: Math.max(Number(data.maxVocab) || 0, 6000),
         stepTicks: data.stepTicks,
-        maxSynapses: 24000
+        maxSynapses: 72000
       });
       sl.net = SpikingNetwork.fromJSON(data.net);
-      sl.net.maxSynapses = Math.max(Number(sl.net.maxSynapses) || 0, 24000);
+      sl.net.maxSynapses = Math.max(Number(sl.net.maxSynapses) || 0, 72000);
       sl.inhibId = data.inhibId;
       sl.idToToken = (data.idToToken || []).map(e => ({
         token: e.token,
@@ -3453,7 +3453,7 @@
         : 'Bonjour ! Mes 5 lobes SNN sont prêts : parle-moi, montre-moi une forme, teste ma vigilance ou fais-moi lire le web !';
       this.sleepCycles = o.sleepCycles || 0;
       this.workingMemory = Array.isArray(o.workingMemory)
-        ? o.workingMemory.slice(0, 10).map(item => ({
+        ? o.workingMemory.slice(0, 24).map(item => ({
             label: String(item.label || '').slice(0, 48),
             kind: String(item.kind || 'chat'),
             weight: clamp(Number(item.weight || 0.5), 0.05, 1.0),
@@ -3470,10 +3470,10 @@
       this.episodes = Array.isArray(o.episodes) ? o.episodes.filter(e =>
         e && typeof e.text === 'string' && e.text.trim() && e.text.length <= 300 &&
         Number.isSafeInteger(e.ts) && e.ts >= 0 && e.ts <= 8640000000000000
-      ).slice(0, 120).map(e => ({ text: e.text, ts: e.ts, source: 'clavier' })) : [];
+      ).slice(0, 500).map(e => ({ text: e.text, ts: e.ts, source: 'clavier' })) : [];
       this.journalCursor = null;
       this.dialogueMemory = Array.isArray(o.dialogueMemory)
-        ? o.dialogueMemory.slice(0, 600).map((it, idx) => {
+        ? o.dialogueMemory.slice(0, 1500).map((it, idx) => {
             if (Array.isArray(it)) {
               const q = String(it[0] || '').slice(0, 140);
               const a = String(it[1] || '').slice(0, 220);
@@ -3841,7 +3841,7 @@
         this.workingMemory.unshift({ label: clean, kind: kind || 'chat', weight: w, ts: Date.now() });
       }
       this.workingMemory.sort((a, b) => b.weight - a.weight || b.ts - a.ts);
-      if (this.workingMemory.length > 10) this.workingMemory.length = 10;
+      if (this.workingMemory.length > 24) this.workingMemory.length = 24;
       return this.workingMemory[0];
     }
 
@@ -4163,13 +4163,13 @@
           ts: Date.now()
         };
         this.dialogueMemory.unshift(entry);
-        if (this.dialogueMemory.length > 600) {
+        if (this.dialogueMemory.length > 1500) {
           this.dialogueMemory.sort((x, y) => {
             const px = (x.source === 'user' || x.source === 'correction') ? 4.0 : (x.source === 'starter' ? 2.5 : (x.weight > 1.2 ? 2.0 : 0));
             const py = (y.source === 'user' || y.source === 'correction') ? 4.0 : (y.source === 'starter' ? 2.5 : (y.weight > 1.2 ? 2.0 : 0));
             return (py + y.weight + y.uses * 0.12) - (px + x.weight + x.uses * 0.12);
           });
-          this.dialogueMemory.length = 600;
+          this.dialogueMemory.length = 1500;
         }
       }
 
@@ -4250,13 +4250,13 @@
         saved = entry;
       }
 
-      if (this.dialogueMemory.length > 600) {
+      if (this.dialogueMemory.length > 1500) {
         this.dialogueMemory.sort((x, y) => {
           const px = (x.source === 'user' || x.source === 'correction') ? 4.0 : (x.source === 'starter' ? 2.5 : (x.weight > 1.2 ? 2.0 : 0));
           const py = (y.source === 'user' || y.source === 'correction') ? 4.0 : (y.source === 'starter' ? 2.5 : (y.weight > 1.2 ? 2.0 : 0));
           return (py + y.weight + y.uses * 0.12) - (px + x.weight + x.uses * 0.12);
         });
-        this.dialogueMemory.length = 600;
+        this.dialogueMemory.length = 1500;
       }
       return saved;
     }
@@ -4511,6 +4511,10 @@
       const norm = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
         .replace(/[^a-z0-9]+/g, ' ').trim();
       const cmd = norm(raw);
+      if(/^ordinateur(?: |$)/.test(cmd)) {
+        const found=this.engine.island.recallOnline(cmd.slice(10).trim());
+        return found ? found.title+' · '+found.answer+' — '+found.url : 'Aucune fiche correspondante dans l’ordinateur.';
+      }
       const save = raw.match(/^(?:retiens que|souviens-toi que|note que|corrige le dernier souvenir)\s*[: ]\s*(.+)$/i);
       if (save) {
         if (!learn) return 'Active l’apprentissage pour enregistrer un souvenir.';
@@ -4523,7 +4527,7 @@
           return 'Déjà enregistré aujourd’hui.';
         if (correction) this.episodes.shift();
         this.episodes.unshift({ text: value, ts: correction ? last.ts : now, source: 'clavier' });
-        this.episodes.length = Math.min(120, this.episodes.length);
+        this.episodes.length = Math.min(500, this.episodes.length);
         this.journalCursor = null;
         return correction ? 'Dernier souvenir corrigé.' : 'Souvenir enregistré.';
       }
@@ -5386,7 +5390,7 @@
         synapticHealth: this.engine.getSynapticHealth(),
         userName: this.userName,
         dialoguePairs: this.dialogueMemory.length,
-        maxDialogues: 600,
+        maxDialogues: 1500,
         fastLearn: this.fastLearn,
         starterLoaded: this.starterLoaded,
         habitatTheme: this.habitatTheme,
@@ -5452,7 +5456,7 @@
         userName: this.userName,
         habitatTheme: this.habitatTheme,
         episodes: this.episodes.map(e => ({ ...e })),
-        dialogueMemory: this.dialogueMemory.slice(0, 600).map(it => [it.q, it.a, round4(it.weight), it.uses || 0, it.source || 'user', it.ts || 0])
+        dialogueMemory: this.dialogueMemory.slice(0, 1500).map(it => [it.q, it.a, round4(it.weight), it.uses || 0, it.source || 'user', it.ts || 0])
       };
     }
 
@@ -6592,10 +6596,11 @@
       this.voiceURI = String(o.voiceURI || '').slice(0,160);
       this.pitch = o.pitch !== undefined ? clamp(Number(o.pitch) || 1.38, 0.7, 1.8) : 1.38;
       this.rate = o.rate !== undefined ? clamp(Number(o.rate) || 1.0, 0.7, 1.5) : 1.0;
-      this.maxVocab = clamp(Number(o.maxVocab) || 400, 80, 800);
-      this.maxSynapses = clamp(Number(o.maxSynapses) || 4500, 500, 10000);
-      this.maxDialogues = clamp(Number(o.maxDialogues) || 120, 20, 300);
-      this.maxExchanges = clamp(Number(o.maxExchanges) || 20, 5, 40);
+      this.maxVocab = clamp(Number(o.maxVocab) || 2000, 80, 4000);
+      this.maxSynapses = clamp(Number(o.maxSynapses) || 24000, 500, 48000);
+      this.maxDialogues = clamp(Number(o.maxDialogues) || 500, 20, 1000);
+      this.maxExchanges = clamp(Number(o.maxExchanges) || 60, 5, 100);
+      this.hasResearch = !!o.hasResearch;
       this.boredomIdleMs = clamp(Number(o.boredomIdleMs) || 50000, 10000, 300000);
       this.cooldownMs = clamp(Number(o.cooldownMs) || 45000, 5000, 300000);
 
@@ -6901,6 +6906,7 @@
     }
 
     resetMemory() {
+      this.hasResearch=false;
       this.sequence = new SequenceLearner({
         seed: ((this.engine && this.engine.seed) || 2026) + 777 + Math.floor(Math.random() * 1000),
         maxVocab: this.maxVocab,
@@ -6964,15 +6970,18 @@
         exchangeCount: this.exchangeCount,
         lastExchangeAt: this.lastExchangeAt,
         lastUserActivityAt: this.lastUserActivityAt,
-        starterSeeded: (this.exchangeCount > 0 || this.dialogueMemory.length > 0) ? this.starterSeeded : false,
+        ...(this.hasResearch ? {hasResearch:true} : {}),
+        starterSeeded: (this.hasResearch || this.exchangeCount > 0 || this.dialogueMemory.length > 0) ? this.starterSeeded : false,
         _promptCursor: this._promptCursor,
-        sequence: (this.exchangeCount > 0 || this.dialogueMemory.length > 0) ? this.sequence.toJSON() : null,
+        sequence: (this.hasResearch || this.exchangeCount > 0 || this.dialogueMemory.length > 0) ? this.sequence.toJSON() : null,
         dialogueMemory: this.dialogueMemory.slice(-this.maxDialogues),
         exchanges: this.exchanges.slice(-this.maxExchanges)
       };
     }
 
     static fromJSON(engine, data) {
+      if(data) data={...data,maxVocab:Math.max(data.maxVocab||0,2000),maxSynapses:Math.max(data.maxSynapses||0,24000),
+        maxDialogues:Math.max(data.maxDialogues||0,500),maxExchanges:Math.max(data.maxExchanges||0,60)};
       if (data && !(data.voiceProfileVersion >= 2) && data.rate === 1.04) data = {...data, rate:1};
       return new CompanionGremlin(engine, data && !data.voiceProfileVersion ? {...data, voiceEnabled:true, pitch:data.pitch === 1.24 ? 1.38 : data.pitch} : data || {});
     }
@@ -6994,6 +7003,9 @@
         return p && ['home','garden','mill','tower'].includes(p.kind) && int(p.level,3)
           ? {kind:p.kind,level:int(p.level,3)} : null;
       });
+      this.library=Array.isArray(o.library)?o.library.slice(0,200).filter(r=>r && typeof r.title==='string'&&typeof r.question==='string'&&typeof r.answer==='string'&&validatePublicUrl(r.url).ok)
+        .map(r=>({...r,extra:r.extra&&typeof r.extra.answer==='string'&&validatePublicUrl(r.extra.url).ok?r.extra:null})):[];
+      Object.defineProperty(this,'terminalUser',{value:null,writable:true});
       this.food=int(o.food,12);
       this.ripe=this.level('garden')?int(o.ripe,6):0;
       this.growth=int(o.growth,4);
@@ -7063,6 +7075,7 @@
     toJSON() {
       // Ne pas alourdir les anciennes sauvegardes avant la première visite.
       const saved={...this};
+      if(!this.library.length) delete saved.library;
       for(const field of ['observed','research','tech','nextStudy','visits']) {
         if(this[field].every(v=>v===0)) delete saved[field];
       }
@@ -7070,6 +7083,90 @@
       if(this.novaHunger===0.32) delete saved.novaHunger;
       for(const field of ['food','ripe','growth']) if(!this[field]) delete saved[field];
       return saved;
+    }
+    computerTopic() {
+      const topics=[
+        ['Irrigation','Agriculture','Photosynthèse','Permaculture','Pollinisation','Germination'],
+        ['Isolation thermique','Sommeil','Architecture bioclimatique','Habitat','Énergie solaire','Cycle circadien'],
+        ['Outil','Sylviculture','Cristal','Astronomie','Robotique','Informatique']
+      ];
+      const k=[0,1,2].sort((a,b)=>(this.observed[b]+1)/(this.tech[b]+1)-(this.observed[a]+1)/(this.tech[a]+1))[0];
+      const seen=new Set(this.library.flatMap(r=>[r.title.toLowerCase(),r.question.toLowerCase()]));
+      const trail=this.library.slice(0,20).flatMap(r=>Array.isArray(r.next)?r.next:[])
+        .find(t=>typeof t==='string' && /^[a-zà-ÿ][a-zà-ÿ '’-]{2,64}$/i.test(t) && !seen.has(t.toLowerCase()));
+      if(trail && this.library.length%2) return trail;
+      const next=topics[k].find(t=>!seen.has(t.toLowerCase())) ||
+        topics.flat().find(t=>!seen.has(t.toLowerCase()));
+      return next || trail || '';
+    }
+    recallOnline(query) {
+      const tokens=s=>SequenceLearner.tokenize(s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase());
+      const keys=tokens(query).filter(t=>t.length>=2);
+      return this.library.find(r=>{
+        const words=new Set(tokens(r.title+' '+r.question+' '+r.answer));
+        return keys.every(k=>words.has(k));
+      });
+    }
+    async consult(engine, input, who, opts={}) {
+      const live=()=>engine.island===this && !opts.signal?.aborted && (!opts.live||opts.live());
+      const guard=()=>{ if(!live()) throw abortError(); };
+      guard();
+      const raw=String(input||'').trim();
+      const direct=/^https?:\/\//i.test(raw);
+      const optsNet={signal:opts.signal,timeoutMs:10000};
+      let page,extra=null;
+      if(direct) {
+        const v=validatePublicUrl(raw);
+        if(!v.ok) throw new Error(v.reason);
+        page=await engine.portal._fetchOpenUrl(v.url);
+      } else {
+        const query=raw.replace(/[?!"«»]/g,' ').replace(/^(?:qu.est.ce que|comment fonctionne|comment|pourquoi|quel(?:le)? est|que sais.tu sur)\s+/i,'')
+          .replace(/^(?:le |la |les |l['’])/i,'').trim().slice(0,140);
+        if(!query) throw new Error('Choisissez un sujet.');
+        const titles=await engine.web.searchWikipedia(query,{...optsNet,limit:3,lang:'fr'});
+        guard();
+        const title=titles[0]||query;
+        page=await engine.web.fetchWikipediaArticle(title,{...optsNet,lang:'fr',maxChars:2200,maxLinks:15});
+        guard();
+        // Une référence publique complémentaire, si le site autorise la lecture.
+        if(opts.external) {
+          try {
+            const data=await engine.web._wikiApi('fr',{action:'query',prop:'extlinks',titles:page.title,ellimit:'12'},optsNet);
+            guard();
+            const links=data.query?.pages?.[0]?.extlinks||[];
+            const candidate=links.map(x=>x.url||x['*']).find(u=>typeof u==='string'&&/^https:\/\//i.test(u)&&
+              validatePublicUrl(u).ok && !/[?#]|\.pdf$|\/(?:login|signup|download)\b/i.test(u));
+            if(candidate) {
+              const ref=await engine.portal._fetchOpenUrl(candidate);
+              const phrase=extractConciseFactSentence(ref);
+              if(!ref.poorContent && phrase && validatePublicUrl(ref.url).ok &&
+                 SequenceLearner.tokenize(page.title).some(t=>t.length>3&&phrase.toLowerCase().includes(t)))
+                extra={url:ref.url,answer:phrase};
+            }
+          } catch(e) { guard(); }
+        }
+      }
+      guard();
+      if(!page || page.poorContent || !validatePublicUrl(page.url).ok) throw new Error('Source indisponible ou trop pauvre.');
+      const answer=extractConciseFactSentence(page);
+      if(!answer)throw new Error('Aucun extrait lisible.');
+      const title=String(page.title||new URL(page.url).hostname).slice(0,120);
+      const record={title,question:direct?'Que dit cette page ?':raw.slice(0,160),url:page.url,answer,extra,who,ts:Date.now()};
+      if(opts.auto && Array.isArray(page.links))record.next=page.links.filter(t=>typeof t==='string').slice(0,6);
+      const comp=engine.companion;
+      const text=title+'. '+answer;
+      const learners=[engine.sequence];
+      if(comp.enabled) learners.push(comp.sequence);
+      for(const seq of learners) {
+        guard();
+        await comp._learnChunked(seq,text);
+        if(extra){guard();await comp._learnChunked(seq,extra.answer);}
+      }
+      guard();
+      if(comp.enabled) comp.hasResearch=true;
+      this.library=[record,...this.library.filter(x=>x.url!==record.url)].slice(0,200);
+      engine.gremlin.pushWorkingMemory(title,'web',0.85);
+      return record;
     }
     get findings() {
       return ['Irrigation','Isolation','Outils'];
@@ -7100,6 +7197,8 @@
         } else if(garden>=0 && this.ripe>0 && this.food<10 &&
           !jobs.some(j=>j.action==='harvest')) {
           jobs[i]={action:'harvest',site:garden};
+        } else if(this.terminalUser===i && actor.energy>0.35) {
+          jobs[i]={action:'computer',site:8};
         } else if(tower>=0 && actor.energy>0.35 && this.tech.some(x=>x<3)
           && this.turn>=this.nextStudy[i] && !jobs.some(j=>j.action==='study')) {
           jobs[i]={action:'study',site:tower};
@@ -7167,6 +7266,8 @@
           const gain=Math.min(12-this.food,this.ripe);
           this.food+=gain;this.ripe-=gain;
           notes.push(name+' récolte '+gain+' portions');
+        } else if(action==='computer') {
+          notes.push(name+' consulte l’ordinateur');
         } else if(action==='study') {
           notes.push(name+' · '+this.study(i,d));
         } else if(action==='build') workers.push(name);

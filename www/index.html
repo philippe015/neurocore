@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover">
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 64 64%27%3E%3Crect width=%2764%27 height=%2764%27 rx=%2714%27 fill=%27%230b0f14%27/%3E%3Crect x=%273%27 y=%273%27 width=%2758%27 height=%2758%27 rx=%2712%27 fill=%27none%27 stroke=%27%2338bdf8%27 stroke-width=%274%27/%3E%3Ctext x=%2732%27 y=%2741%27 font-family=%27monospace%27 font-size=%2724%27 font-weight=%27bold%27 fill=%27%2338bdf8%27 text-anchor=%27middle%27%3ENC%3C/text%3E%3C/svg%3E">
-<title>NeuroCore v1.17 — Banc d'auto-apprentissage SNN</title>
+<title>NeuroCore v1.22.0 — Banc d'auto-apprentissage SNN</title>
 <style>
   :root {
     --bg: #0b0f14;
@@ -1178,6 +1178,13 @@
 #islandSkills div{border:1px solid #335072;border-radius:10px;padding:7px;white-space:pre-line;background:#11243d;color:#dcf7ff}
 #islandSkills div+div{background:#251e43;color:#eedcff}
 #islandScience{border-left:3px solid #a78bfa;padding:3px 8px;margin:9px 0;font-size:13px;color:#c4b5fd;white-space:pre-line}
+#pcPanel{background:#101f36;color:#d9ebfc;border:1px solid #347283;border-radius:12px;padding:10px;margin:8px 0;overflow-wrap:anywhere}
+#pcPanel summary{font-weight:bold;min-height:28px}
+#pcPanel input[type=text],#pcPanel input[type=search]{box-sizing:border-box;width:100%;margin:9px 0;padding:10px;font-size:16px}
+#pcStatus,#pcPanel a{color:#7df3db}
+#pcBrain{font-size:12px;white-space:pre-line;margin:8px 0}
+#pcResults{max-height:250px;overflow:auto}
+#pcResults details{border-top:1px solid #335072;padding:8px 0}
 #islandStock,#islandGoal{color:#7df3db;font-weight:bold}
 #islandSkills,#islandLog{color:#c4cce6;font-size:13px;overflow-wrap:anywhere;white-space:pre-line}
 #islandBar{accent-color:#5eead4;height:9px;width:100%;margin:6px 0 10px}
@@ -1197,8 +1204,8 @@
       <div class="brand">
         <div class="brand-mark">NC</div>
         <div>
-          <h1>NeuroCore <span class="badge accent">SNN v1.17</span></h1>
-          <div class="brand-sub">SNN v1.17 · Micro vocal FR, Mémoire 2 000 mots &amp; Sauvegarde externe</div>
+          <h1>NeuroCore <span class="badge accent">SNN v1.22.0</span></h1>
+          <div class="brand-sub">SNN v1.22.0 · Ordinateur de l’île · 6 000 mots + 2 000 pour Nova</div>
         </div>
       </div>
       <div class="actions">
@@ -1287,6 +1294,19 @@
               <canvas width="900" height="720" id="islandMap" aria-label="Île avec six terrains. Touchez un terrain ou utilisez le sélecteur."></canvas>
               <div id="islandMeals"></div>
               <div id="islandSkills"></div>
+              <details id="pcPanel">
+                <summary>💻 Ordinateur · <span id="pcCount">Internet</span></summary>
+                <p>Les sujets du village sont recherchés sur Wikipédia en français et, si possible, dans une référence externe. Vous pouvez aussi saisir une adresse Web publique. Les extraits sont à vérifier auprès des sources.</p>
+                <label><input id="pcAuto" type="checkbox"> Recherches autonomes sur Internet</label>
+                <p>Une recherche par minute au maximum tant que l’île est ouverte. Les sujets viennent du village ou de lectures publiques. Le journal personnel ne sert pas à formuler les recherches.</p>
+                <input id="pcInput" type="text" maxlength="1024" placeholder="Question ou https://…" aria-label="Question ou URL publique" autocomplete="off">
+                <div class="isleTop"><button id="pcSearch" type="button">Rechercher</button><button id="pcStop" type="button">Arrêter</button></div>
+                <div id="pcStatus" role="status">Mode autonome désactivé.</div>
+                <div id="pcBrain"></div>
+                <input id="pcFilter" type="search" placeholder="Filtrer les fiches hors ligne" aria-label="Filtrer les fiches">
+                <p>Dans le dialogue, écrivez « Ordinateur irrigation » pour retrouver une fiche. Les 12 premiers résultats du filtre apparaissent ici.</p>
+                <div id="pcResults"></div>
+              </details>
               <div id="islandScience"></div>
               <div id="islandGoal"></div>
               <progress max="1" value="0" id="islandBar" aria-label="Prochaine action"></progress>
@@ -1374,7 +1394,7 @@
         <details id="journalPanel" class="mic-card">
           <summary style="cursor:pointer;color:#67e8f9">Journal personnel · <span id="journalCount"></span></summary>
           <p class="hint">Écris « Retiens que Nova a appris un mot » puis « Rappelle-moi Nova », « Mes souvenirs d’hier » ou « Et avant ? ». Pour modifier la dernière note, écris « Corrige le dernier souvenir : … ».</p>
-          <p class="hint">120 notes maximum, 300 caractères chacune. Les plus anciennes sont remplacées. Le journal est inclus dans les sauvegardes. Une suppression ne modifie pas les copies déjà exportées.</p>
+          <p class="hint">500 notes maximum, 300 caractères chacune. Les plus anciennes sont remplacées. Le journal est inclus dans les sauvegardes. Une suppression ne modifie pas les copies déjà exportées.</p>
           <div id="journalList" style="max-height:300px;overflow:auto;overflow-wrap:anywhere"></div>
         </details>
 
@@ -2754,7 +2774,7 @@ brain.importBrain(sauvegarde);</pre>
   });
 
   function renderSequence() {
-    $('seqVocabBadge').textContent = engine.sequence.idToToken.length + ' / ' + (engine.sequence.maxVocab || 2000).toLocaleString('fr-FR') + ' mots';
+    $('seqVocabBadge').textContent = engine.sequence.idToToken.length + ' / ' + (engine.sequence.maxVocab || 6000).toLocaleString('fr-FR') + ' mots';
     const trans = engine.sequence.getTopTransitions(8);
     const el = $('seqTransList');
     if (trans.length === 0) {
@@ -3362,7 +3382,7 @@ brain.importBrain(sauvegarde);</pre>
     $('btnGremlinSleep').textContent = g.sleeping ? 'Réveiller' : 'Dormir';
     $('gremlinStepBadge').textContent = b.agentSteps + ' pas';
     $('gremlinSpeechText').textContent = g.speech;
-    $('gremlinSpeechMeta').textContent = 'Parole SNN réelle · ' + b.vocabWords + ' / ' + (b.maxVocab || 2000).toLocaleString('fr-FR') + ' mots · ' + b.webPages + ' page(s) web';
+    $('gremlinSpeechMeta').textContent = 'Parole SNN réelle · ' + b.vocabWords + ' / ' + (b.maxVocab || 6000).toLocaleString('fr-FR') + ' mots · ' + b.webPages + ' page(s) web';
     if (typeof renderSpeechHistory === 'function') renderSpeechHistory();
 
     const pct = (v) => Math.round(v * 100) + '%';
@@ -3383,7 +3403,7 @@ brain.importBrain(sauvegarde);</pre>
     $('gStatSurprise').textContent = b.avgSurprise.toFixed(3);
     $('gStatMem').textContent = b.vocabWords + ' mots · ' + b.webPages + ' p.';
     setTextIfChanged($('gStatSleep'), String(g.sleepCycles));
-    setTextIfChanged($('gremlinDialogueCountBadge'), (g.dialoguePairs || 0) + ' / ' + (g.maxDialogues || 600) + ' dialogues');
+    setTextIfChanged($('gremlinDialogueCountBadge'), (g.dialoguePairs || 0) + ' / ' + (g.maxDialogues || 1500) + ' dialogues');
     if ($('gremlinThemeSelect') && $('gremlinThemeSelect').value !== (g.habitatTheme || 'auto')) {
       $('gremlinThemeSelect').value = g.habitatTheme || 'auto';
     }
@@ -3452,7 +3472,7 @@ brain.importBrain(sauvegarde);</pre>
       const L = cx.lobes;
       $('lobeLangPct').textContent = L.langage.pct + '%';
       $('lobeLangBar').style.width = L.langage.pct + '%';
-      $('lobeLangSub').textContent = L.langage.vocabWords + ' / ' + (engine.sequence.maxVocab || 2000).toLocaleString('fr-FR') + ' mots · surp. ' + L.langage.surprise.toFixed(2);
+      $('lobeLangSub').textContent = L.langage.vocabWords + ' / ' + (engine.sequence.maxVocab || 6000).toLocaleString('fr-FR') + ' mots · surp. ' + L.langage.surprise.toFixed(2);
 
       $('lobeVisPct').textContent = L.vision.pct + '%';
       $('lobeVisBar').style.width = L.vision.pct + '%';
@@ -3941,6 +3961,17 @@ brain.importBrain(sauvegarde);</pre>
       oval(x,y,42,12,'#0a1d37');label(str,x,y,'#ddfff7',14);
     }
     oval(300,246,41,20,'#153e56');oval(300,246,34,15,'#47cebf');oval(300,246,29,12,'#1c6573');
+    line(300,226,300,245,'#91bacb',7);
+    ctx.fillStyle='#061331';ctx.fillRect(268,193,64,43);
+    ctx.strokeStyle=w.terminalUser!==null?'#ffe285':'#7df3db';
+    ctx.lineWidth=3;ctx.strokeRect(268,193,64,43);
+    oval(300,214,11,11,'#126596');
+    ctx.strokeStyle='#7df3db';ctx.lineWidth=1.5;
+    ctx.beginPath();ctx.ellipse(300,214,6,11,0,0,tau);ctx.stroke();
+    line(289,214,311,214,'#7df3db');
+    poly('#c4def5',278,241,322,241,329,249,271,249);
+    line(280,245,320,245,'#466082',3);
+    oval(324,229,2,2,terminalRequest?'#ffd36a':'#5eead4');
     for(let i=0;i<6;i++) {
       const [x,y]=sites[i],p=w.plots[i],active=w.project?.site===i;
       ctx.save();ctx.translate(x,y);
@@ -4006,6 +4037,90 @@ brain.importBrain(sauvegarde);</pre>
     });
     drawPair(ctx,points);
   }
+  let terminalRequest=null, terminalDue=0, nextReader=0;
+  function showLibrary() {
+    const w=engine.island;
+    const rows=$('pcResults');
+    rows.replaceChildren();
+    $('pcCount').textContent=w.library.length+' / 200 fiches';
+    const seq=engine.sequence, other=engine.companion.sequence;
+    $('pcBrain').textContent=[seq,other].map((s,i)=>(i?engine.companion.name:engine.gremlin.name)+' · '+s.idToToken.length+'/'+s.maxVocab+' neurones de mots · '+s.net.getTelemetry().synapsesAlive+' synapses').join('\n');
+    const filter=$('pcFilter').value.toLowerCase().trim();
+    for(const r of w.library.filter(r=>(r.question+' '+r.answer+' '+r.title).toLowerCase().includes(filter)).slice(0,12)){
+      const item=document.createElement('details'), title=document.createElement('summary');
+      title.textContent=r.title+' · '+(r.who===1?engine.companion.name:engine.gremlin.name);
+      item.appendChild(title);
+      for(const src of [r,r.extra].filter(Boolean)){
+        const excerpt=document.createElement('p'),link=document.createElement('a');
+        excerpt.textContent=src.answer;
+        link.href=src.url;link.target='_blank';link.rel='noopener noreferrer';
+        link.textContent='Source · '+new URL(src.url).hostname+' ↗';
+        item.append(excerpt,link);
+      }
+      item.open=!rows.children.length;
+      rows.appendChild(item);
+    }
+  }
+  function stopComputer() {
+    $('pcAuto').checked=false;
+    engine.island.terminalUser=null;
+    if(terminalRequest)terminalRequest.abort();
+    $('pcStatus').textContent='Recherche automatique arrêtée.';
+  }
+  async function pcRead(text,who,auto) {
+    if(terminalRequest||!text||document.hidden||!$('islandPanel').open)return;
+    const w=engine.island,ctrl=new AbortController();
+    terminalRequest=ctrl;
+    $('pcSearch').disabled=true;
+    const name=who?engine.companion.name:engine.gremlin.name;
+    $('pcStatus').textContent=name+' · Recherche en cours…';
+    try {
+      const record=await w.consult(engine,text,who,{auto,external:true,signal:ctrl.signal,
+        live:()=>$('islandPanel').open&&!document.hidden&&(!auto||$('pcAuto').checked)});
+      $('pcStatus').textContent=name+' · '+record.title+' · Extrait mémorisé';
+      w.log=[name+' · '+record.title,...w.log].slice(0,8);
+      scheduleAutoSave();
+      showLibrary();
+      refreshIsland();
+    } catch(e) {
+      if(!ctrl.signal.aborted)$('pcStatus').textContent='Recherche impossible · '+String(e.message||e).slice(0,120);
+    } finally {
+      terminalRequest=null;
+      $('pcSearch').disabled=false;
+    }
+  }
+  function scheduleComputer() {
+    const w=engine.island;
+    if(!$('pcAuto').checked || terminalRequest || islandPaused || document.hidden || Date.now()<terminalDue)return;
+    for(const i of [nextReader,1-nextReader]){
+      if(i?!engine.companion.enabled:engine.gremlin.sleeping)continue;
+      if(w.beds[i]!==null)continue;
+      w.terminalUser=i;
+      if(w.decisions(engine.gremlin,engine.companion)[i].action==='computer'){
+        const subject=w.computerTopic();
+        if(subject){
+          $('pcStatus').textContent=(i?engine.companion.name:engine.gremlin.name)+' · Que sait-on sur « '+subject+' » ?';
+          return;
+        }
+      }
+      w.terminalUser=null;
+    }
+  }
+  $('pcAuto').onchange=()=>{
+    if(!$('pcAuto').checked)stopComputer();
+    else { $('pcStatus').textContent='Mode autonome activé.'; scheduleComputer(); }
+    refreshIsland();
+  };
+  $('pcSearch').onclick=()=>{
+    const q=$('pcInput').value.trim();
+    if(!q){$('pcStatus').textContent='Saisissez une question ou une adresse publique.';return;}
+    engine.island.terminalUser=null;
+    pcRead(q,engine.companion.enabled&&engine.island.beds[1]===null?nextReader:0,false);
+  };
+  $('pcInput').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();$('pcSearch').click();}};
+  $('pcStop').onclick=stopComputer;
+  $('pcFilter').oninput=showLibrary;
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)stopComputer();});
   let islandTime=0, islandProgress=0, islandSelected=0, islandOwner=null, islandPaused=false;
   function refreshIsland() {
     const w=engine.island;
@@ -4017,7 +4132,7 @@ brain.importBrain(sauvegarde);</pre>
     const [a,b]=w.cost;
     $('islandGoal').textContent=p?w.recipes[p.kind][0]+' · Terrain '+(p.site+1)+' · '+a+' bois + '+b+' cristal':w.auto?'Exploration du village':'Choisissez un terrain et un projet.';
     const g=engine.gremlin,c=engine.companion,jobs=w.decisions(g,c);
-    const verbs={walk:'Explore',gather:'Collecte',eat:'Va manger',harvest:'Va récolter',sleep:'Rentre dormir',study:'Va étudier',build:'Construit',off:'Au repos'};
+    const verbs={computer:'Ordinateur',walk:'Explore',gather:'Collecte',eat:'Va manger',harvest:'Va récolter',sleep:'Rentre dormir',study:'Va étudier',build:'Construit',off:'Au repos'};
     $('islandMeals').textContent='Provisions '+w.food+'/12 · '+(w.level('garden')?'Fruits mûrs '+w.ripe+' · Pousse '+w.growth+'/'+w.harvestDelay:'Jardin à construire');
     $('islandSkills').replaceChildren(...jobs.map(({action,site},i)=>{
       const actor=i?c:g, box=document.createElement('div');
@@ -4055,6 +4170,9 @@ brain.importBrain(sauvegarde);</pre>
   $('islandMap').onclick=e=>{
     const r=e.currentTarget.getBoundingClientRect();
     const x=(e.clientX-r.left)*600/r.width,y=(e.clientY-r.top)*480/r.height;
+    if(Math.abs(x-300)<49 && y>182 && y<269){
+      $('pcPanel').open=true;showLibrary();$('pcPanel').scrollIntoView({block:'nearest'});return;
+    }
     const i=sites.slice(0,6).findIndex(([u,v])=>Math.abs(u-x)<55 && y>=v-60 && y<=v+41);
     if(i>=0)pickSite(i);
   };
@@ -4078,13 +4196,14 @@ brain.importBrain(sauvegarde);</pre>
   };
   $('openIsland').onclick=()=>{
     $('islandPanel').showModal();
+    showLibrary();
     if(islandOwner!==engine.island){islandProgress=0;islandOwner=engine.island;}
     engine.island.choose(engine.gremlin);
     islandSelected=engine.island.project?.site??0;
     refreshIsland();
   };
   $('closeIsland').onclick=()=>$('islandPanel').close();
-  $('islandPanel').addEventListener('close',()=>{scheduleAutoSave();renderGremlinStats();});
+  $('islandPanel').addEventListener('close',()=>{stopComputer();scheduleAutoSave();renderGremlinStats();});
   function islandFrame(dt){
     const w=engine.island,g=engine.gremlin,c=engine.companion;
     if(islandOwner!==w){islandProgress=0;islandOwner=w;refreshIsland();}
@@ -4094,7 +4213,16 @@ brain.importBrain(sauvegarde);</pre>
       islandProgress+=dt/5;
       if(islandProgress>=1) {
         islandProgress=0;
+        const who=w.terminalUser;
+        const use=who!==null && w.decisions(g,c)[who].action==='computer';
         if(w.step(g,c)){w.choose(g);scheduleAutoSave();}
+        w.terminalUser=null;
+        if(use && $('pcAuto').checked){
+          terminalDue=Date.now()+60000;
+          nextReader=1-who;
+          pcRead(w.computerTopic(),who,true);
+        }
+        scheduleComputer();
         refreshIsland();
       }
     }
@@ -4829,7 +4957,7 @@ brain.importBrain(sauvegarde);</pre>
       $('journalReply').textContent = $('fsJournalReply').textContent = '';
       $('journalPanel').open = false;
     }
-    $('journalCount').textContent = g.episodes.length + ' / 120';
+    $('journalCount').textContent = g.episodes.length + ' / 500';
     const list = $('journalList');
     list.textContent = '';
     if (!$('journalPanel').open) return;

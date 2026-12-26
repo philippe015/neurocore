@@ -2249,8 +2249,8 @@ async function test23() {
   engUp.importBrain(exported);
   const v16ConsolAfter = engUp.sequence.net.synapses.filter(s => s.alive && s.consol > 0).length;
   const upgradeOk =
-    engUp.sequence.maxVocab === 2000 &&
-    engUp.sequence.net.maxSynapses === 24000 &&
+    engUp.sequence.maxVocab === 6000 &&
+    engUp.sequence.net.maxSynapses === 72000 &&
     engUp.sequence.idToToken.length === v15Words &&
     engUp.gremlin.dialogueMemory.length === v15Dialogues &&
     v16ConsolAfter === v15ConsolBefore;
@@ -2368,7 +2368,7 @@ async function test23() {
 
   const elapsedMs = Date.now() - t0;
   console.log('  Upgrade v1.15→v1.16 : maxVocab=' + engUp.sequence.maxVocab + ', maxSynapses=' + engUp.sequence.net.maxSynapses + ', STC=' + v16ConsolAfter + ' | Prune évictions=' + slSmall.evictedCount + ' | clean="' + directClean + '" | Ext="' + sumOk.pillText + '" (' + elapsedMs + ' ms)');
-  check('Auto-upgrade v1.15→v1.16 (800→2000 mots, 12k→24k synapses, 0 perte, STC intact)', upgradeOk);
+  check('Auto-upgrade v1.15→v1.16 (800→6000 mots, 12k→72k synapses, 0 perte, STC intact)', upgradeOk);
   check('Élagage vocabulaire intelligent (mots protégés gardés, nouveaux insérés, 0 indice pendant)', smartPruneOk);
   check('Parole libre FR fluide (0 infinitif nu pendant sur 32 essais + cleanFreeTokens)', speechSmoothOk);
   check('Prénom configurable (défaut Philou, Alex persisté JSON, vide -> Dis-moi)', userNameOk);
@@ -3031,6 +3031,37 @@ test7().then(async () => {
   await test28();
   await test29();
   {
+    const e=new NeuroCoreEngine(), old=JSON.parse(e.exportBrain());
+    Object.assign(old.companion,{maxVocab:400,maxSynapses:4500,maxDialogues:120});
+    e.importBrain(old);
+    const w=e.island;
+    assert.strictEqual(e.sequence.maxVocab,6000);
+    assert.strictEqual(e.companion.sequence.maxVocab,2000);
+    assert.strictEqual(e.companion.sequence.net.maxSynapses,24000);
+    assert.strictEqual(e.companion.maxDialogues,500);
+    w.terminalUser=1;
+    assert.strictEqual(w.decisions(e.gremlin,e.companion)[1].action,'computer');
+    assert(!e.exportBrain().includes('terminalUser'));
+    check('Ordinateur et migration des deux réseaux',true);
+    const start=[e.sequence,e.companion.sequence].map(s=>s.net.neurons.length);
+    e.web.searchWikipedia=async q=>[q];
+    e.web.fetchWikipediaArticle=async title=>({title,url:'https://fr.wikipedia.org/wiki/Irrigation',links:['Agronomie'],text:'L’irrigation apporte artificiellement de l’eau aux plantes pour favoriser leur croissance.'});
+    e.web._wikiApi=async()=>({query:{pages:[{extlinks:[{url:'https://example.org/culture'}]}]}});
+    e.portal._fetchOpenUrl=async url=>({url,title:'Culture',text:'Pour améliorer les récoltes, la technique d’irrigation distribue de l’eau aux cultures.'});
+    const result=await w.consult(e,'Irrigation',1,{auto:true,external:true});
+    assert(result.extra && w.computerTopic()==='Agronomie');
+    assert(e.sequence.net.neurons.length>start[0] && e.companion.sequence.net.neurons.length>start[1]);
+    const clone=new NeuroCoreEngine();clone.importBrain(e.exportBrain());
+    assert.strictEqual(clone.companion.sequence.idToToken.length,e.companion.sequence.idToToken.length);
+    assert.match(clone.gremlin.journalCommand('Ordinateur irrigation'),/wikipedia/);
+    check('Simulation Web, source complémentaire, neurones et rappel après import',true);
+    await assert.rejects(()=>w.consult(e,'http://127.0.0.1/',0));
+    await assert.rejects(()=>w.consult(e,'Autre',0,{live:()=>false}));
+    await w.consult(e,'https://example.org/culture',0);
+    assert.strictEqual(w.library.length,2);
+    check('Page publique, annulation et refus des adresses locales',true);
+  }
+  {
     const e=new NeuroCoreEngine(), g=e.gremlin,c=e.companion,w=e.island;
     w.auto=false;
     w.plots[0]={kind:'garden',level:1};w.ripe=3;
@@ -3195,13 +3226,13 @@ test7().then(async () => {
     delete saved.gremlin.episodes;
     engine.importBrain(saved);
     assert.strictEqual(engine.gremlin.episodes.length, 0);
-    for (let i=0; i<125; i++) engine.gremlin.journalCommand('Retiens que test ' + i);
-    assert.strictEqual(engine.gremlin.episodes.length, 120);
-    assert.strictEqual(engine.gremlin.episodes[119].text, 'test 5');
+    for (let i=0; i<505; i++) engine.gremlin.journalCommand('Retiens que test ' + i);
+    assert.strictEqual(engine.gremlin.episodes.length, 500);
+    assert.strictEqual(engine.gremlin.episodes[499].text, 'test 5');
     check('Journal personnel : rappel, correction, limites, effacement et migration', true);
   }
   console.log('====================================================================');
-  console.log('  RÉSULTAT GLOBAL : ' + (allPassed ? 'TOUS LES BENCHMARKS RÉUSSIS (36/36)' : 'CERTAINS TESTS ONT ÉCHOUÉ'));
+  console.log('  RÉSULTAT GLOBAL : ' + (allPassed ? 'TOUS LES BENCHMARKS RÉUSSIS (39/39)' : 'CERTAINS TESTS ONT ÉCHOUÉ'));
   console.log('====================================================================');
   process.exit(allPassed ? 0 : 1);
 }).catch((e) => {
