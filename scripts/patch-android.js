@@ -7,7 +7,7 @@
  *
  *  1. Vérifie que www/index.html et www/neurocore.js existent et sont valides.
  *  2. android/app/build.gradle : applicationId "fr.neurocore.app",
- *     versionCode 39, versionName "1.31.0".
+ *     versionCode 40, versionName "1.32.0".
  *  3. android/variables.gradle : minSdkVersion 23, compileSdkVersion 35,
  *     targetSdkVersion 35.
  *  4. android/app/src/main/AndroidManifest.xml : conserve INTERNET,
@@ -20,8 +20,8 @@ const path = require('path');
 
 const ROOT = path.resolve(__dirname, '..');
 const APP_ID = 'fr.neurocore.app';
-const VERSION_CODE = 39;
-const VERSION_NAME = '1.31.0';
+const VERSION_CODE = 40;
+const VERSION_NAME = '1.32.0';
 const SDK = { minSdkVersion: 23, compileSdkVersion: 35, targetSdkVersion: 35 };
 
 const changes = [];

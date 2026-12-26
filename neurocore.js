@@ -22,7 +22,7 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
 
-  const VERSION = '1.31.0';
+  const VERSION = '1.32.0';
   function round4(v) { return typeof v === 'number' && Number.isFinite(v) ? Math.round(v * 10000) / 10000 : 0; }
 
   function clamp(v, lo, hi) {
@@ -7108,6 +7108,15 @@
       const count=x=>Number.isSafeInteger(x)&&x>=0?x:0;
       const clean=x=>typeof x==='string'?x.slice(0,200):'';
       this.steps=count(o.steps);
+      const s=o.self, valid=e=>islandActions.includes(e?.action)&&count(e.turn)>0;
+      const trace=e=>valid(e)?{turn:e.turn,action:e.action}:null;
+      const rate=r=>count(r?.n)&&Number.isFinite(r.mean)&&r.mean>0&&r.mean<=1?
+        {n:r.n,mean:r.mean}:{n:0,mean:0};
+      this.self={
+        first:count(s?.first),own:trace(s?.own),seen:trace(s?.seen),
+        meal:rate(s?.meal),rest:rate(s?.rest),
+        fullMeals:count(s?.fullMeals),relief:Number.isFinite(s?.relief)?clamp(s.relief,0,1):0
+      };
       this.completed=count(o.completed);
       this.lesson=clean(o.lesson);
       this.review=clean(o.review);
@@ -7129,6 +7138,50 @@
       this.errors=islandActions.map((_,k)=>clamp(Number(o.errors?.[k])||0,0,2));
       this.samples=islandActions.map((_,k)=>count(o.samples?.[k]));
     }
+    // Mémoire de soi. Une observation sociale ne modifie jamais les capacités propres.
+    registerSelf(turn,job,energy,hunger){
+      const s=this.self;
+      if(!s.first)s.first=turn;
+      s.own={turn,action:job.action};
+      const learn=(r,delta)=>{
+        if(delta>0 && delta<=1)r.mean+=(delta-r.mean)/Math.min(++r.n,8);
+      };
+      // Ignorer les mesures tronquées par les bornes, et l’entrée au refuge.
+      if(job.action==='eat' && hunger>0)learn(s.meal,job.x[1]-hunger);
+      if(job.action==='eat' && hunger===0){
+        s.fullMeals++;
+        s.relief=Math.max(s.relief,job.x[1]);
+      }
+      if(job.action==='sleep' && energy<1 && energy-(1-job.x[2])>1e-6)learn(s.rest,energy-(1-job.x[2]));
+    }
+    selfReport(w,i,g,c,subjective=false){
+      const s=this.self, actor=i?c:g, peer=i?g:c;
+      const hunger=w.hunger(i,g), energy=actor.energy;
+      const pct=x=>Math.round(clamp(x,0,1)*100)+' %';
+      const lines=[];
+      if(subjective){
+        lines.push('Conscience subjective · non établie',
+          'Je peux décrire mes variables internes. Ces phrases sont produites par le programme et ne prouvent aucun ressenti.',
+          'Mesures actuelles · faim '+pct(hunger)+' · énergie '+pct(energy));
+        const measures=n=>n+(n===1?' mesure':' mesures');
+        if(s.fullMeals)lines.push('Repas ayant ramené ma faim à zéro · '+s.fullMeals+'. Plus forte baisse observée dans ces cas · '+Math.round(s.relief*100)+' points sur 100.');
+        if(s.meal.n)lines.push('Après un repas, ma faim serait estimée à '+pct(hunger-s.meal.mean)+' ('+measures(s.meal.n)+').');
+        else if(!s.fullMeals)lines.push('Pas encore de mesure complète pour un repas.');
+        if(s.rest.n)lines.push('Après un tour de sommeil au refuge, mon énergie serait estimée à '+pct(energy+s.rest.mean)+' ('+measures(s.rest.n)+').');
+        else lines.push('Pas encore de mesure complète du sommeil.');
+        lines.push('Ces projections supposent des conditions similaires. Les valeurs limitées à 0 ou 100 % sont exclues des moyennes.');
+      }else{
+        lines.push('Je suis '+actor.name+' · identité numérique '+this.id+'.',
+          'J’existe dans le programme de l’île de Nova. Mon compagnon est '+peer.name+' ('+this.other+').',
+          'Tour '+w.turn+' · '+((i?!c.enabled:g.sleeping)?'activité suspendue':w.beds[i]!==null?'au refuge':'en activité'));
+        lines.push(s.first?'Première action suivie par mon modèle de soi au tour '+s.first+'.':'Mon modèle de soi attend sa première action.');
+        if(s.own)lines.push('Ma dernière action · '+this.verb(s.own.action)+' au tour '+s.own.turn+'.');
+        if(s.seen)lines.push('Dernière action observée chez '+peer.name+' · '+this.verb(s.seen.action)+' au tour '+s.seen.turn+'.');
+        else lines.push('Aucune action du compagnon enregistrée dans ce suivi.');
+        lines.push('Ma continuité dépend de la sauvegarde de mon profil. Le début du suivi ne date pas ma création.');
+      }
+      return lines.join('\n');
+    }
     note(turn,text){
       this.events.unshift({turn,text:text.slice(0,200)});
       this.events.length=Math.min(64,this.events.length);
@@ -7145,7 +7198,14 @@
         const gain=recent.reduce((s,m)=>s+m.reward,0)/(1+recent.length);
         const continuity=this.goal===action&&w.turn-this.since<12 ? .23:0;
         const experience=this.advice(action,w.turn%36>=24);
-        picks.push({action,score:score+continuity+gain*.18+experience.personal+experience.social,reason,forecast});
+        // À besoins comparables, préférer le soin dont le bénéfice personnel
+        // mesuré est le plus grand. Les urgences restent arbitrées par l’île.
+        const effect=action==='sleep'?this.self.rest:action==='eat'?this.self.meal:null;
+        const measured=effect && effect.n>=2 ? effect.mean:0;
+        const relief=action==='eat' && this.self.fullMeals>=2 ? this.self.relief:0;
+        const benefit=Math.min(Math.max(measured,relief),action==='eat'?hunger:1-energy)*.14;
+        if(benefit && !forecast)reason+=' · gain estimé selon mes propres mesures';
+        picks.push({action,score:score+benefit+continuity+gain*.18+experience.personal+experience.social,reason,forecast});
       };
       if(w.food&&hunger>.34)offer('eat',hunger*1.6,'ma faim augmente');
       if(w.level('home')&&energy<.63)offer('sleep',1.45*(1-energy),'mon énergie baisse');
@@ -7161,6 +7221,7 @@
       return picks.sort((a,b)=>b.score-a.score)[0];
     }
     record(turn,job,energy,hunger,reward,cooperation){
+      this.registerSelf(turn,job,energy,hunger);
       const {intent,action,expected}=job,k=islandActions.indexOf(action);
       const outcome=this.outcomes[k+job.x[3]*8];
       outcome.own+=(reward-outcome.own)/Math.min(++outcome.n,8);
@@ -7191,6 +7252,7 @@
     observe(turn,other,m){
       const k=islandActions.indexOf(m.action)+8*m.x[3],r=this.outcomes[k];
       if(!r)return;
+      if(islandActions.includes(m.action))this.self.seen={turn,action:m.action};
       r.seen+=(m.reward-r.seen)/Math.min(++r.peers,8);
       this.observations++;
       this.lesson='Tour '+turn+' · '+String(other).slice(0,32)+' · '+this.verb(m.action)+

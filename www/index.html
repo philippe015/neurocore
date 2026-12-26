@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover">
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 64 64%27%3E%3Crect width=%2764%27 height=%2764%27 rx=%2714%27 fill=%27%230b0f14%27/%3E%3Crect x=%273%27 y=%273%27 width=%2758%27 height=%2758%27 rx=%2712%27 fill=%27none%27 stroke=%27%2338bdf8%27 stroke-width=%274%27/%3E%3Ctext x=%2732%27 y=%2741%27 font-family=%27monospace%27 font-size=%2724%27 font-weight=%27bold%27 fill=%27%2338bdf8%27 text-anchor=%27middle%27%3ENC%3C/text%3E%3C/svg%3E">
-<title>NeuroCore v1.31.0 — Banc d'auto-apprentissage SNN</title>
+<title>NeuroCore v1.32.0 — Banc d'auto-apprentissage SNN</title>
 <style>
   :root {
     --bg: #0b0f14;
@@ -1220,8 +1220,8 @@
       <div class="brand">
         <div class="brand-mark">NC</div>
         <div>
-          <h1>NeuroCore <span class="badge accent">SNN v1.31.0</span></h1>
-          <div class="brand-sub">SNN v1.31.0 · Mémoire des chantiers</div>
+          <h1>NeuroCore <span class="badge accent">SNN v1.32.0</span></h1>
+          <div class="brand-sub">SNN v1.32.0 · Modèle de soi</div>
         </div>
       </div>
       <div class="actions">
@@ -1336,6 +1336,8 @@
                 <div id="selfIdentity"></div>
                 <select id="selfQuestion" aria-label="Choisir une question">
                   <option value="plan">Quel est ton prochain objectif ?</option>
+                  <option value="existence">Comment sais-tu que tu existes ?</option>
+                  <option value="subjective">Ressens-tu quelque chose ?</option>
                   <option value="last">Pourquoi cette action ?</option>
                   <option value="past">De quoi te souviens-tu ?</option>
                   <option value="experience">Que retiens-tu de tes chantiers ?</option>
@@ -4272,6 +4274,8 @@ brain.importBrain(sauvegarde);</pre>
         'Je veux '+profile.verb(intent.action)+' · '+intent.reason+'.')+
         '\nFaim '+Math.round(w.hunger(i,g)*100)+' % · Énergie '+Math.round(me.energy*100)+' %'+
         (profile.goal===intent.action?'\nObjectif suivi depuis le tour '+profile.since+'.':''),
+      existence:question==='existence'?profile.selfReport(w,i,g,c):'',
+      subjective:question==='subjective'?profile.selfReport(w,i,g,c,true):'',
       last:profile.last||'Aucune décision enregistrée depuis la mise à jour.',
       past:past.length?past.map(e=>'Tour '+e.turn+' · '+e.text).join('\n\n'):'Les événements marquants apparaîtront ici au fil des tours.',
       experience:question==='experience'?w.experienceReport(i):'',
