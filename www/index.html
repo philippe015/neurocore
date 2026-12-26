@@ -1323,7 +1323,7 @@
         <div id="journalReply" role="status" style="color:#67e8f9;overflow-wrap:anywhere"></div>
         <details id="journalPanel" class="mic-card">
           <summary style="cursor:pointer;color:#67e8f9">Journal personnel · <span id="journalCount"></span></summary>
-          <p class="hint">Écris « Retiens que je révise le SSIAP » puis « Rappelle-moi le SSIAP », « Mes souvenirs d’hier » ou « Et avant ? ». Pour modifier la dernière note, écris « Corrige le dernier souvenir : … ».</p>
+          <p class="hint">Écris « Retiens que Nova a appris un mot » puis « Rappelle-moi Nova », « Mes souvenirs d’hier » ou « Et avant ? ». Pour modifier la dernière note, écris « Corrige le dernier souvenir : … ».</p>
           <p class="hint">120 notes maximum, 300 caractères chacune. Les plus anciennes sont remplacées. Le journal est inclus dans les sauvegardes. Une suppression ne modifie pas les copies déjà exportées.</p>
           <div id="journalList" style="max-height:300px;overflow:auto;overflow-wrap:anywhere"></div>
         </details>
@@ -1852,7 +1852,7 @@
         <label class="hint">Source<select id="webMode"><option value="wikipedia">Wikipédia (API, sans proxy)</option><option value="url">URL directe</option></select></label>
         <label class="hint">Langue Wikipédia<select id="webLang"><option value="fr">Français (fr)</option><option value="en">Anglais (en)</option></select></label>
       </div>
-      <label class="hint" id="webSeedLabel">Sujet ou titre Wikipédia<input type="text" id="webSeed" placeholder="Ex. Sécurité incendie" autocomplete="off"></label>
+      <label class="hint" id="webSeedLabel">Sujet ou titre Wikipédia<input type="text" id="webSeed" placeholder="Ex. Neurone" autocomplete="off"></label>
       <label class="hint">Préfixe proxy CORS (facultatif, URL directe)<input type="url" id="webProxy" placeholder="https://mon-proxy.example/?url=" autocomplete="url"></label>
       <div class="web-options">
         <label class="hint">Nombre maximal de pages (1–25)<input type="number" id="webMaxPages" min="1" max="25" value="3"></label>
@@ -5674,7 +5674,7 @@ brain.importBrain(sauvegarde);</pre>
   $('webMode').addEventListener('change', () => {
     const wiki = $('webMode').value === 'wikipedia';
     $('webSeedLabel').firstChild.textContent = wiki ? 'Sujet ou titre Wikipédia' : 'URL de départ';
-    $('webSeed').placeholder = wiki ? 'Ex. Sécurité incendie' : 'https://exemple.org/article';
+    $('webSeed').placeholder = wiki ? 'Ex. Neurone' : 'https://exemple.org/article';
     $('webLang').disabled = !wiki; $('webProxy').disabled = wiki; $('webSameDomain').disabled = wiki;
     updateHttpWarning();
   });

@@ -2,9 +2,9 @@
 
 ### Journal personnel
 
-Dans le dialogue du Gremlin ou en plein écran, écrivez **Retiens que je révise le SSIAP** avec l’apprentissage activé. Retrouvez vos notes avec **Mes souvenirs**, **Rappelle-moi le SSIAP**, **Mes souvenirs d’hier** ou **Mes souvenirs aujourd’hui**. **Et avant ?** parcourt les réponses précédentes de la même recherche, de la plus récente à la plus ancienne.
+Dans le dialogue du Gremlin ou en plein écran, écrivez **Retiens que Nova a appris un mot** avec l’apprentissage activé. Retrouvez vos notes avec **Mes souvenirs**, **Rappelle-moi Nova**, **Mes souvenirs d’hier** ou **Mes souvenirs aujourd’hui**. **Et avant ?** parcourt les réponses précédentes de la même recherche, de la plus récente à la plus ancienne.
 
-**Corrige le dernier souvenir : je révise le SSIAP 2** remplace la dernière note enregistrée et garde sa date. Ouvrez le journal pour effacer une note après confirmation.
+**Corrige le dernier souvenir : Nova a appris deux mots** remplace la dernière note enregistrée et garde sa date. Ouvrez le journal pour effacer une note après confirmation.
 
 Les commandes du journal au clavier ne sont ni lues à haute voix ni envoyées au réseau neuronal. Les échanges ordinaires et le micro ne créent pas de notes. Le journal conserve les 120 dernières notes de 300 caractères maximum. Les sauvegardes du cerveau les incluent en clair. Les copies déjà exportées conservent les anciennes notes. Les sauvegardes sans journal restent compatibles.
 
@@ -167,8 +167,8 @@ Dans l'application, la carte **« Apprentissage Web automatique »** se trouve d
 ### Ligne de commande (`learn-web.js`)
 
 ```bash
-node learn-web.js https://philippe015.github.io/calepin-ssiap/presentation/ --max-pages 3 --brain brain.json
-node learn-web.js --wiki "Sécurité incendie" --lang fr --max-pages 3 --brain brain.json
+node learn-web.js https://philippe015.github.io/neurocore/ --max-pages 3 --brain brain.json
+node learn-web.js --wiki "Neurone" --lang fr --max-pages 3 --brain brain.json
 ```
 
 Options : `--max-pages N`, `--max-depth N`, `--delay MS`, `--wiki "Sujet"`, `--lang fr|en`, `--brain chemin.json` (chargé s'il existe, puis sauvegardé de façon atomique), `--allow-external`, `--epochs N`, `--verbose`.

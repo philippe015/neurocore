@@ -155,7 +155,7 @@ jobs:
             'APK Android de **NeuroCore v1.19.0** (versionCode 24), compilé automatiquement par GitHub Actions.' \
             '' \
             '**Journal personnel v1.19.0**' \
-            '- Au clavier, utilisez « Retiens que… » puis « Mes souvenirs » ou « Rappelle-moi le SSIAP ». Recherche par sujet et par date, correction et suppression. 120 notes incluses dans les sauvegardes.' \
+            '- Au clavier, utilisez « Retiens que… » puis « Mes souvenirs » ou « Rappelle-moi Nova ». Recherche par sujet et par date, correction et suppression. 120 notes incluses dans les sauvegardes.' \
             '**Compagnon SNN depuis la v1.18.0**' \
             '- **Second Gremlin autonome (« Nova »)** : véritable réseau impulsionnel SNN dédié (`SequenceLearner` compact 400 mots / 4 500 synapses), personnalité joueuse/curieuse, nom personnalisable et mémoire totalement séparée.' \
             '- **Échanges automatiques anti-ennui** : échanges courts en français dès que l’ennui monte, bouton **« 💬 Discuter maintenant »**, carte sombre dual-avatar + badge discret en plein écran, apprentissage asynchrone par tranches sans bloquer le micro.' \
