@@ -3031,6 +3031,43 @@ test7().then(async () => {
   await test28();
   await test29();
   {
+    const e=new NeuroCoreEngine(),w=e.island,g=e.gremlin,c=e.companion;
+    const initial=JSON.stringify(w.profiles);
+    w.decisions(g,c);w.targets(g,c);
+    assert.strictEqual(JSON.stringify(w.profiles),initial);
+    c.enabled=false;
+    for(let i=0;i<30;i++)w.step(g,c);
+    assert.strictEqual(w.profiles[1].steps,0);
+    assert.strictEqual(w.profiles[0].steps,30);
+    assert.strictEqual(w.profiles[0].other,w.profiles[1].id);
+    assert.match(w.profiles[0].last,/Bilan prévu/);
+    check('Identités et souvenirs distincts, aperçus sans apprentissage',true);
+    c.enabled=true;
+    let changed=0;
+    for(let t=0;t<500;t++){
+      w.choose(g);
+      const decide=()=>w.decisions(g,c).map(j=>j.action);
+      const a=decide();
+      for(const p of w.profiles)p.plan=()=>({action:'none'});
+      const b=decide();
+      for(const p of w.profiles)delete p.plan;
+      if(a.some((v,i)=>v!==b[i]))changed++;
+      w.step(g,c);
+    }
+    assert(changed>0);
+    assert(w.profiles.every(p=>p.completed>0&&p.samples.some(n=>n>5)&&p.events.length<=64));
+    assert.strictEqual(w.researchPlan(0).reason,'Question personnelle');
+    assert.strictEqual(w.library.length,0);
+    check('Influence des objectifs, suivi des prévisions et curiosité hors ligne',true);
+    const copy=new NeuroCoreEngine();copy.importBrain(e.exportBrain());
+    assert.deepStrictEqual(copy.island.profiles,w.profiles);
+    const old=JSON.parse(e.exportBrain());delete old.island.profiles;
+    copy.importBrain(old);
+    assert.deepStrictEqual(copy.island.minds,w.minds);
+    assert.strictEqual(copy.island.profiles[0].steps,0);
+    check('Histoires sauvegardées et migration sans inventer de passé',true);
+  }
+  {
     const e=new NeuroCoreEngine(),w=e.island;
     w.auto=false;w.plan(0,'home');
     assert.notStrictEqual(w.researchPlan(0).topic,w.researchPlan(1).topic);
@@ -3404,7 +3441,7 @@ test7().then(async () => {
     check('Journal personnel : rappel, correction, limites, effacement et migration', true);
   }
   console.log('====================================================================');
-  console.log('  RÉSULTAT GLOBAL : ' + (allPassed ? 'TOUS LES BENCHMARKS RÉUSSIS (50/50)' : 'CERTAINS TESTS ONT ÉCHOUÉ'));
+  console.log('  RÉSULTAT GLOBAL : ' + (allPassed ? 'TOUS LES BENCHMARKS RÉUSSIS (53/53)' : 'CERTAINS TESTS ONT ÉCHOUÉ'));
   console.log('====================================================================');
   process.exit(allPassed ? 0 : 1);
 }).catch((e) => {

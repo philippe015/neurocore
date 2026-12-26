@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover">
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 64 64%27%3E%3Crect width=%2764%27 height=%2764%27 rx=%2714%27 fill=%27%230b0f14%27/%3E%3Crect x=%273%27 y=%273%27 width=%2758%27 height=%2758%27 rx=%2712%27 fill=%27none%27 stroke=%27%2338bdf8%27 stroke-width=%274%27/%3E%3Ctext x=%2732%27 y=%2741%27 font-family=%27monospace%27 font-size=%2724%27 font-weight=%27bold%27 fill=%27%2338bdf8%27 text-anchor=%27middle%27%3ENC%3C/text%3E%3C/svg%3E">
-<title>NeuroCore v1.27.0 — Banc d'auto-apprentissage SNN</title>
+<title>NeuroCore v1.28.0 — Banc d'auto-apprentissage SNN</title>
 <style>
   :root {
     --bg: #0b0f14;
@@ -1177,6 +1177,11 @@
 #islandSkills{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
 #islandSkills div{border:1px solid #335072;border-radius:10px;padding:7px;white-space:pre-line;background:#11243d;color:#dcf7ff}
 #islandSkills div+div{background:#251e43;color:#eedcff}
+#selfPanel{background:linear-gradient(125deg,#113341,#241e40);padding:12px;border:1px solid #467084;border-radius:14px;margin:10px 0}
+#selfPanel summary{font-weight:bold;font-size:15px}
+#selfPanel select{width:100%;margin-top:8px}
+#selfStory{white-space:pre-line;overflow-wrap:anywhere;line-height:1.55;margin:10px 0;max-height:42vh;overflow:auto}
+#selfIdentity{color:#86f4d8;margin-top:8px}
 #islandMinds,#islandScience{border-left:3px solid #a78bfa;padding:3px 8px;margin:9px 0;font-size:13px;color:#c4b5fd;white-space:pre-line}
 #pcPanel{background:#101f36;color:#d9ebfc;border:1px solid #347283;border-radius:12px;padding:10px;margin:8px 0;overflow-wrap:anywhere}
 #pcPanel summary{font-weight:bold;min-height:28px}
@@ -1215,8 +1220,8 @@
       <div class="brand">
         <div class="brand-mark">NC</div>
         <div>
-          <h1>NeuroCore <span class="badge accent">SNN v1.27.0</span></h1>
-          <div class="brand-sub">SNN v1.27.0 · Ordinateur · Architecture du village</div>
+          <h1>NeuroCore <span class="badge accent">SNN v1.28.0</span></h1>
+          <div class="brand-sub">SNN v1.28.0 · Histoires personnelles · Objectifs et curiosité</div>
         </div>
       </div>
       <div class="actions">
@@ -1324,6 +1329,21 @@
                 <input id="pcFilter" type="search" placeholder="Filtrer les fiches hors ligne" aria-label="Filtrer les fiches">
                 <p>Dans le dialogue, écrivez « Ordinateur irrigation » pour retrouver une fiche. Les 12 premiers résultats du filtre apparaissent ici.</p>
                 <div id="pcResults"></div>
+              </details>
+              <details id="selfPanel">
+                <summary>Mon histoire et mes objectifs</summary>
+                <select id="selfActor" aria-label="Compagnon à observer"><option>GIZEMO</option><option>Nova</option></select>
+                <div id="selfIdentity"></div>
+                <select id="selfQuestion" aria-label="Choisir une question">
+                  <option value="plan">Quel est ton prochain objectif ?</option>
+                  <option value="last">Pourquoi cette action ?</option>
+                  <option value="past">De quoi te souviens-tu ?</option>
+                  <option value="know">Que sais-tu prévoir ?</option>
+                  <option value="curious">Que voudrais-tu apprendre ?</option>
+                </select>
+                <div id="selfStory" tabindex="0"></div>
+                <button id="selfSearch" type="button" hidden>Rechercher sur Internet</button>
+                <small>Ces réponses décrivent les calculs et les événements de l’île. Les tours mesurent le temps du village. Le bilan est un signal d’apprentissage entre −1 et +1.</small>
               </details>
               <div id="islandScience"></div>
               <details><summary>Activité neuronale de l’île</summary>
@@ -4223,7 +4243,44 @@ brain.importBrain(sauvegarde);</pre>
   $('pcFilter').oninput=showLibrary;
   document.addEventListener('visibilitychange',()=>{if(document.hidden)stopComputer();});
   let islandTime=0, islandProgress=0, islandSelected=0, islandOwner=null, islandPaused=false;
+  function showSelf(){
+    const w=engine.island,g=engine.gremlin,c=engine.companion;
+    const select=$('selfActor'),i=select.selectedIndex===1?1:0;
+    select.options[0].textContent=g.name;select.options[1].textContent=c.name;
+    const me=i?c:g, other=i?g:c, profile=w.profiles[i];
+    const topic=w.researchPlan(i).topic, past=profile.events;
+    const idle=i?!c.enabled:g.sleeping;
+    const intent=profile.plan(w,i,w.hunger(i,g),me.energy);
+    $('selfIdentity').textContent='Je suis '+me.name+'. Mon compagnon est '+other.name+'.'+
+      '\nTour '+w.turn+' · '+profile.steps+' actions suivies · '+profile.completed+' objectifs atteints';
+    const question=$('selfQuestion').value;
+    const search=$('selfSearch');
+    search.hidden=question!=='curious'||!topic||idle;
+    search.disabled=!!terminalRequest;
+    search.onclick=()=>{
+      $('pcPanel').open=true;$('pcReader').value=String(i);$('pcInput').value=topic;
+      $('pcPanel').scrollIntoView({block:'nearest'});
+      pcRead(topic,i,false).finally(showSelf);
+    };
+    const texts={
+      plan:idle?'Activité suspendue.':(w.beds[i]!==null?'Je reste au refuge pour récupérer.':
+        'Je veux '+profile.verb(intent.action)+' · '+intent.reason+'.')+
+        '\nFaim '+Math.round(w.hunger(i,g)*100)+' % · Énergie '+Math.round(me.energy*100)+' %'+
+        (profile.goal===intent.action?'\nObjectif suivi depuis le tour '+profile.since+'.':''),
+      last:profile.last||'Aucune décision enregistrée depuis la mise à jour.',
+      past:past.length?past.map(e=>'Tour '+e.turn+' · '+e.text).join('\n\n'):'Les événements marquants apparaîtront ici au fil des tours.',
+      know:profile.perception(),
+      curious:(topic?'Que puis-je apprendre sur « '+topic+' » ?':'Aucun nouveau sujet pour le moment.')+
+        '\n'+w.library.filter(r=>r.who===i).length+' fiches consultées dans la bibliothèque actuelle. Les lectures proposent des pistes à vérifier.'
+    };
+    if($('selfStory').textContent!==texts[question])$('selfStory').textContent=texts[question];
+  }
+  $('selfActor').onchange=$('selfQuestion').onchange=()=>{
+    $('selfStory').scrollTop=0;showSelf();
+  };
+  $('selfPanel').ontoggle=()=>{if($('selfPanel').open)showSelf();};
   function refreshIsland() {
+    if($('selfPanel').open)showSelf();
     const w=engine.island;
     const plot=w.plots[islandSelected], p=w.project;
     $('islandAuto').checked=w.auto;
