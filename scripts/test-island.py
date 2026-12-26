@@ -1,0 +1,31 @@
+from playwright.sync_api import sync_playwright
+import pathlib
+with sync_playwright() as pw:
+ b=pw.chromium.launch(channel='chrome',args=['--no-sandbox'])
+ p=b.new_page(viewport={'width':360,'height':780})
+ p.set_default_timeout(12000)
+ p.on('pageerror',lambda e: print(e))
+ p.goto(pathlib.Path("www/index.html").resolve().as_uri())
+ p.click('#openIsland')
+ p.click('#islandPause')
+ p.click('#islandFullscreen')
+ for w,h in [(360,780),(844,390),(320,640),(1280,720)]:
+  p.set_viewport_size(dict(width=w,height=h))
+  r=p.locator('#islandMap').bounding_box()
+  print(w,h,r,p.locator('#islandFullscreen').bounding_box())
+  assert abs(r['width']/r['height']-1.25)<.01 and r['width']>250 and r['x']>=-1 and r['y']+r['height']<=h+1
+  assert p.locator('#islandPanel').evaluate('d=>d.scrollWidth<=d.clientWidth')
+ p.locator('#islandMap').click(position={'x':r['width']/2,'y':r['height']/2})
+ assert p.locator('#pcPanel').evaluate('d=>d.open')
+ p.click('#islandFullscreen')
+ p.wait_for_function('!history.state?.novaFull')
+ for action in ['Escape','Back','Close']:
+  p.click('#islandFullscreen')
+  if action=='Back':p.evaluate('history.back()')
+  elif action=='Escape':p.keyboard.press('Escape')
+  else:p.click('#closeIsland')
+  p.wait_for_function('!history.state?.novaFull')
+  assert p.locator('#islandPanel').is_visible()==(action!='Close')
+  assert p.locator('#islandFullscreen').get_attribute('aria-pressed')=='false'
+  assert p.locator('#islandPause').text_content()=='Reprendre'
+ print('OK')

@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover">
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 64 64%27%3E%3Crect width=%2764%27 height=%2764%27 rx=%2714%27 fill=%27%230b0f14%27/%3E%3Crect x=%273%27 y=%273%27 width=%2758%27 height=%2758%27 rx=%2712%27 fill=%27none%27 stroke=%27%2338bdf8%27 stroke-width=%274%27/%3E%3Ctext x=%2732%27 y=%2741%27 font-family=%27monospace%27 font-size=%2724%27 font-weight=%27bold%27 fill=%27%2338bdf8%27 text-anchor=%27middle%27%3ENC%3C/text%3E%3C/svg%3E">
-<title>NeuroCore v1.23.0 — Banc d'auto-apprentissage SNN</title>
+<title>NeuroCore v1.23.1 — Banc d'auto-apprentissage SNN</title>
 <style>
   :root {
     --bg: #0b0f14;
@@ -1192,6 +1192,16 @@
 #islandPanel button[aria-pressed=true]{background:#114648;border-color:#5eead4;color:#bdfff3}
 #islandLog{border-left:2px solid #b69af7;padding-left:9px;margin:10px 0}
 #islandPanel summary{color:#99dbff;cursor:pointer}
+#islandPanel .isleHeader{flex-wrap:wrap}
+#islandFullscreen{margin-left:auto}
+#islandPanel.isleFull[open]{position:fixed;inset:0;width:100%;height:100%;height:100dvh;max-width:none;max-height:none;margin:0;padding:0;border:0;border-radius:0}
+#islandPanel.isleFull .isleHeader{position:sticky;top:0;z-index:5;background:#0b1528;border-bottom:1px solid #305778;padding:5px 8px;margin:0}
+#islandPanel.isleFull .isleGrid{display:block;padding:0 0 24px;max-width:1080px;margin:auto}
+#islandPanel.isleFull #islandMap{width:min(100%,calc(125vh - 110px));width:min(100%,calc(125dvh - 110px));margin:0 auto 8px;border-radius:0}
+#islandPanel.isleFull .isleGrid>div+div,#islandPanel.isleFull .isleGrid>div:first-child> :not(#islandMap){margin-inline:10px}
+#islandPanel.isleFull #islandStock{text-align:center;padding:4px 0}
+#islandPanel.isleFull :is(#pcPanel,#islandSelect){scroll-margin-top:62px}
+@media(max-width:410px){#islandPanel .isleHeader button{font-size:13px;padding:5px 6px}#islandTitle{font-size:13px}}
 #islandPanel input{width:auto;accent-color:#5eead4}
 @media(min-width:730px){#islandPanel{width:min(96vw,950px)}.isleGrid{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:16px}}
 </style>
@@ -1204,8 +1214,8 @@
       <div class="brand">
         <div class="brand-mark">NC</div>
         <div>
-          <h1>NeuroCore <span class="badge accent">SNN v1.23.0</span></h1>
-          <div class="brand-sub">SNN v1.23.0 · Décisions LIF · Mémoire individuelle sur l’île</div>
+          <h1>NeuroCore <span class="badge accent">SNN v1.23.1</span></h1>
+          <div class="brand-sub">SNN v1.23.1 · Île de Nova en plein écran · Décisions LIF</div>
         </div>
       </div>
       <div class="actions">
@@ -1287,7 +1297,8 @@
         </div>
         <button id="openIsland" type="button" class="btn btn-primary" disabled>🏝 Ouvrir le bac à sable · Île de Nova</button>
         <dialog id="islandPanel" aria-labelledby="islandTitle">
-          <div class="isleTop"><strong id="islandTitle">Île de Nova</strong><button type="button" id="closeIsland">Fermer ✕</button></div>
+          <div class="isleTop isleHeader"><strong id="islandTitle">Île de Nova</strong>
+            <button type="button" id="islandFullscreen" aria-pressed="false" aria-controls="islandPanel">⛶ Plein écran</button><button type="button" id="closeIsland">Fermer ✕</button></div>
           <div class="isleGrid">
             <div>
               <div id="islandStock"></div>
@@ -4184,7 +4195,10 @@ brain.importBrain(sauvegarde);</pre>
       $('pcPanel').open=true;showLibrary();$('pcPanel').scrollIntoView({block:'nearest'});return;
     }
     const i=sites.slice(0,6).findIndex(([u,v])=>Math.abs(u-x)<55 && y>=v-60 && y<=v+41);
-    if(i>=0)pickSite(i);
+    if(i>=0){
+      pickSite(i);
+      if($('islandPanel').classList.contains('isleFull'))$('islandSelect').scrollIntoView({block:'center'});
+    }
   };
   for(const k of Object.keys(engine.island.recipes)){
     const btn=document.createElement('button');
@@ -4212,6 +4226,27 @@ brain.importBrain(sauvegarde);</pre>
     islandSelected=engine.island.project?.site??0;
     refreshIsland();
   };
+  const islandDialog=$('islandPanel'), islandToggle=$('islandFullscreen');
+  function setIslandFull(on,fromBack=false){
+    if(islandDialog.classList.contains('isleFull')===on)return;
+    islandDialog.classList.toggle('isleFull',on);
+    islandToggle.textContent=on?'⛶ Réduire':'⛶ Plein écran';
+    islandToggle.setAttribute('aria-pressed',String(on));
+    islandDialog.scrollTop=0;
+    setNativeImmersive(on);
+    if(on){
+      try{history.pushState({...history.state,novaFull:true},'');}catch(e){}
+    }else if(!fromBack && history.state?.novaFull)history.back();
+  }
+  islandToggle.onclick=()=>setIslandFull(!islandDialog.classList.contains('isleFull'));
+  islandDialog.addEventListener('cancel',e=>{
+    if(islandDialog.classList.contains('isleFull')){
+      e.preventDefault();
+      setIslandFull(false);
+    }
+  });
+  window.addEventListener('popstate',()=>setIslandFull(false,true));
+  islandDialog.addEventListener('close',()=>setIslandFull(false));
   $('closeIsland').onclick=()=>$('islandPanel').close();
   $('islandPanel').addEventListener('close',()=>{stopComputer();scheduleAutoSave();renderGremlinStats();});
   function islandFrame(dt){
