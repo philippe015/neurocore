@@ -22,7 +22,7 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
 
-  const VERSION = '1.19.0';
+  const VERSION = '1.19.1';
   function round4(v) { return typeof v === 'number' && Number.isFinite(v) ? Math.round(v * 10000) / 10000 : 0; }
 
   function clamp(v, lo, hi) {
@@ -6578,8 +6578,10 @@
       this.engine = engine;
       this.name = sanitizeCompanionName(o.name !== undefined ? o.name : 'Nova');
       this.enabled = o.enabled !== undefined ? !!o.enabled : true;
-      this.voiceEnabled = o.voiceEnabled !== undefined ? !!o.voiceEnabled : false;
-      this.pitch = o.pitch !== undefined ? clamp(Number(o.pitch) || 1.24, 0.7, 1.8) : 1.24;
+      // v1.19.0 stored the default mute even when no profile had been configured.
+      this.voiceEnabled = o.voiceEnabled !== false;
+      this.voiceURI = String(o.voiceURI || '').slice(0,160);
+      this.pitch = o.pitch !== undefined ? clamp(Number(o.pitch) || 1.38, 0.7, 1.8) : 1.38;
       this.rate = o.rate !== undefined ? clamp(Number(o.rate) || 1.04, 0.7, 1.5) : 1.04;
       this.maxVocab = clamp(Number(o.maxVocab) || 400, 80, 800);
       this.maxSynapses = clamp(Number(o.maxSynapses) || 4500, 500, 10000);
@@ -6653,6 +6655,7 @@
       const p = prefs || {};
       if (p.name !== undefined) this.setName(p.name);
       if (p.enabled !== undefined) this.enabled = !!p.enabled;
+      if (p.voiceURI !== undefined) this.voiceURI = String(p.voiceURI || '').slice(0,160);
       if (p.voiceEnabled !== undefined) this.voiceEnabled = !!p.voiceEnabled;
       if (p.pitch !== undefined) this.pitch = clamp(Number(p.pitch) || 1.24, 0.7, 1.8);
       if (p.rate !== undefined) this.rate = clamp(Number(p.rate) || 1.04, 0.7, 1.5);
@@ -6911,6 +6914,7 @@
       return {
         name: this.name,
         enabled: this.enabled,
+        voiceProfileVersion: 1, voiceURI: this.voiceURI,
         voiceEnabled: this.voiceEnabled,
         pitch: this.pitch,
         rate: this.rate,
@@ -6933,6 +6937,7 @@
       return {
         name: this.name,
         enabled: this.enabled,
+        voiceProfileVersion: 1, voiceURI: this.voiceURI,
         voiceEnabled: this.voiceEnabled,
         pitch: this.pitch,
         rate: this.rate,
@@ -6959,7 +6964,7 @@
     }
 
     static fromJSON(engine, data) {
-      return new CompanionGremlin(engine, data || {});
+      return new CompanionGremlin(engine, data && !data.voiceProfileVersion ? {...data, voiceEnabled:true, pitch:data.pitch === 1.24 ? 1.38 : data.pitch} : data || {});
     }
   }
 
@@ -7186,7 +7191,12 @@
       return null;
     }
 
-    _setSpeaking(val) {
+    _setSpeaking(val, reason = 'done') {
+      if (!val && this._turnEnd) {
+        const finish = this._turnEnd;
+        this._turnEnd = null;
+        finish({ ok: reason === 'done', reason, backend: this.backend });
+      }
       const next = !!val;
       if (this.speaking !== next) {
         if (!next && this.speaking) this.lastSpokenEndedAt = Date.now();
@@ -7201,7 +7211,11 @@
       // 1. Essai plugin Android natif (Capacitor)
       if (this._nativePlugin && typeof this._nativePlugin.isAvailable === 'function') {
         try {
-          const av = await this._nativePlugin.isAvailable();
+          let av = await this._nativePlugin.isAvailable();
+          for (let i=0; i<8 && !(av && av.available); i++) {
+            await new Promise(resolve => setTimeout(resolve,250));
+            av = await this._nativePlugin.isAvailable();
+          }
           if (av && av.available) {
             this.backend = 'android-native';
             if (typeof this._nativePlugin.addListener === 'function' && !this._nativeListenerAttached) {
@@ -7220,7 +7234,7 @@
                     clearTimeout(this._speakTimer);
                     this._speakTimer = null;
                     this._activeUtteranceId = '';
-                    this._setSpeaking(false);
+                    this._setSpeaking(false, ev.state);
                   }
                 });
               } catch (e) {}
@@ -7254,6 +7268,11 @@
 
     async ready() {
       await this._initPromise;
+      if (this._nativePlugin && this.backend !== 'android-native' && Date.now() >= (this._retryAt || 0)) {
+        this._retryAt = Date.now() + 10000;
+        this._initPromise = this._init();
+        await this._initPromise;
+      }
       return this.getStatus();
     }
 
@@ -7278,6 +7297,7 @@
           const res = await this._nativePlugin.getVoices();
           const list = Array.isArray(res && res.voices) ? res.voices : [];
           this.voices = list.map(v => ({
+            local: v.local !== false,
             name: String(v.name || v.voiceURI || 'Voix Android'),
             lang: String(v.lang || 'fr-FR'),
             voiceURI: String(v.voiceURI || v.name || '')
@@ -7354,11 +7374,13 @@
       } else if (this.backend === 'web-speech' && typeof window !== 'undefined' && window.speechSynthesis) {
         try { window.speechSynthesis.cancel(); } catch (e) {}
       }
-      this._setSpeaking(false);
+      this._setSpeaking(false, 'stop');
     }
 
     async speak(text, opts) {
-      await this._initPromise;
+      const before = this._speakSeq;
+      await this.ready();
+      if (before !== this._speakSeq) return {ok:false, superseded:true};
       const clean = String(text || '').replace(/\s+/g, ' ').trim();
       if (!clean) return { ok: false, backend: this.backend, reason: 'empty' };
       this.lastSpokenText = clean;
@@ -7371,6 +7393,8 @@
       const beepFallback = o.beepFallback !== undefined ? !!o.beepFallback : true;
 
       this.stop();
+      this.currentSpeaker = o.speaker || 'gremlin';
+      const completion = o.waitForEnd ? new Promise(resolve => { this._turnEnd = resolve; }) : null;
 
       // 1. Android natif
       if (this.backend === 'android-native' && this._nativePlugin && typeof this._nativePlugin.speak === 'function') {
@@ -7381,10 +7405,10 @@
           this._speakTimer = setTimeout(() => {
             if (this._speakSeq !== mySeq) return;
             this._activeUtteranceId = '';
-            this._setSpeaking(false);
-          }, estMs);
+            this._setSpeaking(false, 'timeout');
+          }, completion ? Math.max(15000, estMs*2) : estMs);
           const natRes = await this._nativePlugin.speak({ text: clean, lang, rate, pitch, voiceId: voiceURI, voice: voiceURI });
-          if (this._speakSeq !== mySeq) return { ok: true, superseded: true, backend: 'android-native' };
+          if (this._speakSeq !== mySeq) return { ok: !completion, superseded: true, backend: 'android-native' };
           if (natRes && typeof natRes.id === 'string' && natRes.id) {
             this._activeUtteranceId = natRes.id;
           }
@@ -7392,16 +7416,16 @@
             clearTimeout(this._speakTimer);
             this._speakTimer = null;
             this._activeUtteranceId = '';
-            this._setSpeaking(false);
+            this._setSpeaking(false, 'error');
           } else {
-            return { ok: true, backend: 'android-native', id: this._activeUtteranceId };
+            return completion || { ok: true, backend: 'android-native', id: this._activeUtteranceId };
           }
         } catch (e) {
           if (this._speakSeq === mySeq) {
             clearTimeout(this._speakTimer);
             this._speakTimer = null;
             this._activeUtteranceId = '';
-            this._setSpeaking(false);
+            this._setSpeaking(false, 'error');
           }
         }
       }
@@ -7423,10 +7447,13 @@
           const startedAt = Date.now();
           let started = false;
           this._setSpeaking(true);
-          this._speakTimer = setTimeout(() => this._setSpeaking(false), estMs);
-          utt.onstart = () => { started = true; this._setSpeaking(true); };
-          utt.onend = () => { clearTimeout(this._speakTimer); this._setSpeaking(false); };
+          const webSeq = this._speakSeq;
+          this._speakTimer = setTimeout(() => this._setSpeaking(false, 'timeout'), completion ? Math.max(15000, estMs*2) : estMs);
+          utt.onstart = () => { if (webSeq !== this._speakSeq) return; started = true; this._setSpeaking(true); };
+          utt.onend = () => { if (webSeq !== this._speakSeq) return; clearTimeout(this._speakTimer); this._setSpeaking(false); };
           utt.onerror = () => {
+            if (webSeq !== this._speakSeq) return;
+            if (completion) { clearTimeout(this._speakTimer); this._setSpeaking(false,'error'); return; }
             clearTimeout(this._speakTimer);
             if (!started && (Date.now() - startedAt) < 250) {
               if (beepFallback) this.playExpressiveBeep(mood, o.da, o.na);
@@ -7438,12 +7465,16 @@
             }
           };
           window.speechSynthesis.speak(utt);
-          return { ok: true, backend: 'web-speech' };
+          return completion || { ok: true, backend: 'web-speech' };
         } catch (e) {
           this._setSpeaking(false);
         }
       }
 
+      if (completion) {
+        this._setSpeaking(false, 'unavailable');
+        return {ok:false, reason:'unavailable'};
+      }
       // 3. Repli gracieux : bip expressif Web Audio + animation bouche courte
       const beeped = beepFallback ? this.playExpressiveBeep(mood, o.da, o.na) : false;
       this._setSpeaking(true);

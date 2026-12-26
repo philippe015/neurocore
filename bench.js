@@ -2870,7 +2870,7 @@ async function test29() {
     comp instanceof CompanionGremlin &&
     comp.name === 'Nova' &&
     comp.enabled === true &&
-    comp.voiceEnabled === false &&
+    comp.voiceEnabled === true &&
     comp.sequence !== eng.sequence &&
     comp.sequence.net !== eng.sequence.net &&
     comp.sequence.tokenToId.size >= 15 &&
@@ -2999,7 +2999,7 @@ async function test29() {
 
   const elapsedMs = Date.now() - t0;
   console.log('  distinctSnn=' + distinctSnnOk + ' | compat=' + compatOk + ' | exchange=' + exchangeOk + ' | persist=' + persistOk + ' (' + serMs + 'ms) | resetIso=' + resetIsolatedOk + ' | stress=' + stressOk + ' (maxLag=' + maxLag + 'ms) (' + elapsedMs + ' ms)');
-  check('Compagnon SNN séparé + défauts (Nova, actif ON, voix OFF)', distinctSnnOk);
+  check('Compagnon SNN séparé + défauts (Nova, actif ON, voix ON)', distinctSnnOk);
   check('Rétro-compatibilité importBrain sans companion (v1.14–v1.17.4)', compatOk);
   check('Échanges anti-ennui auto/manuel + baisse d ennui + reset isolé', exchangeOk && resetIsolatedOk);
   check('Persistance aller-retour compagnon SNN + sérialisation rapide', persistOk);
@@ -3030,6 +3030,46 @@ test7().then(async () => {
   await test27();
   await test28();
   await test29();
+  {
+    const engine = new NeuroCoreEngine();
+    engine.companion.setPrefs({voiceURI:'fr-2',pitch:1.41,rate:0.91,voiceEnabled:false});
+    const old = JSON.parse(engine.exportBrain());
+    engine.importBrain(old);
+    assert.strictEqual(engine.companion.voiceEnabled,false);
+    assert.strictEqual(engine.companion.voiceURI,'fr-2');
+    assert.strictEqual(engine.companion.pitch,1.41);
+    delete old.companion.voiceProfileVersion;
+    engine.importBrain(old);
+    assert(engine.companion.voiceEnabled);
+    let listener, ready=0;
+    const calls=[];
+    const voice=new NeuroCore.GremlinVoice({nativePlugin:{
+      isAvailable:async()=>({available:++ready>1}),
+      addListener:(name,fn)=>{listener=fn;},
+      getVoices:async()=>({voices:[]}),
+      stop:()=>{},
+      speak:async opts=>{calls.push(opts.voiceId);return {spoken:true,id:String(calls.length)};}
+    }});
+    await voice.ready();
+    const turn = async () => {
+      const first=await voice.speak('Nova',{waitForEnd:true,voiceURI:'fr-2'});
+      if(first.ok) await voice.speak('Gremlin',{waitForEnd:true,voiceURI:'fr-1'});
+    };
+    const pending=turn();
+    const tick=()=>new Promise(r=>setTimeout(r,10));
+    await tick();
+    listener({state:'stop',id:'old'});
+    await tick();
+    assert.deepStrictEqual(calls,['fr-2']);
+    listener({state:'done',id:'1'});
+    await tick();
+    assert.deepStrictEqual(calls,['fr-2','fr-1']);
+    listener({state:'done',id:'2'});
+    await pending;
+    const cancel=turn(); await tick(); voice.stop(); await cancel;
+    assert.strictEqual(calls.length,3);
+    check('Deux voix, démarrage différé, alternance, arrêt et persistance',true);
+  }
   {
     const engine = new NeuroCoreEngine();
     const g = engine.gremlin;
@@ -3063,7 +3103,7 @@ test7().then(async () => {
     check('Journal personnel : rappel, correction, limites, effacement et migration', true);
   }
   console.log('====================================================================');
-  console.log('  RÉSULTAT GLOBAL : ' + (allPassed ? 'TOUS LES BENCHMARKS RÉUSSIS (30/30)' : 'CERTAINS TESTS ONT ÉCHOUÉ'));
+  console.log('  RÉSULTAT GLOBAL : ' + (allPassed ? 'TOUS LES BENCHMARKS RÉUSSIS (31/31)' : 'CERTAINS TESTS ONT ÉCHOUÉ'));
   console.log('====================================================================');
   process.exit(allPassed ? 0 : 1);
 }).catch((e) => {

@@ -1696,10 +1696,10 @@
               <span class="hint">Moteur actif :</span>
               <span class="badge accent" id="voiceBackendBadge">Détection…</span>
             </div>
-            <label class="check-tap"><input id="chkVoiceEnabled" type="checkbox" checked><span>Voix ON / OFF</span></label>
+            <label class="check-tap"><input id="chkVoiceEnabled" type="checkbox" checked><span>Voix du Gremlin</span></label>
             <label class="check-tap"><input id="chkVoiceEvents" type="checkbox"><span>Parler sur les événements (soin, alerte, web, réveil)</span></label>
             <label class="check-tap"><input id="chkVoiceBeep" type="checkbox" checked><span>Bip expressif Web Audio (repli si TTS absent)</span></label>
-            <label class="hint">Voix sélectionnée
+            <label class="hint">Voix du Gremlin
               <select id="selVoiceList"><option value="">Automatique (français prioritaire)</option></select>
             </label>
             <div class="voice-slider-row">
@@ -1782,6 +1782,18 @@
         <label class="hint" style="display:flex;align-items:center;gap:6px;margin:0;">Nom
           <input class="companion-name-input" id="companionNameInput" type="text" maxlength="24" value="Nova" aria-label="Nom du compagnon SNN">
         </label>
+      </div>
+      <div style="display:grid;gap:8px;padding:12px;border:1px solid #a78bfa66;border-radius:14px;background:#a855f710">
+        <label class="hint">Voix du compagnon
+          <select id="novaVoice" style="width:100%;max-width:100%;min-width:0"></select>
+        </label>
+        <div class="voice-slider-row"><label for="novaPitch">Hauteur</label><input id="novaPitch" type="range" min="0.7" max="1.8" step="0.01"><output id="novaPitchVal"></output></div>
+        <div class="voice-slider-row"><label for="novaRate">Débit</label><input id="novaRate" type="range" min="0.7" max="1.5" step="0.01"><output id="novaRateVal"></output></div>
+        <div class="row" style="flex-wrap:wrap;gap:6px">
+          <button type="button" class="btn btn-sm btn-primary" id="duoTest">Activer et tester les deux voix</button>
+          <button type="button" class="btn btn-sm" id="duoStop">Arrêter</button>
+        </div>
+        <span class="hint" role="status" id="duoStatus">Les voix disponibles dépendent du moteur vocal du téléphone.</span>
       </div>
       <div class="row" style="gap:8px;flex-wrap:wrap;">
         <button class="btn btn-sm btn-primary" id="btnCompanionTalkNow" type="button">💬 Discuter maintenant</button>
@@ -2350,6 +2362,7 @@ brain.importBrain(sauvegarde);</pre>
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden' || document.hidden) {
       appHidden = true;
+      stopGremlinVoice();
       if (window.__ncPerf) window.__ncPerf.pausedCount++;
       if (typeof gremlinMic !== 'undefined' && gremlinMic && gremlinMic.state !== 'idle') {
         try { gremlinMic.stop(); } catch (e) {}
@@ -3553,7 +3566,7 @@ brain.importBrain(sauvegarde);</pre>
       }
       oval(d*12,5,3,1.3,'#f9a8d4');
     }
-    if (pulse) oval(0,7,3,2+1.6*Math.sin(t*22),'#f9a8d4');
+    if (!asleep && gremlinVoice.speaking && gremlinVoice.currentSpeaker === 'nova') oval(0,7,3,2+1.6*Math.sin(t*22),'#f9a8d4');
     else {
       ctx.strokeStyle='#f5d0fe'; ctx.lineWidth=1.6;
       ctx.beginPath(); ctx.moveTo(-3,6); ctx.quadraticCurveTo(0,9,3,6); ctx.stroke();
@@ -4384,11 +4397,11 @@ brain.importBrain(sauvegarde);</pre>
   let gremlinIsSpeaking = false;
   const gremlinVoice = new window.NeuroCore.GremlinVoice({
     onSpeakingChange: (isSpk) => {
-      gremlinIsSpeaking = !!isSpk;
+      gremlinIsSpeaking = !!isSpk && gremlinVoice.currentSpeaker !== 'nova';
       const box = $('gremlinSpeechBox');
       if (box) box.classList.toggle('speaking', gremlinIsSpeaking);
       if (typeof gremlinMic !== 'undefined' && gremlinMic) {
-        gremlinMic.notifyTTSState(gremlinIsSpeaking, gremlinVoice.lastSpokenText || '');
+        gremlinMic.notifyTTSState(!!isSpk, gremlinVoice.lastSpokenText || '');
       }
     },
     onBackendReady: (st) => {
@@ -4415,13 +4428,17 @@ brain.importBrain(sauvegarde);</pre>
     defOpt.value = '';
     defOpt.textContent = 'Automatique (français prioritaire)';
     sel.appendChild(defOpt);
+    const nova = $('novaVoice');
+    nova.replaceChildren(new Option('Automatique · autre voix française si disponible',''));
     (gremlinVoice.voices || []).forEach((v) => {
       const opt = document.createElement('option');
       opt.value = v.voiceURI;
       opt.textContent = v.name + (v.lang ? ' (' + v.lang + ')' : '');
       if (v.voiceURI === curVal) opt.selected = true;
       sel.appendChild(opt);
+      nova.add(new Option(opt.textContent + (v.local === false ? ' · réseau' : ''),v.voiceURI));
     });
+    syncNovaVoice();
   }
 
   function renderSpeechHistory() {
@@ -6707,37 +6724,74 @@ brain.importBrain(sauvegarde);</pre>
     }, 1100);
   }
 
-  async function speakCompanionExchangeIfEnabled(res) {
+  function syncNovaVoice() {
     const comp = engine.companion;
-    if (!comp || !comp.voiceEnabled || !res || !res.ok) return;
-    if (typeof gremlinVoice === 'undefined' || !gremlinVoice) return;
-    if (isCompanionBusyWithMicOrCuriosity()) return;
-    try {
-      if (typeof gremlinMic !== 'undefined' && gremlinMic) {
-        gremlinMic.notifyTTSState(true, res.companionLine);
-      }
-      await gremlinVoice.speak(res.companionLine, {
-        pitch: comp.pitch || 1.24,
-        rate: comp.rate || 1.04,
-        beepFallback: false
-      });
-      if (!comp.voiceEnabled || !comp.enabled) return;
-      if (typeof gremlinMic !== 'undefined' && gremlinMic && gremlinMic._lastPartialText) return;
-      if (typeof gremlinMic !== 'undefined' && gremlinMic) {
-        gremlinMic.notifyTTSState(true, res.gremlinReply);
-      }
-      const vp = (engine.gremlin && engine.gremlin.voicePrefs) || {};
-      await gremlinVoice.speak(res.gremlinReply, {
-        pitch: vp.pitch || 1.0,
-        rate: vp.rate || 1.0,
-        beepFallback: false
-      });
-    } catch (e) {
-      if (typeof gremlinMic !== 'undefined' && gremlinMic) {
-        gremlinMic.notifyTTSState(false, '');
-      }
+    if (!comp) return;
+    $('novaVoice').value = comp.voiceURI || '';
+    if ($('novaVoice').selectedIndex < 0) $('novaVoice').value = '';
+    for (const [id,key] of [['novaPitch','pitch'],['novaRate','rate']]) {
+      $(id).value = comp[key];
+      $(id+'Val').textContent = comp[key].toFixed(2);
     }
   }
+  for (const [id,key] of [['novaVoice','voiceURI'],['novaPitch','pitch'],['novaRate','rate']]) {
+    $(id).addEventListener(key==='voiceURI'?'change':'input', e => {
+      engine.companion.setPrefs({[key]:e.target.value});
+      syncNovaVoice();
+      scheduleAutoSave();
+    });
+  }
+
+  async function speakCompanionExchangeIfEnabled(res) {
+    const comp = engine.companion;
+    if (!comp || !res || !res.ok || appHidden) return;
+    const vp = engine.gremlin.voicePrefs;
+    const status = $('duoStatus');
+    const before = gremlinVoice._speakSeq;
+    await gremlinVoice.ready();
+    if (before !== gremlinVoice._speakSeq) return;
+    const local = gremlinVoice.voices.filter(v=>/^fr/i.test(v.lang) && v.local !== false);
+    const mainId = vp.voiceURI || local[0]?.voiceURI || '';
+    const alt = local.find(v=>v.voiceURI !== mainId);
+    const novaId = comp.voiceURI || alt?.voiceURI || (local.length ? mainId : '');
+    const turns = [
+      ['nova',comp,res.companionLine,novaId],
+      ['gremlin',vp,res.gremlinReply,mainId]
+    ];
+    let failed = false;
+    let played = false;
+    for (const [speaker,prefs,line,voiceURI] of turns) {
+      if (appHidden || engine.companion !== comp || !comp.enabled) return;
+      if (speaker === 'nova' ? !comp.voiceEnabled : !vp.enabled) continue;
+      const name = speaker === 'nova' ? comp.name : engine.gremlin.name;
+      status.textContent = name + ' parle…';
+      const result = await gremlinVoice.speak(line, {
+        speaker, voiceURI, lang:'fr-FR', pitch:prefs.pitch, rate:prefs.rate,
+        waitForEnd:true, beepFallback:false
+      });
+      if (result.superseded || result.reason === 'stop') {
+        status.textContent = 'Lecture interrompue.';
+        return;
+      }
+      played = true;
+      if (!result.ok) failed = true;
+    }
+    status.textContent = failed ? 'Lecture incomplète. Vérifie le moteur vocal Android et les voix françaises installées.'
+      : !played ? 'Les deux voix sont coupées.'
+      : mainId === novaId ? 'Même voix de base, hauteur et débit personnalisables.' : 'Lecture terminée.';
+  }
+  $('duoStop').addEventListener('click',stopGremlinVoice);
+  $('duoTest').addEventListener('click',async () => {
+    const comp = engine.companion;
+    comp.setPrefs({enabled:true,voiceEnabled:true});
+    engine.gremlin.setVoicePrefs({enabled:true});
+    syncVoiceControlsFromPrefs();
+    renderCompanionUI();
+    scheduleAutoSave();
+    await speakCompanionExchangeIfEnabled({ok:true,
+      companionLine:'Bonjour, je suis ' + comp.name + ' ! Tu reconnais ma voix ?',
+      gremlinReply:'Oui, ' + comp.name + ' ! Et moi, je suis ' + engine.gremlin.name + '.'});
+  });
 
   async function runCompanionExchange(opts) {
     const comp = engine.companion;
@@ -6750,9 +6804,7 @@ brain.importBrain(sauvegarde);</pre>
       if (typeof renderGremlinStats === 'function') renderGremlinStats();
       if (typeof updateFullscreenHud === 'function' && gremlinFsOpen) updateFullscreenHud();
       scheduleAutoSave();
-      if (comp.voiceEnabled) {
-        speakCompanionExchangeIfEnabled(res);
-      }
+      await speakCompanionExchangeIfEnabled(res);
     }
     return res;
   }
@@ -6761,6 +6813,7 @@ brain.importBrain(sauvegarde);</pre>
     $('chkCompanionEnabled').addEventListener('change', (e) => {
       if (!engine.companion) return;
       engine.companion.setPrefs({ enabled: !!e.target.checked });
+      if (!e.target.checked) stopGremlinVoice();
       renderCompanionUI();
       scheduleAutoSave();
     });
@@ -6769,6 +6822,7 @@ brain.importBrain(sauvegarde);</pre>
     $('chkCompanionVoice').addEventListener('change', (e) => {
       if (!engine.companion) return;
       engine.companion.setPrefs({ voiceEnabled: !!e.target.checked });
+      if (!e.target.checked && gremlinVoice.currentSpeaker === 'nova') stopGremlinVoice();
       renderCompanionUI();
       scheduleAutoSave();
     });
@@ -6815,7 +6869,7 @@ brain.importBrain(sauvegarde);</pre>
   if (companionAutoTimer) clearInterval(companionAutoTimer);
   companionAutoTimer = setInterval(() => {
     const comp = engine.companion;
-    if (!comp || !comp.enabled) return;
+    if (appHidden || !comp || !comp.enabled) return;
     comp.tickBoredom(Date.now());
     renderCompanionUI();
     if (comp.shouldAutoExchange({ nowMs: Date.now(), isBusy: isCompanionBusyWithMicOrCuriosity() })) {
