@@ -3031,6 +3031,52 @@ test7().then(async () => {
   await test28();
   await test29();
   {
+    const e=new NeuroCoreEngine(),g=e.gremlin,c=e.companion,w=e.island;
+    const [a,b]=w.profiles;
+    w.auto=false;w.plots[0]={kind:'home',level:1};w.food=3;
+    g.hunger=.52;g.energy=.9;c.enabled=false;
+    assert(a.plan(w,0,g.hunger,g.energy).forecast);
+    assert(a.plan(w,0,.2,.44).forecast);
+    w.step(g,c);
+    assert(a.lastForecast && !a.observations && !b.observations);
+    c.enabled=true;c.energy=.1;w.step(g,c);
+    assert(!a.observations && !b.observations);
+    check('Anticipation sur trois tours et absence d’échange en solo ou au repos',true);
+  }
+  {
+    const e=new NeuroCoreEngine(),w=e.island;
+    let changes=0;
+    for(let t=0;t<500;t++){
+      w.choose(e.gremlin);
+      const decide=()=>w.decisions(e.gremlin,e.companion).map(j=>j.action);
+      const a=decide();
+      for(const p of w.profiles)p.advice=function(...args){
+        return {...Object.getPrototypeOf(this).advice.call(this,...args),social:0};
+      };
+      const b=decide();
+      for(const p of w.profiles)delete p.advice;
+      if(a.some((v,i)=>v!==b[i]))changes++;
+      w.step(e.gremlin,e.companion);
+    }
+    assert(changes>0);
+    for(const p of w.profiles){
+      assert(p.trials>0 && p.revisions>0 && p.observations>0);
+      assert.strictEqual(p.observations,p.outcomes.reduce((s,r)=>s+r.peers,0));
+    }
+    check('Influence effective des observations sur les décisions LIF',true);
+    const copy=new NeuroCoreEngine();copy.importBrain(e.exportBrain());
+    assert.deepStrictEqual(copy.island.profiles,w.profiles);
+    const p=copy.island.profiles[0];
+    const record={action:'study',reward:.8,x:[1,.2,.1,0,0,0]};
+    const night=p.advice('study',true).social;
+    for(let i=0;i<8;i++)p.observe(501,'Nova',record);
+    assert.strictEqual(p.advice('study',true).social,night);
+    const before=p.advice('study',false).trust;
+    p.outcomes[4].n+=10;
+    assert(p.advice('study',false).trust<before);
+    check('Sauvegarde sociale, séparation jour/nuit et autonomie progressive',true);
+  }
+  {
     const e=new NeuroCoreEngine(),w=e.island,g=e.gremlin,c=e.companion;
     const initial=JSON.stringify(w.profiles);
     w.decisions(g,c);w.targets(g,c);
@@ -3441,7 +3487,7 @@ test7().then(async () => {
     check('Journal personnel : rappel, correction, limites, effacement et migration', true);
   }
   console.log('====================================================================');
-  console.log('  RÉSULTAT GLOBAL : ' + (allPassed ? 'TOUS LES BENCHMARKS RÉUSSIS (53/53)' : 'CERTAINS TESTS ONT ÉCHOUÉ'));
+  console.log('  RÉSULTAT GLOBAL : ' + (allPassed ? 'TOUS LES BENCHMARKS RÉUSSIS (56/56)' : 'CERTAINS TESTS ONT ÉCHOUÉ'));
   console.log('====================================================================');
   process.exit(allPassed ? 0 : 1);
 }).catch((e) => {

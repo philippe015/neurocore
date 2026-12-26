@@ -22,7 +22,7 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
 
-  const VERSION = '1.28.0';
+  const VERSION = '1.29.0';
   function round4(v) { return typeof v === 'number' && Number.isFinite(v) ? Math.round(v * 10000) / 10000 : 0; }
 
   function clamp(v, lo, hi) {
@@ -7109,6 +7109,18 @@
       const clean=x=>typeof x==='string'?x.slice(0,200):'';
       this.steps=count(o.steps);
       this.completed=count(o.completed);
+      this.lesson=clean(o.lesson);
+      this.review=clean(o.review);
+      this.revisions=count(o.revisions);
+      this.observations=count(o.observations);
+      this.trials=count(o.trials);
+      this.lastForecast=clean(o.lastForecast);
+      // Une estimation par action et par période, avec provenance distincte.
+      this.outcomes=Array.from({length:16},(_,i)=>{
+        const r=o.outcomes?.[i];
+        const value=x=>Number.isFinite(x)?clamp(x,-1,1):0;
+        return {own:value(r?.own),seen:value(r?.seen),n:count(r?.n),peers:count(r?.peers)};
+      });
       this.since=count(o.since);
       this.goal=islandActions.includes(o.goal)?o.goal:'';
       this.reason=clean(o.reason);
@@ -7127,23 +7139,37 @@
     plan(w,i,hunger,energy){
       if(w.beds[i]!==null)return {action:'sleep',reason:'récupérer au refuge'};
       const picks=[];
-      const offer=(action,score,reason)=>{
+      const offer=(action,score,reason,forecast=false)=>{
         const k=islandActions.indexOf(action);
         const recent=w.minds[i].memory.slice(-24).filter(m=>m.action===action);
         const gain=recent.reduce((s,m)=>s+m.reward,0)/(1+recent.length);
         const continuity=this.goal===action&&w.turn-this.since<12 ? .23:0;
-        picks.push({action,score:score+continuity+gain*.18,reason});
+        const experience=this.advice(action,w.turn%36>=24);
+        picks.push({action,score:score+continuity+gain*.18+experience.personal+experience.social,reason,forecast});
       };
       if(w.food&&hunger>.34)offer('eat',hunger*1.6,'ma faim augmente');
       if(w.level('home')&&energy<.63)offer('sleep',1.45*(1-energy),'mon énergie baisse');
-      if(w.level('garden')&&w.food<10)offer('harvest',.28+.43/(1+w.food)+(i ? .09:0),'constituer une réserve de fruits');
-      if(w.level('tower'))offer('study',.47+(i ? .1:0)+.12/(1+w.visits[i]),'faire progresser les recherches');
+      if(w.level('garden')&&w.ripe>0&&w.food<10)offer('harvest',.28+.43/(1+w.food)+(i ? .09:0),'constituer une réserve de fruits');
+      if(w.level('tower')&&w.turn>=w.nextStudy[i]&&energy>.35)offer('study',.47+(i ? .1:0)+.12/(1+w.visits[i]),'faire progresser les recherches');
       if(w.project)offer('build',.55+(i?0:.1),'terminer le chantier du terrain '+(w.project.site+1));
+      // Prévoir trois tours de travail, avant de tomber sous un seuil urgent.
+      if(w.food && hunger>.34 && hunger+3*(i ? .037:.045)>=(i ? .58:.62))
+        offer('eat',1.12,'faim prioritaire prévue sous trois tours de travail',true);
+      if(w.level('home') && energy<.63 && energy-3*(i ? .048:.055)<=(i ? .29:.34))
+        offer('sleep',1.08,'réserve d’énergie faible sous trois tours de travail',true);
       if(!picks.length)offer('walk',.1,'découvrir les environs');
       return picks.sort((a,b)=>b.score-a.score)[0];
     }
     record(turn,job,energy,hunger,reward,cooperation){
       const {intent,action,expected}=job,k=islandActions.indexOf(action);
+      const outcome=this.outcomes[k+job.x[3]*8];
+      outcome.own+=(reward-outcome.own)/Math.min(++outcome.n,8);
+      if(job.socialTrial)this.trials++;
+      if(intent.forecast)this.lastForecast='Tour '+turn+' · '+intent.reason+' · décision · '+this.verb(action)+'.';
+      if(this.goal && this.goal!==intent.action){
+        this.revisions++;
+        this.review='Tour '+turn+' · '+this.verb(this.goal)+' → '+this.verb(intent.action)+' · '+intent.reason+'.';
+      }
       this.steps++;
       if(this.goal!==intent.action||turn-this.since>12)this.since=turn;
       this.goal=intent.action;
@@ -7161,6 +7187,29 @@
           this.verb(action)+' · '+job.cause;
         this.note(turn,text+(success?' · objectif atteint':'')+' · bilan '+reward.toFixed(2));
       }
+    }
+    observe(turn,other,m){
+      const k=islandActions.indexOf(m.action)+8*m.x[3],r=this.outcomes[k];
+      if(!r)return;
+      r.seen+=(m.reward-r.seen)/Math.min(++r.peers,8);
+      this.observations++;
+      this.lesson='Tour '+turn+' · '+String(other).slice(0,32)+' · '+this.verb(m.action)+
+        (m.x[3]?' de nuit':' de jour')+' · bilan observé '+m.reward.toFixed(2)+
+        ' · moyenne sur ce type de situation '+r.seen.toFixed(2)+'.';
+    }
+    advice(action,night){
+      const r=this.outcomes[islandActions.indexOf(action)+(night?8:0)];
+      const trust=Math.min(1,r.peers/3)*4/(4+r.n);
+      return {social:trust*r.seen*.16,personal:Math.min(1,r.n/3)*r.own*.09,trust};
+    }
+    strategy(){
+      return (this.lastForecast||'Aucune alerte anticipée pour le moment.')+'\n\nObservations · '+this.observations+' · Essais avec avis · '+this.trials+
+        '\n'+(this.lesson||'Aucune action observée ensemble pour le moment.')+
+        '\n\nRévisions de stratégie · '+this.revisions+'\n'+(this.review||'Pas encore de changement de priorité.')+
+        '\n\n'+this.verbs.map((v,k)=>{
+          const rows=[this.outcomes[k],this.outcomes[k+8]];
+          return v+' · '+rows.map((r,j)=>(j?'nuit ':'jour ')+(r.n?r.own.toFixed(2):'—')+' / '+(r.peers?r.seen.toFixed(2):'—')).join(' · ');
+        }).join('\n')+'\n\nBilan moyen personnel / observé, de −1 à +1. Les observations perdent du poids avec mes propres essais.';
     }
     perception(){
       const known=[],unknown=[];
@@ -7487,7 +7536,9 @@
         const add=(action,site,drive)=>{
           const aligned=intent.action===action || (intent.action==='build'&&action==='gather');
           const uncertainty=profile.errors[islandActions.indexOf(action)];
-          options.push({action,site,drive:drive+(aligned ? .075:0)-Math.min(.04,.04*uncertainty),aligned});
+          const advice=profile.advice(action,night);
+          const boost=aligned ? (intent.forecast ? .21 : .12) : 0;
+          options.push({action,site,drive:drive+boost+advice.personal+advice.social-Math.min(.04,.04*uncertainty),aligned,advice});
         };
         const tired=1-actor.energy;
         if(this.beds[i]!==null) add('sleep',this.beds[i],.6);
@@ -7519,6 +7570,9 @@
         }[job.action]):
           options.find(t=>t.action===job.action).aligned?'objectif · '+intent.reason:
           'choix du réseau parmi '+options.length+' possibilités';
+        const chosen=options.find(t=>t.action===job.action);
+        job.socialTrial=options.length>1 && Math.abs(chosen.advice.social)>.005;
+        if(job.socialTrial)job.cause+=' · influence observée '+(chosen.advice.social>0?'+':'')+chosen.advice.social.toFixed(3);
         if(job.action==='eat')stock--;
       }
       return jobs;
@@ -7605,6 +7659,13 @@
         this.profiles[i].record(this.turn,jobs[i],actor.energy,hunger,mind.memory[mind.memory.length-1].reward,jobs[1-i].action==='build');
         if(i) this.novaHunger=hunger; else g.hunger=hunger;
         this.xp[i]=Math.min(Number.MAX_SAFE_INTEGER,this.xp[i]+1+(action==='study'?this.plots[d].level:0));
+      }
+      // Échange après les deux décisions, sans fuite du résultat futur.
+      if(jobs.every(j=>j.site!==null && j.action!=='sleep')){
+        for(let i=0;i<2;i++){
+          const history=this.minds[1-i].memory;
+          this.profiles[i].observe(this.turn,i?g.name:c.name,history[history.length-1]);
+        }
       }
       if(this.project && workers.length) {
         const [w,m]=this.cost;
