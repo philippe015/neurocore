@@ -84,6 +84,9 @@
     "v1.19.1": "Les deux compagnons prennent la parole à tour de rôle. Chacun possède ses propres réglages de voix, de hauteur et de débit.",
     "v1.19.2": "GIZEMO parle plus lentement par défaut. Le bouton « Rétablir les débits et hauteurs » conserve les voix sélectionnées.",
     "v1.20.0": "GIZEMO et Nova récoltent du bois et du cristal, construisent sur six terrains et améliorent leurs bâtiments jusqu’au niveau 3. La progression de l’île est sauvegardée avec le cerveau.",
+    "v1.21.0": "Le jardin nourrit les deux compagnons. Ils dorment au refuge et étudient à l’observatoire pour améliorer le village.",
+    "v1.22.0": "L’ordinateur de l’île permet de consulter des sources en ligne et de conserver jusqu’à 200 fiches. Le journal passe à 500 notes.",
+    "v1.23.0": "GIZEMO et Nova ont chacun huit neurones LIF pour départager les actions possibles. Leurs expériences modifient leurs choix et un souvenir est renforcé à chaque endormissement au refuge.",
   };
 
   const timelineNav = document.querySelector(".timeline-nav");
