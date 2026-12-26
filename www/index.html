@@ -4457,7 +4457,7 @@ brain.importBrain(sauvegarde);</pre>
     ctx.fillStyle = moodColor;
     ctx.font = 'bold 11px monospace';
     ctx.textAlign = 'left';
-    ctx.fillText(g.name.slice(0, 12) + ' · ' + Math.round(hz) + 'Hz', 17, 26);
+    ctx.fillText(g.name.slice(0, 12) + ' · ' + Math.round(g.brain.firingRateHz || 0) + 'Hz', 17, 26);
   }
 
   function clamp(v, lo, hi) { return v < lo ? lo : (v > hi ? hi : v); }
