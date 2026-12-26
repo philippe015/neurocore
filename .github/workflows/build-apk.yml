@@ -154,6 +154,8 @@ jobs:
           printf '%s\n' \
             'APK Android de **NeuroCore v1.19.0** (versionCode 24), compilé automatiquement par GitHub Actions.' \
             '' \
+            '**Nova dans l’habitat**' \
+            '- Nova accompagne le Gremlin en mode normal et en plein écran. Son antenne réagit pendant les échanges.' \
             '**Journal personnel v1.19.0**' \
             '- Au clavier, utilisez « Retiens que… » puis « Mes souvenirs » ou « Rappelle-moi Nova ». Recherche par sujet et par date, correction et suppression. 120 notes incluses dans les sauvegardes.' \
             '**Compagnon SNN depuis la v1.18.0**' \
@@ -187,3 +189,7 @@ jobs:
               --latest
           fi
           gh release view "$RELEASE_TAG" --json url,assets --jq '.url, (.assets[].name)'
+          URL="https://github.com/$GH_REPO/releases/download/$RELEASE_TAG/$APK_NAME"
+          curl -fsSL --retry 5 --retry-all-errors "$URL" -o "$RUNNER_TEMP/published.apk"
+          cmp "dist/$APK_NAME" "$RUNNER_TEMP/published.apk"
+          echo "APK publié vérifié : $URL"
