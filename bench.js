@@ -3031,6 +3031,43 @@ test7().then(async () => {
   await test28();
   await test29();
   {
+    const e=new NeuroCoreEngine();
+    const step=()=>e.island.step(e.gremlin,e.companion);
+    const w=e.island;
+    w.auto=false;
+    assert(!step());
+    assert(!w.plan(6,'home') && !w.plan(1,'unknown'));
+    assert(w.plan(2,'garden'));
+    step();
+    assert.deepStrictEqual([w.wood,w.gems],[1,1]);
+    const old=JSON.parse(e.exportBrain());
+    e.importBrain(old);
+    assert.deepStrictEqual(e.island.project,{site:2,kind:'garden'});
+    step();step();
+    assert.deepStrictEqual(e.island.plots[2],{kind:'garden',level:1});
+    assert.strictEqual(e.island.wood+e.island.gems,0);
+    assert(!e.island.plan(2,'home'));
+    assert(e.island.recycle(2) && !e.island.recycle(2));
+    assert.deepStrictEqual([e.island.wood,e.island.gems],[1,1]);
+    delete old.island;
+    e.importBrain(old);
+    assert.strictEqual(e.island.turn,0);
+    e.companion.enabled=false;e.gremlin.sleeping=true;
+    assert(!step());
+    e.gremlin.sleeping=false;
+    for(let i=0;i<180;i++) {
+      step();
+      assert(e.island.wood>=0 && e.island.gems>=0);
+    }
+    assert(e.island.plots.every(p=>p&&p.level===3));
+    assert.strictEqual(e.island.xp[1],0);
+    assert(!e.island.plan(0,'home'));
+    const snapshot=e.exportBrain();
+    e.importBrain(snapshot);
+    assert.deepStrictEqual(JSON.parse(e.exportBrain()).island,JSON.parse(snapshot).island);
+    check('Île : ressources, projets, amélioration, recyclage, jeu solo et sauvegarde',true);
+  }
+  {
     const e = new NeuroCoreEngine();
     const settings = () => [e.gremlin.voicePrefs.rate, e.gremlin.voicePrefs.pitch, e.companion.rate, e.companion.pitch];
     assert.deepStrictEqual(settings(), [0.8,1.05,1,1.38]);
@@ -3125,7 +3162,7 @@ test7().then(async () => {
     check('Journal personnel : rappel, correction, limites, effacement et migration', true);
   }
   console.log('====================================================================');
-  console.log('  RÉSULTAT GLOBAL : ' + (allPassed ? 'TOUS LES BENCHMARKS RÉUSSIS (32/32)' : 'CERTAINS TESTS ONT ÉCHOUÉ'));
+  console.log('  RÉSULTAT GLOBAL : ' + (allPassed ? 'TOUS LES BENCHMARKS RÉUSSIS (33/33)' : 'CERTAINS TESTS ONT ÉCHOUÉ'));
   console.log('====================================================================');
   process.exit(allPassed ? 0 : 1);
 }).catch((e) => {

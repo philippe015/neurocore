@@ -1166,6 +1166,22 @@
   .fs-companion-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .gremlin-fs.pure .fs-companion-badge { opacity: 0; pointer-events: none; }
 
+#islandPanel{box-sizing:border-box;width:min(96vw,560px);max-width:96vw;max-height:94vh;overflow:auto;overscroll-behavior:contain;color:#ecfeff;background:#0b1528;border:1px solid #305778;border-radius:20px;margin:auto;padding:12px;font:14px/1.45 system-ui}
+#islandPanel::backdrop{background:#010719df}
+#islandPanel .isleTop{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:8px}
+#islandTitle{font-size:20px}
+#islandPanel button,#islandPanel select{cursor:pointer;min-height:40px;border-radius:10px;padding:7px 10px;background:#172b44;color:#e0f2fe;font:inherit;border:1px solid #305778;max-width:100%;width:auto}
+#islandPanel button[hidden]{display:none}
+#islandMap{width:100%;height:auto;display:block;border-radius:14px;margin:6px 0;cursor:pointer;touch-action:manipulation}
+#islandStock,#islandGoal{color:#7df3db;font-weight:bold}
+#islandSkills,#islandLog{color:#c4cce6;font-size:13px;overflow-wrap:anywhere;white-space:pre-line}
+#islandBar{accent-color:#5eead4;height:9px;width:100%;margin:6px 0 10px}
+#islandChoices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin:6px 0}
+#islandPanel button[aria-pressed=true]{background:#114648;border-color:#5eead4;color:#bdfff3}
+#islandLog{border-left:2px solid #b69af7;padding-left:9px;margin:10px 0}
+#islandPanel summary{color:#99dbff;cursor:pointer}
+#islandPanel input{width:auto;accent-color:#5eead4}
+@media(min-width:730px){#islandPanel{width:min(96vw,950px)}.isleGrid{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:16px}}
 </style>
 </head>
 <body>
@@ -1257,6 +1273,32 @@
           <canvas id="gremlinCanvas" aria-label="Habitat interactif du Gremlin SNN"></canvas>
           <button class="fs-open-btn" id="btnGremlinFullscreen" type="button" aria-label="Ouvrir le Gremlin en plein écran">⛶ Plein écran</button>
         </div>
+        <button id="openIsland" type="button" class="btn btn-primary" disabled>🏝 Ouvrir le bac à sable · Île de Nova</button>
+        <dialog id="islandPanel" aria-labelledby="islandTitle">
+          <div class="isleTop"><strong id="islandTitle">Île de Nova</strong><button type="button" id="closeIsland">Fermer ✕</button></div>
+          <div class="isleGrid">
+            <div>
+              <div id="islandStock"></div>
+              <canvas width="900" height="720" id="islandMap" aria-label="Île avec six terrains. Touchez un terrain ou utilisez le sélecteur."></canvas>
+              <div id="islandSkills"></div>
+              <div id="islandGoal"></div>
+              <progress max="1" value="0" id="islandBar" aria-label="Prochaine action"></progress>
+            </div>
+            <div class="isleBuild">
+              <div class="isleTop"><label><input id="islandAuto" type="checkbox"> Projets auto</label><button type="button" id="islandPause">Pause</button></div>
+              <div class="isleTop"><select id="islandSelect" aria-label="Choisir le terrain"><option value="0">Terrain 1</option><option value="1">Terrain 2</option><option value="2">Terrain 3</option><option value="3">Terrain 4</option><option value="4">Terrain 5</option><option value="5">Terrain 6</option></select><span id="islandProject"></span></div>
+              <div id="islandChoices"></div>
+              <button type="button" id="islandRecycle" hidden>Démonter le bâtiment</button>
+              <button type="button" id="islandCancel">Annuler le projet et passer en manuel</button>
+              <div id="islandLog" role="status"></div>
+              <details><summary>Comment développer l’île ?</summary>
+                <p>Les compagnons agissent toutes les 5 secondes quand l’île est ouverte. Ils récoltent les matériaux manquants avant de construire. Fermer l’île suspend leur travail.</p>
+                <p>Touchez un terrain puis un projet pour le rendre prioritaire. Les matériaux sont dépensés à la fin. Décochez Projets auto pour choisir vous-même le projet suivant. Chaque bâtiment reste sur son terrain et peut atteindre le niveau 3.</p>
+                <p>Le refuge restaure l’énergie, le jardin réduit la faim, l’atelier augmente les récoltes et l’observatoire accélère le gain d’expérience. Tous les 15 XP, chaque compagnon récolte une unité supplémentaire, jusqu’à trois bonus.</p>
+              </details>
+            </div>
+          </div>
+        </dialog>
         <label class="check-tap hint"><input id="chkFullscreenStart" type="checkbox"><span>Ouvrir en plein écran au démarrage (après votre premier toucher)</span></label>
 
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
@@ -2440,6 +2482,7 @@ brain.importBrain(sauvegarde);</pre>
     renderSnapshotsList();
     if (typeof refreshExternalBackupUI === 'function') refreshExternalBackupUI();
   }).catch(() => {}).finally(() => {
+    $('openIsland').disabled=false;
     if ($('bootRestoreBanner')) $('bootRestoreBanner').classList.remove('show');
   });
 
@@ -3497,7 +3540,7 @@ brain.importBrain(sauvegarde);</pre>
   let novaSide = 1;
   let novaTurn = 1;
   let novaPulseUntil = 0;
-  function drawNova(ctx, comp, gx, gy, W, H, scale, dt, asleep) {
+  function drawNova(ctx, comp, gx, gy, W, H, scale, dt, asleep, islandPos) {
     if (!comp || !comp.enabled) return;
     const t = gremlinAnimTime;
     const s = Math.min(scale, W / 270, H / 210);
@@ -3506,12 +3549,12 @@ brain.importBrain(sauvegarde);</pre>
     const beat = Math.sin(t * (asleep ? 1.5 : playful ? 4 : 2.6));
     // Hystérésis au centre, passage en arc quand le Gremlin approche un bord.
     const margin = 124 * s;
-    if (gx > W - margin) novaSide = -1;
-    else if (gx < margin) novaSide = 1;
+    if (!islandPos && gx > W - margin) novaSide = -1;
+    else if (!islandPos && gx < margin) novaSide = 1;
     novaTurn += clamp(novaSide - novaTurn, -dt * 3.5, dt * 3.5);
     const arc = Math.sqrt(Math.max(0, 1 - novaTurn * novaTurn));
-    const x = clamp(gx + novaTurn * (99 + 4 * Math.sin(t * 1.3)) * s, 43*s, W - 43*s);
-    const y = clamp(gy + s * (beat * (asleep ? 1 : 5) - 12 +
+    const x = islandPos ? islandPos[0] : clamp(gx + novaTurn * (99 + 4 * Math.sin(t * 1.3)) * s, 43*s, W - 43*s);
+    const y = islandPos ? islandPos[1]+beat*3 : clamp(gy + s * (beat * (asleep ? 1 : 5) - 12 +
       arc * (gy > H * 0.53 ? -96 : 110)), 48*s + (x < 180 ? 30 : 0), H - 48*s);
     const look = clamp((gx - x) / 40, -1, 1);
     ctx.save();
@@ -3579,6 +3622,463 @@ brain.importBrain(sauvegarde);</pre>
     ctx.fillStyle='#140d2eef'; ctx.fillRect(-half,27,half*2,17);
     ctx.fillStyle=pulse?'#99f6e4':'#e9d5ff'; ctx.fillText(label,0,36,66);
     ctx.restore();
+  }
+
+  function paintGremlin(ctx,g,gx,gy,scale,moodColor,speed,breath,hop,cx,cy) {
+    // Aura synaptique proportionnelle au taux de décharge SNN
+    const hz = g.brain.firingRateHz || 0;
+    const auraR = (54 + Math.min(26, hz * 0.35)) * scale;
+    const auraGrad = ctx.createRadialGradient(cx, cy - 8 * scale, 8, cx, cy - 8 * scale, auraR);
+    auraGrad.addColorStop(0, moodColor + '44');
+    auraGrad.addColorStop(1, moodColor + '00');
+    ctx.fillStyle = auraGrad;
+    ctx.beginPath(); ctx.arc(cx, cy - 8 * scale, auraR, 0, Math.PI * 2); ctx.fill();
+
+    // Particules d'étincelles synaptiques en orbite autour de la tête
+    const nSparks = Math.max(4, Math.min(14, Math.round(4 + hz / 12)));
+    for (let i = 0; i < nSparks; i++) {
+      const ang = gremlinAnimTime * (0.9 + Math.min(2.2, hz / 40)) + (i * Math.PI * 2) / nSparks;
+      const rx = (42 + 6 * Math.sin(gremlinAnimTime * 2 + i)) * scale;
+      const ry = (24 + 4 * Math.cos(gremlinAnimTime * 2 + i)) * scale;
+      const sx = cx + Math.cos(ang) * rx;
+      const sy = (cy - 18 * scale) + Math.sin(ang) * ry;
+      ctx.fillStyle = moodColor;
+      ctx.globalAlpha = 0.45 + 0.45 * Math.sin(gremlinAnimTime * 5 + i);
+      ctx.beginPath(); ctx.arc(sx, sy, (i % 3 === 0 ? 2.6 : 1.7) * scale, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+
+    // Ombre douce au sol
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.42)';
+    ctx.beginPath();
+    ctx.ellipse(gx, gy + 32 * scale, (32 - hop * 0.5) * scale, 9 * scale, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.scale(scale, scale);
+
+    // Queue bio-luminescente qui frétille
+    const tailWag = g.sleeping ? 0.1 : Math.sin(gremlinAnimTime * (g.mood === 'joyeuse' || g.mood === 'joueuse' ? 11 : 4.5)) * 0.45;
+    const tailDir = -g.facing;
+    ctx.save();
+    ctx.translate(tailDir * 24, 14);
+    ctx.rotate(tailWag);
+    ctx.strokeStyle = '#334e6e';
+    ctx.lineWidth = 6;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.quadraticCurveTo(tailDir * 16, -6, tailDir * 22, -18);
+    ctx.stroke();
+    ctx.fillStyle = moodColor;
+    ctx.beginPath(); ctx.arc(tailDir * 22, -18, 4.5, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+
+    // Grandes oreilles articulées de Gremlin
+    let earAngle = -0.35; // curieuse / normale
+    if (g.mood === 'joyeuse' || g.mood === 'joueuse') earAngle = -0.52 + Math.sin(gremlinAnimTime * 7) * 0.08;
+    else if (g.mood === 'surprise') earAngle = -0.68;
+    else if (g.mood === 'alerte') earAngle = -0.74 + Math.sin(gremlinAnimTime * 16) * 0.06;
+    else if (g.mood === 'boudeuse' || g.mood === 'fatiguée') earAngle = 0.25;
+    else if (g.sleeping) earAngle = 0.42;
+
+    function drawEar(side) {
+      ctx.save();
+      ctx.translate(side * 24, -18);
+      ctx.rotate(side * earAngle);
+      // Oreille externe
+      const eg = ctx.createLinearGradient(0, 0, side * 38, -20);
+      eg.addColorStop(0, '#2a4365');
+      eg.addColorStop(1, '#1e2f47');
+      ctx.fillStyle = eg;
+      ctx.strokeStyle = moodColor + '88';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(0, 4);
+      ctx.quadraticCurveTo(side * 24, -22, side * 44, -12);
+      ctx.quadraticCurveTo(side * 28, 12, 0, 12);
+      ctx.closePath();
+      ctx.fill(); ctx.stroke();
+      // Intérieur lumineux de l'oreille
+      ctx.fillStyle = moodColor + '45';
+      ctx.beginPath();
+      ctx.moveTo(side * 5, 5);
+      ctx.quadraticCurveTo(side * 22, -12, side * 35, -7);
+      ctx.quadraticCurveTo(side * 22, 7, side * 5, 9);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+    drawEar(-1);
+    drawEar(1);
+
+    // Petits pieds / pattes
+    const stepSwing = g.sleeping ? 0 : Math.sin(gremlinAnimTime * 11) * Math.min(5, speed * 140);
+    ctx.fillStyle = '#1e324a';
+    ctx.beginPath(); ctx.ellipse(-13, 28 + stepSwing, 10, 6, -0.1, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(13, 28 - stepSwing, 10, 6, 0.1, 0, Math.PI * 2); ctx.fill();
+
+    // Corps doux et arrondi
+    const bodyGrad = ctx.createRadialGradient(-10, -16, 6, 0, 4, 42);
+    bodyGrad.addColorStop(0, '#3b5d85');
+    bodyGrad.addColorStop(0.65, '#253c59');
+    bodyGrad.addColorStop(1, '#18283d');
+    ctx.fillStyle = bodyGrad;
+    ctx.strokeStyle = moodColor + '77';
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.ellipse(0, 2, 33, 30 + breath * 0.35, 0, 0, Math.PI * 2);
+    ctx.fill(); ctx.stroke();
+
+    // Touffe de poils bio-luminescente sur le sommet du crâne
+    ctx.fillStyle = moodColor;
+    ctx.beginPath();
+    ctx.moveTo(-6, -26);
+    ctx.quadraticCurveTo(0, -40, 5, -27);
+    ctx.quadraticCurveTo(10, -35, 11, -24);
+    ctx.closePath();
+    ctx.fill();
+
+    // Ventre clair
+    ctx.fillStyle = 'rgba(186, 230, 253, 0.16)';
+    ctx.beginPath();
+    ctx.ellipse(0, 13, 19, 13, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Joues rosées (quand joyeuse / caressée)
+    if (g.mood === 'joyeuse' || g.mood === 'joueuse' || g.affection > 0.65) {
+      ctx.fillStyle = 'rgba(244, 114, 182, 0.38)';
+      ctx.beginPath(); ctx.ellipse(-18, 2, 6.5, 4, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(18, 2, 6.5, 4, 0, 0, Math.PI * 2); ctx.fill();
+    }
+
+    // Grands yeux brillants suivant le regard (doigt / nourriture / jouet)
+    const lookDx = clamp((g.gazeTarget.x - gremlinSmoothPos.x) * 14, -3.5, 3.5);
+    const lookDy = clamp((g.gazeTarget.y - gremlinSmoothPos.y) * 12, -3.0, 3.0);
+
+    function drawEye(ex) {
+      if (g.sleeping || gremlinBlinkOpen < 0.18) {
+        ctx.strokeStyle = '#e2e8f0';
+        ctx.lineWidth = 2.4;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.arc(ex, -7, 7, 0.15 * Math.PI, 0.85 * Math.PI);
+        ctx.stroke();
+        return;
+      }
+      ctx.save();
+      ctx.translate(ex, -8);
+      ctx.scale(1, gremlinBlinkOpen);
+      // Sclère
+      ctx.fillStyle = '#f8fafc';
+      ctx.beginPath(); ctx.ellipse(0, 0, 9.5, 10.2, 0, 0, Math.PI * 2); ctx.fill();
+      // Iris teinté par l'humeur
+      ctx.fillStyle = moodColor;
+      ctx.beginPath(); ctx.arc(lookDx * 0.7, lookDy * 0.7, 6.4, 0, Math.PI * 2); ctx.fill();
+      // Pupille (dilatation réaliste pilotée par la noradrénaline / alerte vigilance)
+      const naVal = engine.agent ? (engine.agent.noradrenaline || 0.3) : 0.3;
+      const isAlertEye = !!(g.vigilanceState && g.vigilanceState.isAlert);
+      const pupilR = clamp(3.7 + (naVal - 0.3) * 2.6 + (isAlertEye ? 1.1 : 0), 3.4, 5.8);
+      ctx.fillStyle = '#090d14';
+      ctx.beginPath(); ctx.arc(lookDx, lookDy, pupilR, 0, Math.PI * 2); ctx.fill();
+      // Reflets spéculaires
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath(); ctx.arc(lookDx - 2.3, lookDy - 2.5, 2.0, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(lookDx + 2.2, lookDy + 1.8, 1.0, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+    }
+    drawEye(-12);
+    drawEye(12);
+
+    // Sourcils expressifs
+    ctx.strokeStyle = '#93c5fd';
+    ctx.lineWidth = 2;
+    ctx.lineCap = 'round';
+    if (g.mood === 'boudeuse') {
+      ctx.beginPath(); ctx.moveTo(-19, -20); ctx.lineTo(-7, -16); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(19, -20); ctx.lineTo(7, -16); ctx.stroke();
+    } else if (g.mood === 'surprise') {
+      ctx.beginPath(); ctx.arc(-12, -21, 6, Math.PI * 1.15, Math.PI * 1.85); ctx.stroke();
+      ctx.beginPath(); ctx.arc(12, -21, 6, Math.PI * 1.15, Math.PI * 1.85); ctx.stroke();
+    }
+
+    // Halo synaptique autour du Gremlin pendant la parole
+    if (gremlinIsSpeaking) {
+      const pulse = 0.5 + 0.5 * Math.sin(gremlinAnimTime * 16);
+      ctx.save();
+      ctx.strokeStyle = 'rgba(56,189,248,' + (0.28 + pulse * 0.42).toFixed(2) + ')';
+      ctx.lineWidth = 2.2 + pulse * 1.6;
+      ctx.beginPath();
+      ctx.arc(0, -2, 39 + pulse * 5, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Bouche expressive + animation réelle pendant la parole
+    ctx.strokeStyle = '#e2e8f0';
+    ctx.lineWidth = 2.1;
+    ctx.lineCap = 'round';
+    if (gremlinIsSpeaking && !g.sleeping) {
+      const openH = 2.6 + Math.abs(Math.sin(gremlinAnimTime * 19)) * 6.4;
+      const openW = 5.4 + Math.abs(Math.cos(gremlinAnimTime * 13)) * 2.2;
+      ctx.fillStyle = '#0b1020';
+      ctx.beginPath();
+      ctx.ellipse(0, 7, openW, openH, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#f472b6';
+      ctx.beginPath();
+      ctx.ellipse(0, 7 + openH * 0.35, openW * 0.55, Math.max(1.2, openH * 0.32), 0, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (g.sleeping) {
+      ctx.beginPath(); ctx.arc(0, 6, 3.2, 0, Math.PI * 2); ctx.stroke();
+    } else if (g.mood === 'joyeuse' || g.mood === 'joueuse') {
+      ctx.beginPath(); ctx.arc(0, 2, 8.5, 0.15 * Math.PI, 0.85 * Math.PI); ctx.stroke();
+      // Petite dent de gremlin mignon
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath(); ctx.moveTo(3, 8); ctx.lineTo(6, 12); ctx.lineTo(7.5, 7.5); ctx.closePath(); ctx.fill();
+    } else if (g.mood === 'boudeuse') {
+      ctx.beginPath(); ctx.arc(0, 11, 6, 1.15 * Math.PI, 1.85 * Math.PI); ctx.stroke();
+    } else if (g.mood === 'surprise' || g.mood === 'affamée') {
+      ctx.fillStyle = '#0f172a';
+      ctx.beginPath(); ctx.ellipse(0, 7, 4.2, 5.2, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    } else {
+      // Petit sourire curieux
+      ctx.beginPath(); ctx.arc(0, 3, 6.2, 0.2 * Math.PI, 0.8 * Math.PI); ctx.stroke();
+    }
+    ctx.restore();
+
+  }
+  function drawIslandGremlin(ctx,g,gx,gy,scale,moodColor) {
+    const speed=g.sleeping?0:0.012,breath=Math.sin(gremlinAnimTime*3)*2;
+    const hop=g.sleeping?0:Math.abs(Math.sin(gremlinAnimTime*7))*3;
+    const cx=gx,cy=gy-hop;
+    paintGremlin(ctx,g,gx,gy,scale,moodColor,speed,breath,hop,cx,cy);
+  }
+  const sites=[[182,188],[300,145],[418,188],[170,306],[300,350],[430,306],[74,246],[526,246],[300,246]];
+  function islandArt(ctx,w,g,c,t,f,selected,drawPair) {
+    const tau=Math.PI*2, sin=Math.sin;
+    const poly=(color,...pts)=>{
+      ctx.beginPath();ctx.moveTo(pts[0],pts[1]);
+      for(let i=2;i<pts.length;i+=2)ctx.lineTo(pts[i],pts[i+1]);
+      ctx.closePath();ctx.fillStyle=color;ctx.fill();
+    };
+    const oval=(x,y,a,b,color)=>{
+      ctx.beginPath();ctx.ellipse(x,y,a,b,0,0,tau);ctx.fillStyle=color;ctx.fill();
+    };
+    const line=(x,y,u,v,col,size=2)=>{
+      ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(u,v);ctx.lineWidth=size;ctx.strokeStyle=col;ctx.stroke();
+    };
+    function label(str,x,y,col,size=16) {
+      ctx.font='bold '+size+'px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';
+      ctx.fillStyle=col;ctx.fillText(str,x,y,112);
+    }
+    const phase=(w.turn%36)/36;
+    const dark=phase>=0.65;
+    const sky=ctx.createLinearGradient(0,0,0,470);
+    sky.addColorStop(0,dark?'#070a27':'#142058');sky.addColorStop(.47,dark?'#50397b':'#447fa8');sky.addColorStop(1,'#080c24');
+    ctx.fillStyle=sky;ctx.fillRect(0,0,600,480);
+    for(let i=0;i<78;i++)oval((i*137)%600,(i*i*73)%475,1+i%3*.34,1,'#defaffaa');
+    const sun=75+phase*435;
+    oval(sun,60,55,55,'#fff6bd14');oval(sun,60,38,38,'#fff6bd22');oval(sun,60,27,27,dark?'#d8dcff':'#ffe6a1');
+    if(dark)oval(sun+10,52,22,22,'#202052');
+    for(let i=0;i<11;i++){
+      const x=i*63-12,y=92+(i*37)%77;
+      poly('#213862',x-115,254,x,y,x+114,254);
+      poly('#375486',x,y,x+114,254,x+10,213);
+      poly('#8db6cd',x-19,y+27,x,y,x+22,y+31,x+3,y+22,x-6,y+32);
+    }
+    for(let i=0;i<12;i++){
+      const x=(i*163+t*3)%760-80,y=65+i*33;
+      oval(x,y,56,5,'#adebff27');oval(x+35,y+7,35,3,'#adebff24');
+    }
+    const edge=[[12,244],[62,168],[170,114],[300,80],[430,114],[538,168],[588,244],[541,327],[433,385],[300,414],[167,385],[59,327]];
+    for(let i=6;i<12;i++){
+      const [x,y]=edge[i], [u,v]=edge[(i+1)%12];
+      const h=32+(i*11)%24;
+      poly(i%2?'#142541':'#1c3551',x,y,u,v,(u-300)*.85+300,v+45,(x-300)*.85+300,y+45);
+      poly('#101d37',x,y,(x+u)/2,(y+v)/2+h,(x-300)*.85+300,y+45);
+      line(x,y+5,u,v+5,'#37d8c6',4);
+    }
+    poly(dark?'#154154':'#20665f',...edge.flat());
+    poly(dark?'#205368':'#358678',...edge.flatMap(([x,y])=>[300+(x-300)*.94,240+(y-240)*.94]));
+    for(let i=0;i<290;i++){
+      const x=300+sin(i*75)*((i*13)%265), y=247+Math.cos(i*75)*((i*17)%147);
+      oval(x,y,2+i%4,1.3,i%3?'#07384844':'#a6efb659');
+    }
+    for(const [x,y] of sites.slice(0,8)){
+      line(300,246,x,y,'#184e54',18);line(300,246,x,y,'#77aea0',12);
+      for(let j=1;j<6;j++)oval(300+(x-300)*j/6,246+(y-246)*j/6,5,3,'#b4d7bc');
+    }
+    poly('#48cbe6',226,371,260,383,253,417,249,480,215,480,225,409);
+    oval(240,374,27,11,'#57dff2');
+    for(let i=0;i<10;i++){const y=381+(t*55+i*21)%106;line(229+i*2-(y-381)*.08,y,228+i*2-(y-381)*.08,y+13,'#c7ffff99',3);}
+    function pine(x,y,h){
+      oval(x,y,h*.33,h*.1,'#072c3a88');
+      line(x,y,x,y-h*.5,'#553e4a',h*.09);
+      for(let i=0;i<3;i++){
+        const a=h*(.35-.055*i),b=y-h*(.16+.2*i);
+        poly(['#114954','#147061','#2bb88b'][i],x-a,b,x,b-h*.5,x+a,b);
+        poly('#86f5b477',x-a,b,x,b-h*.5,x-3,b-h*.09);
+      }
+    }
+    for(const [x,y,h] of [[115,166,63],[149,145,46],[208,124,54],[244,116,41],[365,117,57],[455,153,79],[486,164,45],[100,330,38],[503,326,50],[374,389,39],[70,237,80],[46,252,58],[96,255,52]])pine(x,y,h);
+    for(let i=0;i<3;i++){
+      const x=497+i*26,y=250+Math.abs(i-1)*7,h=i===1?73:46;
+      poly('#b88cff',x-15,y-20,x,y-h,x+15,y-20,x,y);
+      poly('#7a50df',x,y-h,x+15,y-20,x,y);poly('#efdfff',x-15,y-20,x,y-h,x-6,y-19);
+    }
+    for(const [x,y,str] of [[74,273,'BOIS'],[526,273,'CRISTAL']]){
+      oval(x,y,42,12,'#0a1d37');label(str,x,y,'#ddfff7',14);
+    }
+    oval(300,246,41,20,'#153e56');oval(300,246,34,15,'#47cebf');oval(300,246,29,12,'#1c6573');
+    for(let i=0;i<6;i++) {
+      const [x,y]=sites[i],p=w.plots[i],active=w.project?.site===i;
+      ctx.save();ctx.translate(x,y);
+      oval(0,4,50,24,'#0e3549aa');
+      oval(0,0,49,23,i===selected?'#fff39c':active?'#51fff3':'#94d4ae');
+      oval(0,0,45,20,'#285456');
+      if(!p){
+        label(active?'◆':'+',0,-2,active?'#93fffb':'#e0ffde',29);
+        if(active){line(-30,0,-30,-44,'#522c36',4);poly('#ffb050',-30,-44,-6,-37,-30,-28);}
+      }else{
+        const h=22+p.level*7;
+        if(p.kind==='garden'){
+          for(let j=0;j<3;j++){
+            const v=j*10-13;
+            line(-30,v,30,v,'#74453b',9);
+            for(let k=0;k<5;k++){
+              const u=k*13-26;
+              line(u,v,u,v-14,'#5add79',3);
+              oval(u-3,v-8,5,2,'#acfa86');oval(u,v-14,4,4,['#ffc766','#ff8198','#fff3ae'][j]);
+            }
+          }
+        }else if(p.kind==='tower'){
+          poly('#94a6dd',-19,4,-13,-h,13,-h,19,4);
+          for(let j=0;j<p.level;j++)line(-11,-9-j*10,11,-9-j*10,'#314876',5);
+          oval(0,-h,24,19,'#9b93ff');oval(-6,-h-4,9,8,'#daffff');
+          line(6,-h,31,-h-16,'#303a68',11);oval(31,-h-16,6,7,'#88ffff');
+        }else{
+          poly('#e7a969',-29,3,-29,-h,9,-h,9,8);
+          poly('#9f5651',9,8,9,-h,32,-h-6,32,1);
+          poly('#fff1bd',-29,-h,-10,-h-22,9,-h);
+          poly(p.kind==='home'?'#ff785f':'#55ceed',-10,-h-22,16,-h-26,40,-h-4,9,-h+2);
+          line(-35,-h+3,-10,-h-22,'#693455',5);line(-10,-h-22,10,-h+2,'#693455',5);
+          line(-11,3,-11,-13,'#432d48',12);line(16,-h+10,26,-h+7,'#fff7a4',9);
+          if(p.kind==='mill'){
+            ctx.save();ctx.translate(-9,-h+1);ctx.rotate(t);
+            for(let j=0;j<4;j++){ctx.rotate(Math.PI/2);poly('#fff3bc',0,0,3,-25,11,-25,7,-8);}
+            oval(0,0,5,5,'#905d46');ctx.restore();
+          }
+        }
+        for(let j=0;j<p.level;j++)oval((j-(p.level-1)/2)*10,13,3,3,'#ffe885');
+      }
+      label(String(i+1),0,34,'#ffffff',15);
+      ctx.restore();
+    }
+    for(let i=0;i<20;i++)oval(300+sin(i*7+t*.15)*248,242+sin(i*8+t*.4)*131,2,2,'#feffac');
+    const dest=w.targets(g,c);
+    const points=w.pos.map((v,i)=>{
+      const a=sites[v],b=sites[dest[i]??v],r=dest[i]===null?0:Math.min(1,f*1.35);
+      const q=r*r*(3-2*r);
+      return [a[0]+(b[0]-a[0])*q+(i?25:-25),a[1]+(b[1]-a[1])*q+19-10*sin(r*Math.PI)];
+    });
+    drawPair(ctx,points);
+  }
+  let islandTime=0, islandProgress=0, islandSelected=0, islandOwner=null, islandPaused=false;
+  function refreshIsland() {
+    const w=engine.island;
+    const plot=w.plots[islandSelected], p=w.project;
+    $('islandAuto').checked=w.auto;
+    $('islandPause').textContent=islandPaused?'Reprendre':'Pause';
+    $('islandSelect').value=String(islandSelected);
+    $('islandStock').textContent='Bois '+w.wood+'   ·   Cristal '+w.gems+'   ·   Jour '+(1+Math.floor(w.turn/36));
+    const [a,b]=w.cost;
+    $('islandGoal').textContent=p?w.recipes[p.kind][0]+' · Terrain '+(p.site+1)+' · '+a+' bois + '+b+' cristal':w.auto?'Exploration du village':'Choisissez un terrain et un projet.';
+    $('islandSkills').textContent=[engine.gremlin.name,engine.companion.name].map((name,i)=>
+      name+' · '+w.xp[i]+' XP'+(i?!engine.companion.enabled?' (inactif)':'':engine.gremlin.sleeping?' (dort)':'')).join('   /   ');
+    $('islandCancel').hidden=!p;
+    $('islandRecycle').hidden=!plot;
+    $('islandProject').textContent=plot?w.recipes[plot.kind][0]+' · niveau '+plot.level+(plot.level===3?' · maximum':''):'Terrain libre';
+    for(const btn of $('islandChoices').children){
+      const k=btn.dataset.kind, [name,wood,gem,effect]=w.recipes[k], tier=(plot?.level||0)+1;
+      btn.hidden=!!plot&&(plot.kind!==k||tier>3);
+      if(btn.hidden)continue;
+      btn.textContent=(plot?'Améliorer · ':'')+name+' · '+wood*tier+' bois + '+gem*tier+' cristal';
+      btn.title=effect;
+      btn.setAttribute('aria-pressed',String(p?.site===islandSelected&&p.kind===k));
+    }
+    $('islandLog').textContent=w.log.slice(0,3).join('\n')||'La première expédition commence.';
+  }
+  function worldChange() {
+    islandProgress=0;
+    engine.island.choose(engine.gremlin);
+    refreshIsland();
+    scheduleAutoSave();
+  }
+  function pickSite(i) {
+    islandSelected=i;
+    refreshIsland();
+  }
+  $('islandSelect').onchange=e=>pickSite(Number(e.target.value));
+  $('islandMap').onclick=e=>{
+    const r=e.currentTarget.getBoundingClientRect();
+    const x=(e.clientX-r.left)*600/r.width,y=(e.clientY-r.top)*480/r.height;
+    const i=sites.slice(0,6).findIndex(([u,v])=>Math.abs(u-x)<55 && y>=v-60 && y<=v+41);
+    if(i>=0)pickSite(i);
+  };
+  for(const k of Object.keys(engine.island.recipes)){
+    const btn=document.createElement('button');
+    btn.type='button';btn.dataset.kind=k;
+    btn.onclick=()=>{
+      if(engine.island.plan(islandSelected,k)) worldChange();
+    };
+    $('islandChoices').appendChild(btn);
+  }
+  $('islandAuto').onchange=e=>{engine.island.auto=e.target.checked;worldChange();};
+  $('islandPause').onclick=()=>{islandPaused=!islandPaused;refreshIsland();};
+  $('islandRecycle').onclick=()=>{
+    if(window.confirm('Démonter le bâtiment du terrain '+(islandSelected+1)+' ? La moitié des matériaux est récupérée, arrondie vers le bas (stock limité à 99). Les projets automatiques seront désactivés.')){
+      if(engine.island.recycle(islandSelected))worldChange();
+    }
+  };
+  $('islandCancel').onclick=()=>{
+    engine.island.project=null;engine.island.auto=false;worldChange();
+  };
+  $('openIsland').onclick=()=>{
+    $('islandPanel').showModal();
+    if(islandOwner!==engine.island){islandProgress=0;islandOwner=engine.island;}
+    engine.island.choose(engine.gremlin);
+    islandSelected=engine.island.project?.site??0;
+    refreshIsland();
+  };
+  $('closeIsland').onclick=()=>$('islandPanel').close();
+  $('islandPanel').addEventListener('close',()=>{scheduleAutoSave();renderGremlinStats();});
+  function islandFrame(dt){
+    const w=engine.island,g=engine.gremlin,c=engine.companion;
+    if(islandOwner!==w){islandProgress=0;islandOwner=w;refreshIsland();}
+    if(!islandPaused) {
+      islandTime+=dt;
+      gremlinAnimTime+=dt;
+      islandProgress+=dt/5;
+      if(islandProgress>=1) {
+        islandProgress=0;
+        if(w.step(g,c)){w.choose(g);scheduleAutoSave();}
+        refreshIsland();
+      }
+    }
+    const cv=$('islandMap'),ctx=cv.getContext('2d');
+    ctx.setTransform(cv.width/600,0,0,cv.height/480,0,0);
+    $('islandBar').value=w.targets(g,c).every(x=>x===null)?0:islandProgress;
+    islandArt(ctx,w,g,c,islandTime,islandProgress,islandSelected,(ctx,points)=>{
+      const [gx,gy]=points[0];
+      const state=g.getState();
+      ctx.save();
+      drawIslandGremlin(ctx,state,gx,gy,0.64,MOOD_COLORS[state.mood]||'#38bdf8');
+      if(c.enabled)drawNova(ctx,c,gx,gy,600,480,0.92,0,false,points[1]);
+      ctx.restore();
+    });
   }
 
   function drawGremlinScene(dt) {
@@ -3915,229 +4415,7 @@ brain.importBrain(sauvegarde);</pre>
 
     drawNova(ctx, engine.companion, gx, gy, W, H, scale, dt, g.sleeping);
 
-    // Aura synaptique proportionnelle au taux de décharge SNN
-    const hz = g.brain.firingRateHz || 0;
-    const auraR = (54 + Math.min(26, hz * 0.35)) * scale;
-    const auraGrad = ctx.createRadialGradient(cx, cy - 8 * scale, 8, cx, cy - 8 * scale, auraR);
-    auraGrad.addColorStop(0, moodColor + '44');
-    auraGrad.addColorStop(1, moodColor + '00');
-    ctx.fillStyle = auraGrad;
-    ctx.beginPath(); ctx.arc(cx, cy - 8 * scale, auraR, 0, Math.PI * 2); ctx.fill();
-
-    // Particules d'étincelles synaptiques en orbite autour de la tête
-    const nSparks = Math.max(4, Math.min(14, Math.round(4 + hz / 12)));
-    for (let i = 0; i < nSparks; i++) {
-      const ang = gremlinAnimTime * (0.9 + Math.min(2.2, hz / 40)) + (i * Math.PI * 2) / nSparks;
-      const rx = (42 + 6 * Math.sin(gremlinAnimTime * 2 + i)) * scale;
-      const ry = (24 + 4 * Math.cos(gremlinAnimTime * 2 + i)) * scale;
-      const sx = cx + Math.cos(ang) * rx;
-      const sy = (cy - 18 * scale) + Math.sin(ang) * ry;
-      ctx.fillStyle = moodColor;
-      ctx.globalAlpha = 0.45 + 0.45 * Math.sin(gremlinAnimTime * 5 + i);
-      ctx.beginPath(); ctx.arc(sx, sy, (i % 3 === 0 ? 2.6 : 1.7) * scale, 0, Math.PI * 2); ctx.fill();
-    }
-    ctx.globalAlpha = 1;
-
-    // Ombre douce au sol
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.42)';
-    ctx.beginPath();
-    ctx.ellipse(gx, gy + 32 * scale, (32 - hop * 0.5) * scale, 9 * scale, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.save();
-    ctx.translate(cx, cy);
-    ctx.scale(scale, scale);
-
-    // Queue bio-luminescente qui frétille
-    const tailWag = g.sleeping ? 0.1 : Math.sin(gremlinAnimTime * (g.mood === 'joyeuse' || g.mood === 'joueuse' ? 11 : 4.5)) * 0.45;
-    const tailDir = -g.facing;
-    ctx.save();
-    ctx.translate(tailDir * 24, 14);
-    ctx.rotate(tailWag);
-    ctx.strokeStyle = '#334e6e';
-    ctx.lineWidth = 6;
-    ctx.lineCap = 'round';
-    ctx.beginPath();
-    ctx.moveTo(0, 0);
-    ctx.quadraticCurveTo(tailDir * 16, -6, tailDir * 22, -18);
-    ctx.stroke();
-    ctx.fillStyle = moodColor;
-    ctx.beginPath(); ctx.arc(tailDir * 22, -18, 4.5, 0, Math.PI * 2); ctx.fill();
-    ctx.restore();
-
-    // Grandes oreilles articulées de Gremlin
-    let earAngle = -0.35; // curieuse / normale
-    if (g.mood === 'joyeuse' || g.mood === 'joueuse') earAngle = -0.52 + Math.sin(gremlinAnimTime * 7) * 0.08;
-    else if (g.mood === 'surprise') earAngle = -0.68;
-    else if (g.mood === 'alerte') earAngle = -0.74 + Math.sin(gremlinAnimTime * 16) * 0.06;
-    else if (g.mood === 'boudeuse' || g.mood === 'fatiguée') earAngle = 0.25;
-    else if (g.sleeping) earAngle = 0.42;
-
-    function drawEar(side) {
-      ctx.save();
-      ctx.translate(side * 24, -18);
-      ctx.rotate(side * earAngle);
-      // Oreille externe
-      const eg = ctx.createLinearGradient(0, 0, side * 38, -20);
-      eg.addColorStop(0, '#2a4365');
-      eg.addColorStop(1, '#1e2f47');
-      ctx.fillStyle = eg;
-      ctx.strokeStyle = moodColor + '88';
-      ctx.lineWidth = 1.6;
-      ctx.beginPath();
-      ctx.moveTo(0, 4);
-      ctx.quadraticCurveTo(side * 24, -22, side * 44, -12);
-      ctx.quadraticCurveTo(side * 28, 12, 0, 12);
-      ctx.closePath();
-      ctx.fill(); ctx.stroke();
-      // Intérieur lumineux de l'oreille
-      ctx.fillStyle = moodColor + '45';
-      ctx.beginPath();
-      ctx.moveTo(side * 5, 5);
-      ctx.quadraticCurveTo(side * 22, -12, side * 35, -7);
-      ctx.quadraticCurveTo(side * 22, 7, side * 5, 9);
-      ctx.closePath();
-      ctx.fill();
-      ctx.restore();
-    }
-    drawEar(-1);
-    drawEar(1);
-
-    // Petits pieds / pattes
-    const stepSwing = g.sleeping ? 0 : Math.sin(gremlinAnimTime * 11) * Math.min(5, speed * 140);
-    ctx.fillStyle = '#1e324a';
-    ctx.beginPath(); ctx.ellipse(-13, 28 + stepSwing, 10, 6, -0.1, 0, Math.PI * 2); ctx.fill();
-    ctx.beginPath(); ctx.ellipse(13, 28 - stepSwing, 10, 6, 0.1, 0, Math.PI * 2); ctx.fill();
-
-    // Corps doux et arrondi
-    const bodyGrad = ctx.createRadialGradient(-10, -16, 6, 0, 4, 42);
-    bodyGrad.addColorStop(0, '#3b5d85');
-    bodyGrad.addColorStop(0.65, '#253c59');
-    bodyGrad.addColorStop(1, '#18283d');
-    ctx.fillStyle = bodyGrad;
-    ctx.strokeStyle = moodColor + '77';
-    ctx.lineWidth = 1.8;
-    ctx.beginPath();
-    ctx.ellipse(0, 2, 33, 30 + breath * 0.35, 0, 0, Math.PI * 2);
-    ctx.fill(); ctx.stroke();
-
-    // Touffe de poils bio-luminescente sur le sommet du crâne
-    ctx.fillStyle = moodColor;
-    ctx.beginPath();
-    ctx.moveTo(-6, -26);
-    ctx.quadraticCurveTo(0, -40, 5, -27);
-    ctx.quadraticCurveTo(10, -35, 11, -24);
-    ctx.closePath();
-    ctx.fill();
-
-    // Ventre clair
-    ctx.fillStyle = 'rgba(186, 230, 253, 0.16)';
-    ctx.beginPath();
-    ctx.ellipse(0, 13, 19, 13, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Joues rosées (quand joyeuse / caressée)
-    if (g.mood === 'joyeuse' || g.mood === 'joueuse' || g.affection > 0.65) {
-      ctx.fillStyle = 'rgba(244, 114, 182, 0.38)';
-      ctx.beginPath(); ctx.ellipse(-18, 2, 6.5, 4, 0, 0, Math.PI * 2); ctx.fill();
-      ctx.beginPath(); ctx.ellipse(18, 2, 6.5, 4, 0, 0, Math.PI * 2); ctx.fill();
-    }
-
-    // Grands yeux brillants suivant le regard (doigt / nourriture / jouet)
-    const lookDx = clamp((g.gazeTarget.x - gremlinSmoothPos.x) * 14, -3.5, 3.5);
-    const lookDy = clamp((g.gazeTarget.y - gremlinSmoothPos.y) * 12, -3.0, 3.0);
-
-    function drawEye(ex) {
-      if (g.sleeping || gremlinBlinkOpen < 0.18) {
-        ctx.strokeStyle = '#e2e8f0';
-        ctx.lineWidth = 2.4;
-        ctx.lineCap = 'round';
-        ctx.beginPath();
-        ctx.arc(ex, -7, 7, 0.15 * Math.PI, 0.85 * Math.PI);
-        ctx.stroke();
-        return;
-      }
-      ctx.save();
-      ctx.translate(ex, -8);
-      ctx.scale(1, gremlinBlinkOpen);
-      // Sclère
-      ctx.fillStyle = '#f8fafc';
-      ctx.beginPath(); ctx.ellipse(0, 0, 9.5, 10.2, 0, 0, Math.PI * 2); ctx.fill();
-      // Iris teinté par l'humeur
-      ctx.fillStyle = moodColor;
-      ctx.beginPath(); ctx.arc(lookDx * 0.7, lookDy * 0.7, 6.4, 0, Math.PI * 2); ctx.fill();
-      // Pupille (dilatation réaliste pilotée par la noradrénaline / alerte vigilance)
-      const naVal = engine.agent ? (engine.agent.noradrenaline || 0.3) : 0.3;
-      const isAlertEye = !!(g.vigilanceState && g.vigilanceState.isAlert);
-      const pupilR = clamp(3.7 + (naVal - 0.3) * 2.6 + (isAlertEye ? 1.1 : 0), 3.4, 5.8);
-      ctx.fillStyle = '#090d14';
-      ctx.beginPath(); ctx.arc(lookDx, lookDy, pupilR, 0, Math.PI * 2); ctx.fill();
-      // Reflets spéculaires
-      ctx.fillStyle = '#ffffff';
-      ctx.beginPath(); ctx.arc(lookDx - 2.3, lookDy - 2.5, 2.0, 0, Math.PI * 2); ctx.fill();
-      ctx.beginPath(); ctx.arc(lookDx + 2.2, lookDy + 1.8, 1.0, 0, Math.PI * 2); ctx.fill();
-      ctx.restore();
-    }
-    drawEye(-12);
-    drawEye(12);
-
-    // Sourcils expressifs
-    ctx.strokeStyle = '#93c5fd';
-    ctx.lineWidth = 2;
-    ctx.lineCap = 'round';
-    if (g.mood === 'boudeuse') {
-      ctx.beginPath(); ctx.moveTo(-19, -20); ctx.lineTo(-7, -16); ctx.stroke();
-      ctx.beginPath(); ctx.moveTo(19, -20); ctx.lineTo(7, -16); ctx.stroke();
-    } else if (g.mood === 'surprise') {
-      ctx.beginPath(); ctx.arc(-12, -21, 6, Math.PI * 1.15, Math.PI * 1.85); ctx.stroke();
-      ctx.beginPath(); ctx.arc(12, -21, 6, Math.PI * 1.15, Math.PI * 1.85); ctx.stroke();
-    }
-
-    // Halo synaptique autour du Gremlin pendant la parole
-    if (gremlinIsSpeaking) {
-      const pulse = 0.5 + 0.5 * Math.sin(gremlinAnimTime * 16);
-      ctx.save();
-      ctx.strokeStyle = 'rgba(56,189,248,' + (0.28 + pulse * 0.42).toFixed(2) + ')';
-      ctx.lineWidth = 2.2 + pulse * 1.6;
-      ctx.beginPath();
-      ctx.arc(0, -2, 39 + pulse * 5, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.restore();
-    }
-
-    // Bouche expressive + animation réelle pendant la parole
-    ctx.strokeStyle = '#e2e8f0';
-    ctx.lineWidth = 2.1;
-    ctx.lineCap = 'round';
-    if (gremlinIsSpeaking && !g.sleeping) {
-      const openH = 2.6 + Math.abs(Math.sin(gremlinAnimTime * 19)) * 6.4;
-      const openW = 5.4 + Math.abs(Math.cos(gremlinAnimTime * 13)) * 2.2;
-      ctx.fillStyle = '#0b1020';
-      ctx.beginPath();
-      ctx.ellipse(0, 7, openW, openH, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = '#f472b6';
-      ctx.beginPath();
-      ctx.ellipse(0, 7 + openH * 0.35, openW * 0.55, Math.max(1.2, openH * 0.32), 0, 0, Math.PI * 2);
-      ctx.fill();
-    } else if (g.sleeping) {
-      ctx.beginPath(); ctx.arc(0, 6, 3.2, 0, Math.PI * 2); ctx.stroke();
-    } else if (g.mood === 'joyeuse' || g.mood === 'joueuse') {
-      ctx.beginPath(); ctx.arc(0, 2, 8.5, 0.15 * Math.PI, 0.85 * Math.PI); ctx.stroke();
-      // Petite dent de gremlin mignon
-      ctx.fillStyle = '#ffffff';
-      ctx.beginPath(); ctx.moveTo(3, 8); ctx.lineTo(6, 12); ctx.lineTo(7.5, 7.5); ctx.closePath(); ctx.fill();
-    } else if (g.mood === 'boudeuse') {
-      ctx.beginPath(); ctx.arc(0, 11, 6, 1.15 * Math.PI, 1.85 * Math.PI); ctx.stroke();
-    } else if (g.mood === 'surprise' || g.mood === 'affamée') {
-      ctx.fillStyle = '#0f172a';
-      ctx.beginPath(); ctx.ellipse(0, 7, 4.2, 5.2, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-    } else {
-      // Petit sourire curieux
-      ctx.beginPath(); ctx.arc(0, 3, 6.2, 0.2 * Math.PI, 0.8 * Math.PI); ctx.stroke();
-    }
-    ctx.restore();
+    paintGremlin(ctx,g,gx,gy,scale,moodColor,speed,breath,hop,cx,cy);
 
     // Ondes synaptiques sous le doigt (mode tactile v1.7)
     for (let i = gremlinTouchFx.length - 1; i >= 0; i--) {
@@ -5559,7 +5837,8 @@ brain.importBrain(sauvegarde);</pre>
     const dt = Math.min(0.06, Math.max(0.008, (now - lastFrameMs) / 1000));
     lastFrameMs = now;
     window.__ncPerf.rafFrames++;
-    if (activeTab === 'gremlin' || gremlinFsOpen) {
+    if ($('islandPanel').open) islandFrame(dt);
+    else if (activeTab === 'gremlin' || gremlinFsOpen) {
       drawGremlinScene(dt);
       if (gremlinFsOpen && (now - lastFsHudMs >= 160)) {
         lastFsHudMs = now;

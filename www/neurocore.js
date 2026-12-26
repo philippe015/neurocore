@@ -22,7 +22,7 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
 
-  const VERSION = '1.19.2';
+  const VERSION = '1.20.0';
   function round4(v) { return typeof v === 'number' && Number.isFinite(v) ? Math.round(v * 10000) / 10000 : 0; }
 
   function clamp(v, lo, hi) {
@@ -6978,6 +6978,128 @@
     }
   }
 
+  // Simulation déterministe. Une action arrive à destination toutes les cinq secondes.
+  class Island {
+    constructor(data) {
+      const o=data || {};
+      const int=(v,max=99999)=>Number.isInteger(v)?clamp(v,0,max):0;
+      this.auto=o.auto!==false;
+      this.turn=int(o.turn,1e9);
+      this.wood=int(o.wood,99);
+      this.gems=int(o.gems,99);
+      this.xp=[0,1].map(i=>int(o.xp?.[i]));
+      this.pos=[0,1].map(i=>o.pos?.[i]===undefined?8:int(o.pos[i],8));
+      this.plots=Array.from({length:6},(_,i)=>{
+        const p=o.plots?.[i];
+        return p && ['home','garden','mill','tower'].includes(p.kind) && int(p.level,3)
+          ? {kind:p.kind,level:int(p.level,3)} : null;
+      });
+      this.log=Array.isArray(o.log)?o.log.filter(t=>typeof t==='string').slice(0,8).map(t=>t.slice(0,140)):[];
+      this.project=null;
+      if(o.project) this.plan(o.project.site,o.project.kind);
+    }
+    get recipes() {
+      return {home:['Refuge',3,1,'Restaure leur énergie'],garden:['Jardin',2,2,'Réduit la faim'],
+        mill:['Atelier',4,3,'Augmente les récoltes'],tower:['Observatoire',3,5,'Accélère la progression']};
+    }
+    level(kind) { return this.plots.reduce((n,p)=>n+(p && p.kind===kind?p.level:0),0); }
+    plan(site,kind) {
+      if(!Number.isInteger(site)||site<0||site>=6||typeof kind!=='string'||!Object.prototype.hasOwnProperty.call(this.recipes,kind)) return false;
+      const p=this.plots[site];
+      if(p && (p.kind!==kind||p.level>=3)) return false;
+      this.project={site,kind};
+      return true;
+    }
+    recycle(site) {
+      if(!Number.isInteger(site)||!this.plots[site]) return false;
+      const {kind,level}=this.plots[site];
+      const [name,wood,gem]=this.recipes[kind];
+      const factor=level*(level+1)/4;
+      this.wood=Math.min(99,this.wood+Math.floor(wood*factor));
+      this.gems=Math.min(99,this.gems+Math.floor(gem*factor));
+      this.plots[site]=null;
+      if(this.project?.site===site) this.project=null;
+      this.auto=false;
+      this.log=[name+' démonté · terrain '+(site+1)+' libre',...this.log].slice(0,8);
+      return true;
+    }
+    get cost() {
+      if(!this.project) return [0,0];
+      const {site,kind}=this.project;
+      const tier=(this.plots[site]?.level||0)+1;
+      const [,wood,gems]=this.recipes[kind];
+      return [wood*tier,gems*tier];
+    }
+    choose(g) {
+      if(this.project || !this.auto) return;
+      const site=this.plots.indexOf(null);
+      if(site>=0) {
+        const order=g.hunger>0.6?['garden','home','mill','tower']:['home','garden','mill','tower'];
+        this.plan(site,order.find(k=>!this.level(k)) || (g.hunger>0.4?'garden':'home'));
+      } else {
+        const min=Math.min(...this.plots.map(p=>p.level));
+        if(min<3) {
+          const i=this.plots.findIndex(p=>p.level===min);
+          this.plan(i,this.plots[i].kind);
+        }
+      }
+    }
+    targets(g,c) {
+      const [w,m]=this.cost;
+      const wood=this.wood<w, gems=this.gems<m;
+      const goal=this.project?.site;
+      const awake=!g.sleeping;
+      const target=i=>{
+        if(i===0?!awake:!c.enabled) return null;
+        if(!this.project) return this.auto?(this.turn+i*3)%6:null;
+        if(!wood&&!gems) return goal;
+        if(wood&&gems) return i===1?7:6;
+        return wood?6:7;
+      };
+      return [target(0),target(1)];
+    }
+    step(g,c) {
+      this.choose(g);
+      const dest=this.targets(g,c);
+      if(dest.every(x=>x===null)) return false;
+      this.turn++;
+      const workers=[], notes=[];
+      for(let i=0;i<2;i++) {
+        const d=dest[i];
+        if(d===null) continue;
+        this.pos[i]=d;
+        const name=i?c.name:g.name;
+        workers.push(name);
+        const amount=1+Math.min(3,this.level('mill'))+Math.min(3,Math.floor(this.xp[i]/15));
+        this.xp[i]=Math.min(99999,this.xp[i]+1+Math.min(3,this.level('tower')));
+        if(d===6||d===7) {
+          const key=d===6?'wood':'gems';
+          const gain=Math.min(99-this[key],amount);
+          this[key]+=gain;
+          notes.push(name+' +'+gain+(d===6?' bois':' cristal'));
+        }
+      }
+      if(this.project && dest.includes(this.project.site)) {
+        const [w,m]=this.cost;
+        const {site,kind}=this.project;
+        this.wood-=w; this.gems-=m;
+        const level=(this.plots[site]?.level||0)+1;
+        this.plots[site]={kind,level};
+        notes.push(workers.join(' + ')+' · '+this.recipes[kind][0]+' niv. '+level+' terminé');
+        this.project=null;
+      }
+      if(!notes.length) notes.push(workers.join(' + ')+' · visite du village');
+      this.log=[notes.join(' · '),...this.log].slice(0,8);
+      const recovery=0.004*this.level('home');
+      if(recovery) {
+        g.energy=clamp(g.energy+recovery,0,1);
+        if(c.enabled) c.energy=clamp(c.energy+recovery,0,1);
+      }
+      if(this.level('garden')) g.hunger=clamp(g.hunger-0.01*this.level('garden'),0,1);
+      return true;
+    }
+  }
+
   class NeuroCoreEngine {
     constructor(opts) {
       const o = opts || {};
@@ -6991,6 +7113,7 @@
       this.curiosity = new CuriosityEngine(this, o.curiosity || {});
       this.camera = new CameraVisionEngine(this, o.camera || {});
       this.portal = new WebPortalEngine(this, o.portal || {});
+      this.island = new Island(o.island);
       this.companion = new CompanionGremlin(this, o.companion || {});
     }
 
@@ -7083,6 +7206,7 @@
         curiosity: this.curiosity.toJSON(),
         camera: this.camera.toJSON(),
         portal: this.portal ? this.portal.toJSON() : null,
+        island: JSON.parse(JSON.stringify(this.island)),
         companion: this.companion ? this.companion.toJSON() : null
       };
     }
@@ -7107,6 +7231,7 @@
       this.curiosity = CuriosityEngine.fromJSON(this, data.curiosity || null);
       this.camera = CameraVisionEngine.fromJSON(this, data.camera || null);
       this.portal = WebPortalEngine.fromJSON(this, data.portal || null);
+      this.island = new Island(data.island);
       this.companion = CompanionGremlin.fromJSON(this, data.companion || null);
       return true;
     }
@@ -8530,12 +8655,12 @@
       const webImages = p.web && Array.isArray(p.web.images) ? p.web.images.length : 0;
       const agentEpisodes = p.agent && typeof p.agent.steps === 'number' ? p.agent.steps : 0;
       const gremlinName = p.gremlin && typeof p.gremlin.name === 'string' ? p.gremlin.name : 'Gizmo-SNN';
-      return { words, patterns, webPages, webImages, agentEpisodes, gremlinName };
+      return { words, patterns, webPages, webImages, agentEpisodes, gremlinName, islandTurns: p.island?.turn || 0 };
     }
 
     static computeRichness(summary) {
       if (!summary) return 0;
-      return (summary.words || 0) +
+      return (summary.islandTurns ? 1 : 0) + (summary.words || 0) +
         (summary.patterns || 0) * 3 +
         (summary.webPages || 0) * 10 +
         (summary.webImages || 0) * 5 +
