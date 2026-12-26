@@ -22,7 +22,7 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
 
-  const VERSION = '1.26.0';
+  const VERSION = '1.27.0';
   function round4(v) { return typeof v === 'number' && Number.isFinite(v) ? Math.round(v * 10000) / 10000 : 0; }
 
   function clamp(v, lo, hi) {
@@ -7120,6 +7120,12 @@
       this.library=Array.isArray(o.library)?o.library.slice(0,200).filter(r=>r && typeof r.title==='string'&&typeof r.question==='string'&&typeof r.answer==='string'&&validatePublicUrl(r.url).ok)
         .map(r=>({...r,extra:r.extra&&typeof r.extra.answer==='string'&&validatePublicUrl(r.extra.url).ok?r.extra:null})):[];
       Object.defineProperty(this,'terminalUser',{value:null,writable:true});
+      Object.defineProperty(this,'skipped',{value:new Set()});
+      this.designs=this.plots.map((p,i)=>{
+        const d=o.designs?.[i];
+        return p && [0,1,2].includes(d?.style) && [0,1].includes(d.who)
+          ? {style:d.style,who:d.who,source:typeof d.source==='string'?d.source.slice(0,120):''}:null;
+      });
       this.food=int(o.food,12);
       this.ripe=this.level('garden')?int(o.ripe,6):0;
       this.growth=int(o.growth,4);
@@ -7158,6 +7164,7 @@
       this.wood=Math.min(Number.MAX_SAFE_INTEGER,this.wood+Math.floor(wood*factor));
       this.gems=Math.min(Number.MAX_SAFE_INTEGER,this.gems+Math.floor(gem*factor));
       this.plots[site]=null;
+      this.designs[site]=null;
       this.beds=this.beds.map(v=>v===site?null:v);
       if(!this.level('garden')) { this.growth=0; this.ripe=0; }
       if(this.project?.site===site) this.project=null;
@@ -7191,6 +7198,7 @@
       if(!this.awaySince)delete saved.awaySince;
       if(!this.turn)delete saved.minds;
       if(!this.library.length) delete saved.library;
+      if(!this.designs.some(Boolean))delete saved.designs;
       for(const field of ['observed','research','tech','nextStudy','visits']) {
         if(this[field].every(v=>v===0)) delete saved[field];
       }
@@ -7219,6 +7227,54 @@
       const left=due-turns;
       this.awaySince=left?now-left*5000:0;
       return {turns,left};
+    }
+    get styles(){return ['Végétal','Chalet','Solaire'];}
+    inspiration(title){
+      const t=String(title).toLowerCase();
+      return /jardin|végét|agricult|irrigation|permacult|botani|horticult/.test(t)?0:
+        /chalet|bois|sylvicult|charpente|isolation|maison/.test(t)?1:
+        /solaire|photovolta|astronomi|robotique|électricité|éolien/.test(t)?2:-1;
+    }
+    designFor(kind,who){
+      const scores=[0,0,0];
+      scores[who?0:1]=.15;
+      scores[{home:1,garden:0,mill:1,tower:2}[kind]]+=.25;
+      const recent=this.minds[who].memory.slice(-48);
+      const sums=[0,0,0],counts=[0,0,0];
+      for(const m of recent){
+        const k={eat:0,harvest:0,sleep:1,gather:1,study:2,computer:2}[m.action];
+        if(k!==undefined){sums[k]+=m.reward;counts[k]++;}
+      }
+      // Comparer les bénéfices moyens, sans favoriser les tâches fréquentes.
+      for(let k=0;k<3;k++)scores[k]+=.55*sums[k]/(counts[k]+1);
+      for(const d of this.designs)if(d)scores[d.style]-=.085;
+      const book=this.library.find(r=>r.who===who && this.inspiration(r.title)>=0);
+      if(book)scores[this.inspiration(book.title)]+=.55;
+      const style=scores.indexOf(Math.max(...scores));
+      const source=book && this.inspiration(book.title)===style?book.title:'';
+      return {style,who,source};
+    }
+    researchPlan(who){
+      const topics={garden:['Jardin vertical','Permaculture','Irrigation'],
+        home:['Chalet','Maison en bois','Isolation thermique'],
+        mill:['Énergie solaire','Moulin à vent','Charpente'],
+        tower:['Astronomie','Panneau photovoltaïque','Observatoire astronomique']};
+      const seen=new Set(this.library.flatMap(r=>[r.title.toLowerCase(),r.question.toLowerCase()]));
+      const kind=this.project?.kind;
+      const needs=this.food<2?'garden':this.observed[1]>this.observed[2]?'home':'mill';
+      const last=this.library.find(r=>r.who===who);
+      const trail=Array.isArray(last?.next)?last.next.filter(t=>typeof t==='string' && /^[a-zà-ÿ][a-zà-ÿ '’-]{2,64}$/i.test(t)):[];
+      const groups=[[topics[kind]||[],kind?'Chantier · '+this.recipes[kind][0]:''],
+        [topics[needs],'Besoins du village'],[trail,'Suite de la dernière lecture'],
+        [Object.values(topics).flat(),'Architecture'],[[this.computerTopic()],'Découverte']];
+      if(this.library.length%3===2)groups.unshift(groups.splice(2,1)[0]);
+      for(const [list,reason] of groups){
+        const available=list.filter(t=>t&&!seen.has(t.toLowerCase())&&!this.skipped.has(t));
+        const topic=available[who]||available[0];
+        if(topic)return {topic,reason};
+      }
+      const topic=this.computerTopic();
+      return {topic,reason:'Découverte'};
     }
     computerTopic() {
       const topics=[
@@ -7261,8 +7317,21 @@
         if(!query) throw new Error('Choisissez un sujet.');
         const titles=await engine.web.searchWikipedia(query,{...optsNet,limit:3,lang:'fr'});
         guard();
-        const title=titles[0]||query;
-        page=await engine.web.fetchWikipediaArticle(title,{...optsNet,lang:'fr',maxChars:2200,maxLinks:15});
+        const candidates=[...new Set([...titles,query])].slice(0,3);
+        let failure;
+        for(const title of candidates){
+          guard();
+          try{
+            const candidate=await engine.web.fetchWikipediaArticle(title,{...optsNet,lang:'fr',maxChars:2200,maxLinks:15});
+            guard();
+            if(!candidate || candidate.poorContent || !validatePublicUrl(candidate.url).ok ||
+               !extractConciseFactSentence(candidate))continue;
+            if(opts.auto && this.library.some(r=>r.url===candidate.url))continue;
+            page=candidate;
+            break;
+          }catch(err){guard();failure=err;}
+        }
+        if(!page)throw failure||new Error('Aucun nouvel extrait lisible. Essayez un sujet voisin.');
         guard();
         // Une référence publique complémentaire, si le site autorise la lecture.
         if(opts.external) {
@@ -7288,7 +7357,7 @@
       if(!answer)throw new Error('Aucun extrait lisible.');
       const title=String(page.title||new URL(page.url).hostname).slice(0,120);
       const record={title,question:direct?'Que dit cette page ?':raw.slice(0,160),url:page.url,answer,extra,who,ts:Date.now()};
-      if(opts.auto && Array.isArray(page.links))record.next=page.links.filter(t=>typeof t==='string').slice(0,6);
+      if(Array.isArray(page.links))record.next=page.links.filter(t=>typeof t==='string' && /^[a-zà-ÿ][a-zà-ÿ '’-]{2,64}$/i.test(t)).slice(0,6);
       const comp=engine.companion;
       const text=title+'. '+answer;
       const learners=[engine.sequence];
@@ -7442,8 +7511,11 @@
         const {site,kind}=this.project;
         this.wood-=w; this.gems-=m;
         const level=(this.plots[site]?.level||0)+1;
+        const builders=[0,1].filter(i=>jobs[i].action==='build');
+        const who=builders[(site+level-1)%builders.length];
+        this.designs[site]=this.designFor(kind,who);
         this.plots[site]={kind,level};
-        notes.push(workers.join(' + ')+' · '+this.recipes[kind][0]+' niv. '+level+' terminé');
+        notes.push(workers.join(' + ')+' · '+this.recipes[kind][0]+' niv. '+level+' · '+this.styles[this.designs[site].style]);
         this.project=null;
       }
       if(this.level('garden') && ++this.growth>=this.harvestDelay) {

@@ -3031,6 +3031,34 @@ test7().then(async () => {
   await test28();
   await test29();
   {
+    const e=new NeuroCoreEngine(),w=e.island;
+    w.auto=false;w.plan(0,'home');
+    assert.notStrictEqual(w.researchPlan(0).topic,w.researchPlan(1).topic);
+    let tries=0;
+    e.web.searchWikipedia=async()=>['Vide','Erreur','Énergie solaire'];
+    e.web.fetchWikipediaArticle=async title=>{
+      tries++;
+      if(title==='Vide')return {poorContent:true};
+      if(title==='Erreur')throw Error('Indisponible');
+      return {title,url:'https://fr.wikipedia.org/wiki/Solaire',links:['Électricité','http://localhost'],text:'L’énergie solaire permet de produire de la chaleur et de l’électricité à partir de la lumière du Soleil.'};
+    };
+    const r=await w.consult(e,'Énergie solaire',0);
+    assert.strictEqual(tries,3);
+    assert.deepStrictEqual(r.next,['Électricité']);
+    assert.strictEqual(w.recallOnline('solaire').title,r.title);
+    check('Recherche multi-articles, pistes de lecture et rappel local',true);
+    assert.strictEqual(w.designFor('home',1).style,1);
+    assert.strictEqual(w.designFor('garden',1).style,0);
+    w.wood=3;w.gems=1;
+    w.step(e.gremlin,e.companion);
+    assert.deepStrictEqual(w.designs[0],{style:2,who:0,source:'Énergie solaire'});
+    const copy=new NeuroCoreEngine();copy.importBrain(e.exportBrain());
+    assert.deepStrictEqual(copy.island.designs,w.designs);
+    copy.island.recycle(0);
+    assert.strictEqual(copy.island.designs[0],null);
+    check('Styles personnels, inspiration de lecture, sauvegarde et démontage',true);
+  }
+  {
     const e=new NeuroCoreEngine(),[mind,nova]=e.island.minds;
     const old=JSON.parse(JSON.stringify(mind));
     old.state=old.state.slice(0,8);
@@ -3376,7 +3404,7 @@ test7().then(async () => {
     check('Journal personnel : rappel, correction, limites, effacement et migration', true);
   }
   console.log('====================================================================');
-  console.log('  RÉSULTAT GLOBAL : ' + (allPassed ? 'TOUS LES BENCHMARKS RÉUSSIS (48/48)' : 'CERTAINS TESTS ONT ÉCHOUÉ'));
+  console.log('  RÉSULTAT GLOBAL : ' + (allPassed ? 'TOUS LES BENCHMARKS RÉUSSIS (50/50)' : 'CERTAINS TESTS ONT ÉCHOUÉ'));
   console.log('====================================================================');
   process.exit(allPassed ? 0 : 1);
 }).catch((e) => {

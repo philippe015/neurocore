@@ -40,6 +40,9 @@ with sync_playwright() as pw:
   assert p.locator('#islandPanel').evaluate('d=>d.scrollWidth<=d.clientWidth')
  p.locator('#islandMap').click(position={'x':r['width']/2,'y':r['height']/2})
  assert p.locator('#pcPanel').evaluate('d=>d.open')
+ assert p.locator('#pcIdeas button').count()==2
+ assert 'Choix de' in p.locator('#buildingDesign').text_content()
+ assert not p.is_checked('#pcAuto')
  p.click('#islandFullscreen')
  p.wait_for_function('!history.state?.novaFull')
  for action in ['Escape','Back','Close']:
