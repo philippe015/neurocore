@@ -106,6 +106,8 @@
     "v1.23.1": "Les boutons Plein écran et Réduire permettent de changer de vue sans fermer le village.",
     "v1.24.0": "Chaque compagnon conserve 512 souvenirs. Au retour, l’île peut rattraper jusqu’à huit heures d’absence.",
     "v1.25.0": "Les bâtiments et les recherches dépassent le niveau 3. Les réserves de bois et de cristal peuvent dépasser 99 unités. Les projets automatiques privilégient les bâtiments les moins avancés.",
+    "v1.26.0": "Chaque compagnon dispose de 32 neurones LIF sur l’île. Les 24 neurones de contexte tiennent compte de la faim, de la fatigue et du cycle jour-nuit.",
+    "v1.27.0": "GIZEMO et Nova proposent des recherches sur leur ordinateur. Leurs lectures et leurs expériences influencent le style des constructions. Touchez un bâtiment pour découvrir qui a choisi son apparence.",
   };
 
   const timelineNav = document.querySelector(".timeline-nav");
