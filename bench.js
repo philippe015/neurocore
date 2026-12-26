@@ -3029,6 +3029,34 @@ test7().then(async () => {
   await test26();
   await test27();
   await test28();
+  {
+    const e=new NeuroCoreEngine({seed:1300}), w=e.island,g=e.gremlin,c=e.companion;
+    w.auto=false;w.plan(0,'tower');w.wood=2;w.xp[0]=45;
+    const before=JSON.stringify(w);
+    assert.deepStrictEqual(w.targets(g,c),[7,6]);
+    assert.match(w.teamReport(g,c),/cristal/);
+    assert.strictEqual(JSON.stringify(w),before);
+    w.step(g,c);
+    assert.deepStrictEqual([w.wood,w.gems,w.planning.changes],[3,4,2]);
+    check('Planification sur deux tours et prévisualisation sans effet de bord',true);
+    const copy=new w.constructor(JSON.parse(JSON.stringify(w)));
+    assert.deepStrictEqual(copy.planning,w.planning);
+    copy.food=4;g.hunger=1;copy.novaHunger=1;
+    assert.deepStrictEqual(copy.decisions(g,c).map(j=>j.action),['eat','eat']);
+    copy.step(g,c);
+    c.enabled=false;
+    assert.strictEqual(copy.targets(g,c)[1],null);
+    c.enabled=true;
+    check('Coordination respectant la faim et la désactivation de Nova',true);
+    for(let i=0;i<8 && copy.project;i++)copy.step(g,c);
+    assert.strictEqual(copy.planning.done,1);
+    assert(copy.planning.rates[1]>1);
+    assert.strictEqual(copy.planning.rates[0],1);
+    assert.strictEqual(copy.planning.active,null);
+    assert.match(copy.teamReport(g,c),/résultat/);
+    w.cancelPlan();assert.strictEqual(w.planning.active,null);
+    check('Reprise du chantier, annulation et étalonnage distinct du duo',true);
+  }
   await test29();
   {
     const e=new NeuroCoreEngine(),g=e.gremlin,c=e.companion,w=e.island;
@@ -3487,7 +3515,7 @@ test7().then(async () => {
     check('Journal personnel : rappel, correction, limites, effacement et migration', true);
   }
   console.log('====================================================================');
-  console.log('  RÉSULTAT GLOBAL : ' + (allPassed ? 'TOUS LES BENCHMARKS RÉUSSIS (56/56)' : 'CERTAINS TESTS ONT ÉCHOUÉ'));
+  console.log('  RÉSULTAT GLOBAL : ' + (allPassed ? 'TOUS LES BENCHMARKS RÉUSSIS (59/59)' : 'CERTAINS TESTS ONT ÉCHOUÉ'));
   console.log('====================================================================');
   process.exit(allPassed ? 0 : 1);
 }).catch((e) => {

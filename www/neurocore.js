@@ -22,7 +22,7 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
 
-  const VERSION = '1.29.0';
+  const VERSION = '1.30.0';
   function round4(v) { return typeof v === 'number' && Number.isFinite(v) ? Math.round(v * 10000) / 10000 : 0; }
 
   function clamp(v, lo, hi) {
@@ -7268,6 +7268,14 @@
       this.log=Array.isArray(o.log)?o.log.filter(t=>typeof t==='string').slice(0,8).map(t=>t.slice(0,140)):[];
       this.project=null;
       if(o.project) this.plan(o.project.site,o.project.kind);
+      const p=o.planning, a=p?.active;
+      this.planning={
+        rates:[0,1].map(i=>Number.isFinite(p?.rates?.[i])?clamp(p.rates[i],1,6):1),
+        done:int(p?.done), changes:int(p?.changes),
+        last:typeof p?.last==='string'?p.last.slice(0,150):'',
+        active:this.project && a && int(a.ideal)>0 && int(a.expected)>0 ?
+          {start:int(a.start,this.turn),ideal:int(a.ideal),expected:int(a.expected),team:int(a.team,1)}:null
+      };
     }
     get recipes() {
       return {home:['Refuge',3,1,'Restaure leur énergie'],garden:['Jardin',2,2,'Réduit la faim'],
@@ -7278,6 +7286,7 @@
       if(!Number.isInteger(site)||site<0||site>=6||typeof kind!=='string'||!Object.prototype.hasOwnProperty.call(this.recipes,kind)) return false;
       const p=this.plots[site];
       if(p && p.kind!==kind) return false;
+      if(this.planning && (site!==this.project?.site || kind!==this.project?.kind))this.planning.active=null;
       this.project={site,kind};
       return true;
     }
@@ -7292,7 +7301,7 @@
       this.designs[site]=null;
       this.beds=this.beds.map(v=>v===site?null:v);
       if(!this.level('garden')) { this.growth=0; this.ripe=0; }
-      if(this.project?.site===site) this.project=null;
+      if(this.project?.site===site) this.cancelPlan();
       this.auto=false;
       this.log=[name+' démonté · terrain '+(site+1)+' libre',...this.log].slice(0,8);
       return true;
@@ -7319,6 +7328,7 @@
     toJSON() {
       // Ne pas alourdir les anciennes sauvegardes avant la première visite.
       const saved={...this};
+      if(!this.planning.done && !this.planning.active && !this.planning.changes)delete saved.planning;
       if(this.awayEnabled)delete saved.awayEnabled;
       if(!this.awaySince)delete saved.awaySince;
       if(!this.turn)delete saved.minds;
@@ -7518,6 +7528,79 @@
       return .12*extra/(extra+10);
     }
     get toolBonus(){return Math.min(3,this.tech[2])+Math.floor(Math.sqrt(Math.max(0,this.tech[2]-3)));}
+    cancelPlan(){
+      this.project=null;
+      this.planning.active=null;
+    }
+    yieldFor(i,extra=0){
+      const mill=this.level('mill');
+      return 1+Math.min(3,mill)+Math.floor(Math.sqrt(Math.max(0,mill-3)))+
+        Math.min(3,Math.floor((this.xp[i]+extra)/15))+this.toolBonus;
+    }
+    missing(){
+      return this.cost.map((cost,i)=>Math.max(0,cost-(i?this.gems:this.wood)));
+    }
+    coordinate(jobs){
+      // Seuls les volontaires pour la collecte sont réaffectés. Le second
+      // tour est hypothétique et sera recalculé après les décisions LIF.
+      const ids=[0,1].filter(i=>jobs[i].action==='gather');
+      if(!ids.length)return;
+      const needs=this.missing(), count=1<<ids.length;
+      if(!needs[0] || !needs[1])return;
+      const yields=ids.map(i=>[this.yieldFor(i),this.yieldFor(i,1)]);
+      const simulate=(stock,mask,t)=>{
+        const left=stock.slice();
+        ids.forEach((i,k)=>{
+          const material=(mask>>k)&1;
+          left[material]=Math.max(0,left[material]-yields[k][t]);
+        });
+        return left;
+      };
+      let best, choice;
+      for(let mask=0;mask<count;mask++){
+        const first=simulate(needs,mask,0);
+        let remaining=Infinity;
+        for(let next=0;next<count;next++){
+          const second=simulate(first,next,1);
+          remaining=Math.min(remaining,second[0]+second[1]);
+        }
+        const changes=ids.filter((i,k)=>jobs[i].site!==6+((mask>>k)&1)).length;
+        const score=[remaining,first[0]+first[1],Math.max(...first),+(ids.length===2 && (mask===0||mask===3)),changes];
+        const diff=best?score.findIndex((v,i)=>v!==best[i]):-1;
+        if(!best || (diff>=0 && score[diff]<best[diff])){best=score;choice=mask;}
+      }
+      ids.forEach((i,k)=>{
+        const job=jobs[i], site=6+((choice>>k)&1);
+        job.redirected=job.site!==site;
+        job.site=site;
+        if(job.redirected)job.cause+=' · plan sur deux tours, '+(site===6?'bois':'cristal');
+      });
+    }
+    forecast(g,c){
+      const ids=[0,1].filter(i=>i?c.enabled:!g.sleeping);
+      if(!ids.length || !this.project)return null;
+      const [wood,gems]=this.missing(), team=ids.length-1;
+      const capacity=ids.reduce((sum,i)=>sum+this.yieldFor(i),0);
+      const ideal=1+Math.ceil((wood+gems)/capacity);
+      return {start:this.turn,ideal,expected:Math.round(ideal*this.planning.rates[team]),team};
+    }
+    teamReport(g,c){
+      const p=this.planning, lines=[];
+      if(this.project){
+        const [wood,gems]=this.missing(), estimate=this.forecast(g,c);
+        lines.push('1. '+this.recipes[this.project.kind][0]+' · parcelle '+(this.project.site+1)+
+          ' · il manque '+wood+' bois et '+gems+' cristal.');
+        const labels={off:'indisponible',sleep:'repos',eat:'repas',harvest:'récolte',study:'étude',computer:'ordinateur',build:'construction',walk:'promenade'};
+        const roles=this.decisions(g,c).map((j,i)=>(i?c:g).name+' → '+
+          (j.action==='gather'?(j.site===6?'bois':'cristal')+' (+'+this.yieldFor(i)+')':labels[j.action]));
+        lines.push('2. Ce tour · '+roles.join(' · '));
+        lines.push('3. Construire dès que les stocks suffisent. '+(estimate?
+          'Durée restante estimée en tours · '+estimate.expected:'Chantier en pause.'));
+      }else lines.push('Aucun chantier en cours.');
+      lines.push('Chantiers terminés depuis le début du suivi · '+p.done+' · réaffectations · '+p.changes);
+      if(p.last)lines.push(p.last);
+      return lines.join('\n');
+    }
     decisions(g,c) {
       const [w,m]=this.cost;
       const wood=this.wood<w, gems=this.gems<m;
@@ -7575,6 +7658,7 @@
         if(job.socialTrial)job.cause+=' · influence observée '+(chosen.advice.social>0?'+':'')+chosen.advice.social.toFixed(3);
         if(job.action==='eat')stock--;
       }
+      this.coordinate(jobs);
       return jobs;
     }
     targets(g,c) { return this.decisions(g,c).map(j=>j.site); }
@@ -7599,6 +7683,9 @@
       this.choose(g);
       const jobs=this.decisions(g,c);
       if(jobs.every(j=>j.site===null)) return false;
+      const planning=this.planning;
+      if(this.project && !planning.active)planning.active=this.forecast(g,c);
+      planning.changes+=jobs.filter(j=>j.redirected).length;
       this.turn++;
       const workers=[], notes=[];
       for(let i=0;i<2;i++) {
@@ -7646,8 +7733,7 @@
         } else if(action==='build') workers.push(name);
         else if(action==='gather') {
           this.observed[2]++;
-          const mill=this.level('mill');
-          const amount=1+Math.min(3,mill)+Math.floor(Math.sqrt(Math.max(0,mill-3)))+Math.min(3,Math.floor(this.xp[i]/15))+this.toolBonus;
+          const amount=this.yieldFor(i);
           const key=d===6?'wood':'gems';
           const gain=Math.min(Number.MAX_SAFE_INTEGER-this[key],amount);
           this[key]+=gain;
@@ -7677,7 +7763,14 @@
         this.designs[site]=this.designFor(kind,who);
         this.plots[site]={kind,level};
         notes.push(workers.join(' + ')+' · '+this.recipes[kind][0]+' niv. '+level+' · '+this.styles[this.designs[site].style]);
-        this.project=null;
+        const a=planning.active;
+        if(a){
+          const elapsed=this.turn-a.start;
+          planning.rates[a.team]=clamp(.75*planning.rates[a.team]+.25*elapsed/a.ideal,1,6);
+          planning.done++;
+          planning.last=this.recipes[kind][0]+' · durée en tours · prévision '+a.expected+' · résultat '+elapsed;
+        }
+        this.cancelPlan();
       }
       if(this.level('garden') && ++this.growth>=this.harvestDelay) {
         this.growth=0;

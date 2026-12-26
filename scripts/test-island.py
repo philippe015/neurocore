@@ -37,6 +37,8 @@ with sync_playwright() as pw:
  assert 'Bilan prévu' in p.inner_text('#selfStory')
  p.select_option('#selfQuestion','past')
  assert 'Tour ' in p.inner_text('#selfStory')
+ p.select_option('#selfQuestion','team')
+ assert 'Chantiers terminés' in p.inner_text('#selfStory')
  p.select_option('#selfQuestion','strategy')
  assert 'Observations' in p.inner_text('#selfStory')
  assert 'Révisions de stratégie' in p.inner_text('#selfStory')
