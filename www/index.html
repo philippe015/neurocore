@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover">
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 64 64%27%3E%3Crect width=%2764%27 height=%2764%27 rx=%2714%27 fill=%27%230b0f14%27/%3E%3Crect x=%273%27 y=%273%27 width=%2758%27 height=%2758%27 rx=%2712%27 fill=%27none%27 stroke=%27%2338bdf8%27 stroke-width=%274%27/%3E%3Ctext x=%2732%27 y=%2741%27 font-family=%27monospace%27 font-size=%2724%27 font-weight=%27bold%27 fill=%27%2338bdf8%27 text-anchor=%27middle%27%3ENC%3C/text%3E%3C/svg%3E">
-<title>NeuroCore v1.22.0 — Banc d'auto-apprentissage SNN</title>
+<title>NeuroCore v1.23.0 — Banc d'auto-apprentissage SNN</title>
 <style>
   :root {
     --bg: #0b0f14;
@@ -1177,7 +1177,7 @@
 #islandSkills{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
 #islandSkills div{border:1px solid #335072;border-radius:10px;padding:7px;white-space:pre-line;background:#11243d;color:#dcf7ff}
 #islandSkills div+div{background:#251e43;color:#eedcff}
-#islandScience{border-left:3px solid #a78bfa;padding:3px 8px;margin:9px 0;font-size:13px;color:#c4b5fd;white-space:pre-line}
+#islandMinds,#islandScience{border-left:3px solid #a78bfa;padding:3px 8px;margin:9px 0;font-size:13px;color:#c4b5fd;white-space:pre-line}
 #pcPanel{background:#101f36;color:#d9ebfc;border:1px solid #347283;border-radius:12px;padding:10px;margin:8px 0;overflow-wrap:anywhere}
 #pcPanel summary{font-weight:bold;min-height:28px}
 #pcPanel input[type=text],#pcPanel input[type=search]{box-sizing:border-box;width:100%;margin:9px 0;padding:10px;font-size:16px}
@@ -1204,8 +1204,8 @@
       <div class="brand">
         <div class="brand-mark">NC</div>
         <div>
-          <h1>NeuroCore <span class="badge accent">SNN v1.22.0</span></h1>
-          <div class="brand-sub">SNN v1.22.0 · Ordinateur de l’île · 6 000 mots + 2 000 pour Nova</div>
+          <h1>NeuroCore <span class="badge accent">SNN v1.23.0</span></h1>
+          <div class="brand-sub">SNN v1.23.0 · Décisions LIF · Mémoire individuelle sur l’île</div>
         </div>
       </div>
       <div class="actions">
@@ -1308,6 +1308,10 @@
                 <div id="pcResults"></div>
               </details>
               <div id="islandScience"></div>
+              <details><summary>Activité neuronale de l’île</summary>
+                <div id="islandMinds"></div>
+                <small>Dernière action effectuée. Chaque impulsion coûte 0,012 point d’énergie. Le bilan renforce ou freine les choix futurs. Au refuge, un souvenir marquant est rejoué à l’endormissement.</small>
+              </details>
               <div id="islandGoal"></div>
               <progress max="1" value="0" id="islandBar" aria-label="Prochaine action"></progress>
             </div>
@@ -4133,6 +4137,12 @@ brain.importBrain(sauvegarde);</pre>
     $('islandGoal').textContent=p?w.recipes[p.kind][0]+' · Terrain '+(p.site+1)+' · '+a+' bois + '+b+' cristal':w.auto?'Exploration du village':'Choisissez un terrain et un projet.';
     const g=engine.gremlin,c=engine.companion,jobs=w.decisions(g,c);
     const verbs={computer:'Ordinateur',walk:'Explore',gather:'Collecte',eat:'Va manger',harvest:'Va récolter',sleep:'Rentre dormir',study:'Va étudier',build:'Construit',off:'Au repos'};
+    $('islandMinds').textContent=w.minds.map((mind,i)=>{
+      const name=(i?c:g).name, last=mind.memory[mind.memory.length-1];
+      if(!last)return name+' · En attente du premier choix';
+      return name+' · '+verbs[last.action]+'\n'+mind.spikes+' impulsions · Bilan '+last.reward.toFixed(2).replace('.',',')+
+        '\nSouvenirs '+mind.memory.length+'/16 · Consolidations '+mind.replays;
+    }).join('\n\n');
     $('islandMeals').textContent='Provisions '+w.food+'/12 · '+(w.level('garden')?'Fruits mûrs '+w.ripe+' · Pousse '+w.growth+'/'+w.harvestDelay:'Jardin à construire');
     $('islandSkills').replaceChildren(...jobs.map(({action,site},i)=>{
       const actor=i?c:g, box=document.createElement('div');

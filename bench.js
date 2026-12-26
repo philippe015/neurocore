@@ -3031,6 +3031,56 @@ test7().then(async () => {
   await test28();
   await test29();
   {
+    const e=new NeuroCoreEngine(),w=e.island,g=e.gremlin,c=e.companion;
+    w.auto=false;
+    w.plots[0]={kind:'garden',level:1};
+    w.plots[1]={kind:'tower',level:1};
+    w.plots[2]={kind:'home',level:1};
+    w.ripe=3;
+    const initial=JSON.stringify(w);
+    w.decisions(g,c);w.targets(g,c);
+    assert.strictEqual(JSON.stringify(w),initial);
+    const step=SpikingNetwork.prototype.step;
+    let ticks=0;
+    try {
+      SpikingNetwork.prototype.step=function(...args){ticks++;return step.apply(this,args);};
+      w.step(g,c);
+    } finally {SpikingNetwork.prototype.step=step;}
+    assert.strictEqual(ticks,24);
+    assert(w.minds.every(m=>m.spikes>0&&m.state.some(([s,t,r])=>s>0&&t>0&&r>0)));
+    check('Deux réseaux LIF adaptatifs, aperçu sans effet',true);
+    c.enabled=false;
+    const frozen=JSON.stringify(w.minds[1]);
+    for(let k=0;k<12;k++){
+      g.energy=.9;g.hunger=.93;w.food=2;
+      w.step(g,c);
+    }
+    assert.strictEqual(JSON.stringify(w.minds[1]),frozen);
+    const probe=new NeuroCoreEngine().island;
+    probe.auto=false;probe.plots=w.plots;probe.food=2;
+    const fresh=probe.minds[0];
+    const trained=new w.minds[0].constructor({weights:w.minds[0].weights});
+    let differences=0;
+    for(let k=0;k<1000;k++){
+      g.hunger=.35+.26*(k%50)/49;g.energy=.65+.35*Math.floor(k/50)/19;
+      probe.minds[0]=fresh;
+      const a=probe.decisions(g,c)[0].action;
+      probe.minds[0]=trained;
+      if(a!==probe.decisions(g,c)[0].action)differences++;
+    }
+    assert(differences>0 && differences<1000);
+    check('Effet des poids appris seuls · '+differences+'/1000 choix différents',true);
+    g.energy=.1;g.hunger=.1;
+    const prev=JSON.stringify(w.minds[0].weights);
+    w.step(g,c);
+    assert.strictEqual(w.minds[0].replays,1);
+    assert.notStrictEqual(JSON.stringify(w.minds[0].weights),prev);
+    const copy=new NeuroCoreEngine();copy.importBrain(e.exportBrain());
+    assert.deepStrictEqual(copy.island.minds,w.minds);
+    check('Consolidation au refuge et restauration des deux mémoires',true);
+  }
+
+  {
     const e=new NeuroCoreEngine(), old=JSON.parse(e.exportBrain());
     Object.assign(old.companion,{maxVocab:400,maxSynapses:4500,maxDialogues:120});
     e.importBrain(old);
@@ -3232,7 +3282,7 @@ test7().then(async () => {
     check('Journal personnel : rappel, correction, limites, effacement et migration', true);
   }
   console.log('====================================================================');
-  console.log('  RÉSULTAT GLOBAL : ' + (allPassed ? 'TOUS LES BENCHMARKS RÉUSSIS (39/39)' : 'CERTAINS TESTS ONT ÉCHOUÉ'));
+  console.log('  RÉSULTAT GLOBAL : ' + (allPassed ? 'TOUS LES BENCHMARKS RÉUSSIS (42/42)' : 'CERTAINS TESTS ONT ÉCHOUÉ'));
   console.log('====================================================================');
   process.exit(allPassed ? 0 : 1);
 }).catch((e) => {

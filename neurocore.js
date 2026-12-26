@@ -22,7 +22,7 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
 
-  const VERSION = '1.22.0';
+  const VERSION = '1.23.0';
   function round4(v) { return typeof v === 'number' && Number.isFinite(v) ? Math.round(v * 10000) / 10000 : 0; }
 
   function clamp(v, lo, hi) {
@@ -6988,12 +6988,78 @@
   }
 
   // Simulation déterministe. Une action arrive à destination toutes les cinq secondes.
+  const islandActions=['walk','eat','sleep','harvest','study','gather','build','computer'];
+  class IslandMind {
+    constructor(o={}) {
+      const num=(v,a,b)=>Number.isFinite(v)?clamp(v,a,b):0;
+      const vector=(v,a,b)=>Array.from({length:6},(_,k)=>num(v?.[k],a,b));
+      this.weights=islandActions.map((_,j)=>vector(o?.weights?.[j],-.13,.13));
+      this.state=islandActions.map((_,j)=>{
+        const row=o?.state?.[j];
+        return [num(row?.[0],0,.75),num(row?.[1],0,.32),num(row?.[2],0,1)];
+      });
+      this.memory=Array.isArray(o?.memory)?o.memory.slice(-16)
+        .filter(m=>islandActions.includes(m?.action))
+        .map(m=>({action:m.action,x:vector(m.x,0,1),reward:num(m.reward,-1,1)})):[];
+      this.spikes=Math.floor(num(o?.spikes,0,96));
+      this.replays=Math.floor(num(o?.replays,0,1e9));
+    }
+    // Une fenêtre de décision repart au repos, en conservant les seuils adaptatifs.
+    predict(options,x) {
+      const net=new SpikingNetwork({thetaPlus:.008,thetaMax:.32,refracAbs:1});
+      const inputs=islandActions.map((action,j)=>{
+        const id=net.addNeuron({group:'island',type:'E',homeostatic:true,vBase:1});
+        const [sfa,theta,avgRate]=this.state[j];
+        Object.assign(net.neurons[id],{sfa,theta,avgRate});
+        const task=options.find(t=>t.action===action);
+        if(!task)return 0;
+        const recall=this.memory.filter(m=>m.action===action).slice(-4).reduce((sum,m)=>
+          sum+m.reward*Math.max(0,1-x.reduce((d,v,k)=>d+Math.abs(v-m.x[k]),0)/2),0);
+        const learned=this.weights[j].reduce((s,w,k)=>s+w*x[k],0);
+        return task.drive+clamp(learned+.018*recall,-.16,.19);
+      });
+      let spikes=0;
+      const votes=inputs.map(()=>0);
+      for(let t=0;t<12;t++){
+        for(const j of net.step(inputs,{learn:false,structural:false})){
+          votes[j]+=1+(12-t)/100;
+          spikes++;
+        }
+      }
+      const score=t=>{
+        const j=islandActions.indexOf(t.action);
+        return votes[j]+net.neurons[j].v/1000;
+      };
+      const {action,site}=options.reduce((a,b)=>score(b)>score(a)?b:a);
+      return {action,site,x,spikes,state:net.neurons.map(n=>[n.sfa,n.theta,n.avgRate])};
+    }
+    reinforce(m,rate) {
+      const row=this.weights[islandActions.indexOf(m.action)];
+      m.x.forEach((v,k)=>{row[k]=clamp(row[k]+rate*m.reward*v,-.13,.13);});
+    }
+    finish(job,actor,reward,entering) {
+      this.state=job.state;
+      this.spikes=job.spikes;
+      actor.energy=clamp(actor.energy-this.spikes*.00012,0,1);
+      if(entering && this.memory.length){
+        const salient=this.memory.reduce((a,b)=>Math.abs(a.reward)>Math.abs(b.reward)?a:b);
+        this.reinforce(salient,.022);
+        this.replays++;
+      }
+      const m={action:job.action,x:job.x,reward:clamp(reward,-1,1)};
+      this.reinforce(m,.035);
+      this.memory.push(m);
+      if(this.memory.length>16)this.memory.shift();
+    }
+  }
+
   class Island {
     constructor(data) {
       const o=data || {};
       const int=(v,max=99999)=>Number.isInteger(v)?clamp(v,0,max):0;
       this.auto=o.auto!==false;
       this.turn=int(o.turn,1e9);
+      this.minds=[0,1].map(i=>new IslandMind(o.minds?.[i]));
       this.wood=int(o.wood,99);
       this.gems=int(o.gems,99);
       this.xp=[0,1].map(i=>int(o.xp?.[i]));
@@ -7075,6 +7141,7 @@
     toJSON() {
       // Ne pas alourdir les anciennes sauvegardes avant la première visite.
       const saved={...this};
+      if(!this.turn)delete saved.minds;
       if(!this.library.length) delete saved.library;
       for(const field of ['observed','research','tech','nextStudy','visits']) {
         if(this[field].every(v=>v===0)) delete saved[field];
@@ -7187,25 +7254,29 @@
         const actor=i?c:g;
         if(i?!c.enabled:g.sleeping) continue;
         const hungry=this.hunger(i,g);
-        if(this.beds[i]!==null) {
-          jobs[i]={action:'sleep',site:this.beds[i]};
-        } else if(stock>0 && hungry>=(i?0.58:0.62)) {
-          jobs[i]={action:'eat',site:garden>=0?garden:8};
-          stock--;
-        } else if(home>=0 && actor.energy<=(night?0.73:i?0.29:0.34)) {
-          jobs[i]={action:'sleep',site:home};
-        } else if(garden>=0 && this.ripe>0 && this.food<10 &&
-          !jobs.some(j=>j.action==='harvest')) {
-          jobs[i]={action:'harvest',site:garden};
-        } else if(this.terminalUser===i && actor.energy>0.35) {
-          jobs[i]={action:'computer',site:8};
-        } else if(tower>=0 && actor.energy>0.35 && this.tech.some(x=>x<3)
-          && this.turn>=this.nextStudy[i] && !jobs.some(j=>j.action==='study')) {
-          jobs[i]={action:'study',site:tower};
-        } else if(!this.project) {
-          if(this.auto || this.plots.some(Boolean)) jobs[i]={action:'walk',site:(this.turn+i*3)%6};
-        } else if(!wood&&!gems) jobs[i]={action:'build',site:this.project.site};
-        else jobs[i]={action:'gather',site:wood&&gems?(i?7:6):wood?6:7};
+        const options=[];
+        const add=(action,site,drive)=>options.push({action,site,drive});
+        const tired=1-actor.energy;
+        if(this.beds[i]!==null) add('sleep',this.beds[i],.6);
+        else if(stock>0 && hungry>=(i ? .58:.62)) add('eat',garden>=0?garden:8,.8);
+        else if(home>=0 && actor.energy<=(night ? .73:i ? .29:.34)) add('sleep',home,.75);
+        else if(this.terminalUser===i && actor.energy>.35) add('computer',8,.65);
+        else {
+          if(stock>0 && hungry>.34)add('eat',garden>=0?garden:8,.15+.72*hungry);
+          if(home>=0 && tired>.37)add('sleep',home,.14+.58*tired);
+          if(garden>=0 && this.ripe>0 && this.food<10 && !jobs.some(j=>j.action==='harvest'))
+            add('harvest',garden,.38+.32/(1+this.food)+.04*this.ripe);
+          if(tower>=0 && actor.energy>.35 && this.tech.some(x=>x<3)
+            && this.turn>=this.nextStudy[i] && !jobs.some(j=>j.action==='study'))
+            add('study',tower,.55+.11*actor.energy);
+          if(this.project){
+            if(!wood&&!gems)add('build',this.project.site,.78);
+            else add('gather',wood&&gems?(i?7:6):wood?6:7,.58+.1*actor.energy);
+          } else if(this.auto || this.plots.some(Boolean)) add('walk',(this.turn+i*3)%6,.32);
+        }
+        if(!options.length)continue;
+        jobs[i]=this.minds[i].predict(options,[1,hungry,tired,+night,this.ripe/6,+!!this.project]);
+        if(jobs[i].action==='eat')stock--;
       }
       return jobs;
     }
@@ -7239,8 +7310,11 @@
         this.pos[i]=d;
         const actor=i?c:g, name=actor.name;
         let hunger=this.hunger(i,g);
+        const before=actor.energy, need=hunger, resources=this.wood+this.gems+this.food;
+        const mind=this.minds[i];
         if(action==='sleep') {
-          if(this.beds[i]===null){
+          const entering=this.beds[i]===null;
+          if(entering){
             this.beds[i]=d;
             this.observed[1]+=3;
             notes.push(name+' entre au refuge '+(d+1));
@@ -7251,6 +7325,7 @@
               notes.push(name+' se réveille');
             } else notes.push(name+' dort au refuge');
           }
+          mind.finish(jobs[i],actor,3*(actor.energy-before),entering);
           continue;
         }
         actor.energy=clamp(actor.energy-(action==='walk'?0.024:i?0.048:0.055),0,1);
@@ -7279,6 +7354,9 @@
           this[key]+=gain;
           notes.push(name+' +'+gain+(d===6?' bois':' cristal'));
         }
+        const gained=Math.max(0,this.wood+this.gems+this.food-resources);
+        const progress=action==='study' ? .48 : action==='build' ? .65 : Math.min(.7,gained*.32);
+        mind.finish(jobs[i],actor,need-hunger+actor.energy-before+progress-jobs[i].spikes*.00012,false);
         if(i) this.novaHunger=hunger; else g.hunger=hunger;
         this.xp[i]=Math.min(99999,this.xp[i]+1+(action==='study'?this.plots[d].level:0));
       }
