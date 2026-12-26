@@ -23,6 +23,7 @@
     .nova-cost select,.nova-cost input{display:block;box-sizing:border-box;width:100%;margin-top:5px;padding:10px;border:1px solid #477082;border-radius:10px;color:#edffff;background:#0b1925;font:16px system-ui}
     .nova-cost output{flex-basis:100%;color:#78f3da;font-weight:700;overflow-wrap:anywhere}
   </style>
+  <link rel="stylesheet" href="css/neurones.css">
 </head>
 <body>
   <a class="skip-link" href="#contenu">Aller au contenu</a>
@@ -69,6 +70,7 @@
           </div>
           <div class="cta-row">
             <a class="btn btn-primary" href="https://github.com/philippe015/neurocore/releases/download/android-v1.27.0/neurocore-v1.27.0-debug.apk">Télécharger l’APK v1.27.0</a>
+            <a class="btn btn-ghost" href="#cerveau">Stimuler les neurones</a>
             <a class="btn btn-ghost" href="#nouveautes">Voir les nouveautés</a>
           </div>
           <p class="hero-note">4,38 Mo · Android 6.0 ou ultérieur · Sans compte GitHub</p>
@@ -204,13 +206,32 @@
       <div class="wrap">
         <div class="section-head">
           <p class="kicker">Architecture réelle</p>
-          <h2>Le cerveau SNN de <code>neurocore.js</code></h2>
-          <p>Depuis la v1.23.0, les deux réseaux de décision de l’île utilisent des neurones LIF avec adaptation de fréquence et homéostasie. Les chiffres de référence ont été mesurés en v1.11 (STC / BCM).</p>
+          <h2>Comment réagissent GIZEMO et Nova ?</h2>
+          <p>Choisissez une situation ou touchez un neurone pour lui envoyer une impulsion. Les deux réseaux de l’île calculent leur réponse avec le moteur NeuroCore v1.27.0. Cette démonstration locale ne lit ni ne modifie votre partie Android.</p>
         </div>
-        <figure class="canvas-card" style="margin:0 0 24px">
-          <canvas id="neural-canvas" width="640" height="420" aria-label="Visualisation illustrative d’impulsions neuronales. Cliquez ou survolez pour déclencher des impulsions."></canvas>
-          <figcaption class="canvas-caption">Visualisation illustrative d’impulsions neuronales</figcaption>
-        </figure>
+        <div id="neuroLab">
+          <div class="stimuli" role="group" aria-label="Situation à tester">
+            <button data-scene="choice" aria-pressed="true">Choix libre</button>
+            <button data-scene="food" aria-pressed="false">Faim</button>
+            <button data-scene="night" aria-pressed="false">Nuit</button>
+            <button data-scene="fruit" aria-pressed="false">Récolte</button>
+            <button data-scene="build" aria-pressed="false">Chantier</button>
+            <button data-scene="pc" aria-pressed="false">Ordinateur</button>
+          </div>
+          <p id="labContext">Chargement du moteur neuronal…</p>
+          <div id="labPair"></div>
+          <p id="labResult" role="status"></p>
+          <div class="stimuli">
+            <button id="labRun" class="btn btn-primary">Rejouer la situation</button>
+            <button id="labReplay">Revoir les impulsions</button>
+            <button id="labReset">Réinitialiser</button>
+          </div>
+          <details><summary>Comment lire les réactions ?</summary>
+            <p>Chaque cercle représente un neurone LIF. Son chiffre compte ses impulsions pendant 12 pas de calcul, ralentis pour les rendre visibles. Les 24 neurones de contexte combinent quatre degrés de faim et trois de fatigue, de jour ou de nuit. Les huit autres représentent les actions. Le contour lumineux indique le choix final.</p>
+            <p>Un toucher ajoute du courant pendant les quatre premiers pas. La comparaison sans stimulation utilise le même état initial. Seul l’essai réalisé est appris. Un neurone peut réagir sans changer le choix, car les besoins urgents et les ressources disponibles restent prioritaires.</p>
+            <p>Chaque essai rétablit les conditions de la situation et conserve les poids et souvenirs de cette session. « Revoir » rejoue seulement la trace. Si votre appareil réduit les animations, seuls les compteurs s’affichent. Réinitialiser ou recharger la page efface ces expériences. Les mesures de référence plus bas concernent la v1.11.</p>
+          </details>
+        </div>
         <div class="grid-3">
           <article class="card">
             <h3>Neurones LIF</h3>
@@ -649,6 +670,8 @@
     </div>
   </dialog>
 
-  <script src="js/app.js?v=1270"></script>
+  <script src="js/app.js?v=1271"></script>
+  <script defer src="js/moteur-127.js"></script>
+  <script defer src="js/neurones.js"></script>
 </body>
 </html>
