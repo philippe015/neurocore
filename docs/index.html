@@ -4,8 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#080c14">
-  <meta name="description" content="Téléchargez NeuroCore v1.19.2 pour Android. Découvrez GIZEMO et Nova, leurs voix personnalisables, le journal et leur apprentissage neuronal local.">
-  <title>NeuroCore v1.19.2 — compagnon Android SNN local</title>
+  <meta name="description" content="Téléchargez NeuroCore v1.20.0 pour Android. Explorez l’île de Nova, récoltez des ressources et construisez un village avec GIZEMO et Nova.">
+  <title>NeuroCore v1.20.0 — L’île de Nova sur Android</title>
   <meta property="og:title" content="NeuroCore">
   <link rel="canonical" href="https://philippe015.github.io/neurocore/">
   <meta property="og:url" content="https://philippe015.github.io/neurocore/">
@@ -16,7 +16,7 @@
   <meta property="og:image:height" content="630">
   <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="css/styles.css?v=1192">
+  <link rel="stylesheet" href="css/styles.css?v=1200">
 </head>
 <body>
   <a class="skip-link" href="#contenu">Aller au contenu</a>
@@ -51,33 +51,55 @@
     <section class="hero" id="haut">
       <div class="wrap hero-grid">
         <div>
-          <p class="kicker">Compagnon Android · Philou Cyberpunk</p>
-          <h1>GIZEMO et <span>Nova</span> sur votre téléphone.</h1>
-          <p class="lead">NeuroCore v1.19.2 réunit deux compagnons qui apprennent sur votre téléphone grâce à des réseaux de neurones impulsionnels. GIZEMO parle désormais plus lentement. Chaque voix se règle séparément.</p>
+          <p class="kicker">NeuroCore · Nouveau bac à sable</p>
+          <h1>Bienvenue sur <span>l’île de Nova</span></h1>
+          <p class="lead">Dans NeuroCore v1.20.0, GIZEMO et Nova bâtissent leur village. Choisissez le prochain chantier ou laissez les deux compagnons récolter les ressources et décider ensemble de la suite.</p>
           <div class="badges" aria-label="Caractéristiques principales">
-            <span class="badge">v1.19.2</span>
+            <span class="badge">v1.20.0</span>
             <span class="badge">Android 6.0+</span>
             <span class="badge">Apprentissage local</span>
             <span class="badge">Deux voix réglables</span>
             <span class="badge visit-counter" id="visit-counter" aria-live="polite" title="Compteur global sans cookie (une visite par session navigateur)">Visites…</span>
           </div>
           <div class="cta-row">
-            <a class="btn btn-primary" href="https://github.com/philippe015/neurocore/releases/download/android-v1.19.2/neurocore-v1.19.2-debug.apk">Télécharger l’APK v1.19.2</a>
-            <a class="btn btn-ghost" href="#nouveautes">Voir les nouveautés</a>
+            <a class="btn btn-primary" href="https://github.com/philippe015/neurocore/releases/download/android-v1.20.0/neurocore-v1.20.0-debug.apk">Télécharger l’APK v1.20.0</a>
+            <a class="btn btn-ghost" href="#nouveautes">Comment jouer ?</a>
           </div>
-          <p class="hero-note">4,35 Mo · Android 6.0 ou ultérieur · Sans compte GitHub</p>
+          <p class="hero-note">4,36 Mo · Android 6.0 ou ultérieur · Sans compte GitHub</p>
         </div>
-        <figure class="canvas-card">
-          <canvas id="neural-canvas" width="640" height="420" aria-label="Visualisation illustrative d’impulsions neuronales. Cliquez ou survolez pour déclencher des impulsions."></canvas>
-          <figcaption class="canvas-caption">Visualisation illustrative d’impulsions neuronales</figcaption>
+        <figure class="duo-preview island-preview">
+          <img id="island-view" src="images/ile-jour.png" alt="GIZEMO et Nova dans le village de jour, entre les pins et les cristaux" width="900" height="720" fetchpriority="high">
+          <figcaption class="island-caption">Aperçu du jeu · v1.20.0
+            <button type="button" class="btn btn-ghost" id="island-switch" aria-controls="island-view" hidden>Voir la nuit</button>
+          </figcaption>
         </figure>
+
+
+
       </div>
     </section>
     <section class="section" id="nouveautes">
       <div class="wrap">
+        <div class="section-head">
+          <p class="kicker">Nouveautés · v1.20.0</p>
+          <h2>Du premier chantier au village</h2>
+          <p>Sous l’habitat, touchez <strong>Ouvrir le bac à sable · Île de Nova</strong>. Choisissez l’un des six terrains, puis le bâtiment à construire. Avec <strong>Projets auto</strong>, les compagnons choisissent eux-mêmes le chantier suivant.</p>
+        </div>
+        <div class="grid-2">
+          <article class="card"><h3>Quatre bâtiments, trois niveaux</h3>
+            <ul><li>Le <strong>refuge</strong> rend de l’énergie aux compagnons.</li>
+            <li>Le <strong>jardin</strong> réduit la faim de GIZEMO.</li>
+            <li>L’<strong>atelier</strong> augmente les récoltes.</li>
+            <li>L’<strong>observatoire</strong> accélère les gains d’expérience.</li></ul>
+          </article>
+          <article class="card"><h3>Une île qui évolue</h3>
+            <p>De jour comme de nuit, GIZEMO et Nova vont chercher le bois et le cristal nécessaires. Vous pouvez démonter un bâtiment pour récupérer la moitié des matériaux, arrondie à l’unité inférieure.</p>
+            <p>Fermer l’île suspend les travaux. La sauvegarde du cerveau inclut les bâtiments, les stocks, l’expérience et le projet en cours.</p>
+          </article>
+        </div>
         <div class="feature">
           <div class="feature-copy">
-            <p class="kicker">Nouveautés · v1.19.2</p>
+            <p class="kicker">Dialogue et personnalisation</p>
             <h2>Deux compagnons, deux voix</h2>
             <p>Dans l’habitat, Nova accompagne GIZEMO et lui répond à tour de rôle. Ouvrez le panneau du compagnon et touchez <strong>Activer et tester les deux voix</strong> pour les écouter.</p>
             <table class="voices">
@@ -86,7 +108,7 @@
               <tbody><tr><th scope="row">GIZEMO</th><td>0,80</td><td>1,05</td></tr>
               <tr><th scope="row">Nova</th><td>1,00</td><td>1,38</td></tr></tbody>
             </table>
-            <p>La mise à jour remplace les anciennes valeurs par défaut et conserve les autres réglages. Pour retrouver ces valeurs sans changer de voix, touchez <strong>Rétablir les débits et hauteurs</strong>.</p>
+            <p>Pour retrouver ces valeurs sans changer de voix, touchez <strong>Rétablir les débits et hauteurs</strong>.</p>
             <p>Les voix disponibles dépendent du moteur Android. Même avec une seule voix française, vous pouvez différencier les deux compagnons en ajustant leur débit et leur hauteur.</p>
           </div>
           <figure class="duo-preview">
@@ -114,7 +136,10 @@
           <h2>Le cerveau SNN de <code>neurocore.js</code></h2>
           <p>Les neurones, la plasticité et les modules ci-dessous décrivent l’implémentation réelle de NeuroCore. Les chiffres de référence ont été mesurés en v1.11 (STC / BCM).</p>
         </div>
-
+        <figure class="canvas-card" style="margin:0 0 24px">
+          <canvas id="neural-canvas" width="640" height="420" aria-label="Visualisation illustrative d’impulsions neuronales. Cliquez ou survolez pour déclencher des impulsions."></canvas>
+          <figcaption class="canvas-caption">Visualisation illustrative d’impulsions neuronales</figcaption>
+        </figure>
         <div class="grid-3">
           <article class="card">
             <h3>Neurones LIF</h3>
@@ -165,7 +190,7 @@
     <section class="section" id="capacites">
       <div class="wrap">
         <div class="section-head">
-          <p class="kicker">NeuroCore v1.19.2</p>
+          <p class="kicker">NeuroCore v1.20.0</p>
           <h2>Les grandes capacités</h2>
           <p>Les captures présentent les fonctions de NeuroCore au fil des versions. Certaines montrent une interface antérieure.</p>
         </div>
@@ -414,7 +439,7 @@
       <div class="wrap">
         <div class="section-head">
           <p class="kicker">Explorateur</p>
-          <h2>De v1.0 à v1.19.2</h2>
+          <h2>De v1.0 à v1.20.0</h2>
           <p>Choisissez une étape pour lire ce qui a réellement été ajouté.</p>
         </div>
         <div class="timeline card">
@@ -432,11 +457,12 @@
             <button type="button" role="tab" data-version="v1.18.0" aria-selected="false">v1.18.0</button>
             <button type="button" role="tab" data-version="v1.19.0" aria-selected="false">v1.19.0</button>
             <button type="button" role="tab" data-version="v1.19.1" aria-selected="false">v1.19.1</button>
-            <button type="button" role="tab" data-version="v1.19.2" aria-selected="true">v1.19.2</button>
+            <button type="button" role="tab" data-version="v1.19.2" aria-selected="false">v1.19.2</button>
+            <button type="button" role="tab" data-version="v1.20.0" aria-selected="true">v1.20.0</button>
           </div>
           <div class="timeline-panel" role="tabpanel">
-            <h3 data-timeline-title>v1.19.2</h3>
-            <p data-timeline-text>GIZEMO parle plus lentement par défaut. Le bouton « Rétablir les débits et hauteurs » conserve les voix sélectionnées.</p>
+            <h3 data-timeline-title>v1.20.0</h3>
+            <p data-timeline-text>GIZEMO et Nova récoltent du bois et du cristal, construisent sur six terrains et améliorent leurs bâtiments jusqu’au niveau 3. La progression de l’île est sauvegardée avec le cerveau.</p>
           </div>
         </div>
       </div>
@@ -447,8 +473,8 @@
         <div class="section-head">
           <p class="kicker">Qualité et transparence</p>
           <h2>Fiche technique et téléchargement</h2>
-          <p>NeuroCore v1.19.2 est disponible pour Android. Si vous avez déjà installé une version signée avec la même clé, ouvrez l’APK et choisissez « Mettre à jour ».</p>
-          <div class="cta-row"><a class="btn btn-primary" href="https://github.com/philippe015/neurocore/releases/download/android-v1.19.2/neurocore-v1.19.2-debug.apk">Télécharger l’APK · 4,35 Mo</a></div>
+          <p>NeuroCore v1.20.0 est disponible pour Android. Si vous avez déjà installé une version signée avec la même clé, ouvrez l’APK et choisissez « Mettre à jour ».</p>
+          <div class="cta-row"><a class="btn btn-primary" href="https://github.com/philippe015/neurocore/releases/download/android-v1.20.0/neurocore-v1.20.0-debug.apk">Télécharger l’APK · 4,36 Mo</a></div>
         </div>
 
         <div class="tech-grid">
@@ -461,7 +487,7 @@
           <article class="card tech-item">
             <dl>
               <dt>Version</dt>
-              <dd>versionName 1.19.2 · versionCode 26</dd>
+              <dd>versionName 1.20.0 · versionCode 27</dd>
             </dl>
           </article>
           <article class="card tech-item">
@@ -473,7 +499,7 @@
           <article class="card tech-item">
             <dl>
               <dt>Taille APK</dt>
-              <dd>4,35 Mo</dd>
+              <dd>4,36 Mo</dd>
             </dl>
           </article>
           <article class="card tech-item">
@@ -485,7 +511,7 @@
           <article class="card tech-item">
             <dl>
               <dt>Banc neuronal</dt>
-              <dd>node bench.js · 32/32</dd>
+              <dd>node bench.js · 33/33</dd>
             </dl>
           </article>
         </div>
@@ -494,7 +520,7 @@
           <article class="card">
             <h3>Vérifications automatisées</h3>
             <ul>
-              <li>32 tests réussis avec <code>node bench.js</code></li>
+              <li>33 tests réussis avec <code>node bench.js</code></li>
               <li>APK téléchargé après publication et comparé au fichier signé</li>
               <li><code>aapt</code> et <code>apksigner</code> OK en CI GitHub Actions</li>
             </ul>
@@ -510,12 +536,12 @@
         </article>
 
         <article class="card" style="margin-top: 16px;">
-          <h3>Liens de la version android-v1.19.2</h3>
+          <h3>Liens de la version android-v1.20.0</h3>
           <p class="muted">Téléchargement direct depuis GitHub, sans compte.</p>
           <div class="download-links">
-            <a href="https://github.com/philippe015/neurocore/releases/download/android-v1.19.2/neurocore-v1.19.2-debug.apk" rel="noopener noreferrer">Télécharger neurocore-v1.19.2-debug.apk <span aria-hidden="true">↗</span></a>
-            <a href="https://github.com/philippe015/neurocore/releases/tag/android-v1.19.2" rel="noopener noreferrer">Release android-v1.19.2 <span aria-hidden="true">↗</span></a>
-            <a href="https://github.com/philippe015/neurocore/releases/download/android-v1.19.2/neurocore-v1.19.2-debug.apk.sha256">Empreinte SHA-256 de l’APK ↗</a>
+            <a href="https://github.com/philippe015/neurocore/releases/download/android-v1.20.0/neurocore-v1.20.0-debug.apk" rel="noopener noreferrer">Télécharger neurocore-v1.20.0-debug.apk <span aria-hidden="true">↗</span></a>
+            <a href="https://github.com/philippe015/neurocore/releases/tag/android-v1.20.0" rel="noopener noreferrer">Release android-v1.20.0 <span aria-hidden="true">↗</span></a>
+            <a href="https://github.com/philippe015/neurocore/releases/download/android-v1.20.0/neurocore-v1.20.0-debug.apk.sha256">Empreinte SHA-256 de l’APK ↗</a>
             <a href="https://github.com/philippe015/neurocore" rel="noopener noreferrer">Dépôt GitHub philippe015/neurocore <span aria-hidden="true">↗</span></a>
           </div>
         </article>
@@ -525,7 +551,7 @@
 
   <footer class="site-footer">
     <div class="wrap">
-      <p>NeuroCore v1.19.2 — créé par Philou Cyberpunk.</p>
+      <p>NeuroCore v1.20.0 — créé par Philou Cyberpunk.</p>
       <p>Site de présentation. Aucun cookie, aucun formulaire d’envoi. Le compteur de visites utilise l’API publique Abacus (<a href="https://abacus.jasoncameron.dev" rel="noopener noreferrer">abacus.jasoncameron.dev</a>), sans cookie : une visite par session navigateur.</p>
     </div>
   </footer>
@@ -544,6 +570,6 @@
     </div>
   </dialog>
 
-  <script src="js/app.js?v=1192"></script>
+  <script src="js/app.js?v=1200"></script>
 </body>
 </html>

@@ -838,3 +838,8 @@ a:hover {
 .voices tbody tr:first-child { color: #67e8f9; }
 .voices tbody tr:last-child { color: #d8b4fe; }
 @media(max-width: 380px) { .voices { font-size: .85rem; } }
+
+.island-preview {min-width:0}
+.island-caption {display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-top:12px;color:#cbd5e1;font-size:.88rem}
+#island-switch {min-height:44px;padding:8px 16px}
+#island-switch[hidden] {display:none}

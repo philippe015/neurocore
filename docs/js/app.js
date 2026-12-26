@@ -83,6 +83,7 @@
     "v1.19.0": "Nova apparaît aux côtés du Gremlin dans les deux modes d’affichage. Le journal personnel conserve jusqu’à 120 souvenirs datés.",
     "v1.19.1": "Les deux compagnons prennent la parole à tour de rôle. Chacun possède ses propres réglages de voix, de hauteur et de débit.",
     "v1.19.2": "GIZEMO parle plus lentement par défaut. Le bouton « Rétablir les débits et hauteurs » conserve les voix sélectionnées.",
+    "v1.20.0": "GIZEMO et Nova récoltent du bois et du cristal, construisent sur six terrains et améliorent leurs bâtiments jusqu’au niveau 3. La progression de l’île est sauvegardée avec le cerveau.",
   };
 
   const timelineNav = document.querySelector(".timeline-nav");
@@ -359,5 +360,19 @@
     showCount(n);
   }).catch(function () {
     showUnavailable();
+  });
+})();
+
+(() => {
+  const button = document.getElementById('island-switch');
+  const view = document.getElementById('island-view');
+  if (!button || !view) return;
+  let night = false;
+  button.hidden = false;
+  button.addEventListener('click', () => {
+    night = !night;
+    view.src = night ? 'images/ile-nuit.png' : 'images/ile-jour.png';
+    view.alt = 'GIZEMO et Nova dans le village ' + (night ? 'de nuit sous la lune' : 'de jour entre les pins et les cristaux');
+    button.textContent = night ? 'Voir le jour' : 'Voir la nuit';
   });
 })();
