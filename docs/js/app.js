@@ -111,6 +111,8 @@
     "v1.28.0": "Chaque compagnon garde une histoire personnelle et suit ses propres objectifs. Interrogez-le sur ses choix dans « Mon histoire et mes objectifs ».",
     "v1.29.0": "GIZEMO et Nova anticipent la faim et la fatigue sur trois tours. Ils observent aussi les résultats de leur compagnon et distinguent le jour de la nuit.",
     "v1.30.0": "GIZEMO et Nova comparent les collectes possibles sur deux tours. Après chaque chantier, ils ajustent leurs estimations de durée séparément pour le travail en solo et en duo.",
+    "v1.31.0": "Chaque compagnon garde un bilan de ses six derniers chantiers. Une fois les six terrains occupés, ces bilans aident à départager les bâtiments de même niveau à améliorer.",
+    "v1.32.0": "GIZEMO et Nova distinguent leurs propres actions de celles de leur compagnon. Ils utilisent les effets mesurés des repas et du repos pour choisir leurs objectifs. Ce modèle de soi ne démontre pas une conscience subjective.",
   };
 
   const timelineNav = document.querySelector(".timeline-nav");
@@ -249,4 +251,19 @@ document.addEventListener('DOMContentLoaded', () => {
   }
   stock.addEventListener('change',preview);
   preview();
+
+  // Le même tour vu par deux agents. Lire une réponse ne rejoue pas le tour.
+  const scene=new w.constructor({auto:false,food:1,gems:5,novaHunger:.1});
+  const first={name:'GIZEMO',hunger:.98,energy:.75,sleeping:false};
+  const second={name:'Nova',energy:.9,enabled:true};
+  scene.plan(0,'tower');
+  scene.step(first,second);
+  const who=document.getElementById('selfWho'), ask=document.getElementById('selfAsk');
+  function report(){
+    const i=who.selectedIndex;
+    document.getElementById('selfResult').textContent=scene.profiles[i].selfReport(scene,i,first,second,ask.selectedIndex===1);
+  }
+  who.addEventListener('change',report);
+  ask.addEventListener('change',report);
+  report();
 });
