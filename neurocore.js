@@ -22,7 +22,7 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
 
-  const VERSION = '1.19.1';
+  const VERSION = '1.19.2';
   function round4(v) { return typeof v === 'number' && Number.isFinite(v) ? Math.round(v * 10000) / 10000 : 0; }
 
   function clamp(v, lo, hi) {
@@ -3521,12 +3521,13 @@
       // Préférences vocales & historique de dialogue (v1.5 — rétro-compatible v1.0-v1.4)
       const vp = o.voicePrefs || {};
       this.voicePrefs = {
+        defaultsVersion: 2,
         enabled: vp.enabled !== undefined ? !!vp.enabled : true,
         speakOnEvents: vp.speakOnEvents !== undefined ? !!vp.speakOnEvents : false,
         learnFromUser: vp.learnFromUser !== undefined ? !!vp.learnFromUser : true,
         beepFallback: vp.beepFallback !== undefined ? !!vp.beepFallback : true,
-        rate: vp.rate !== undefined ? clamp(Number(vp.rate) || 1.0, 0.5, 2.0) : 1.0,
-        pitch: vp.pitch !== undefined ? clamp(Number(vp.pitch) || 1.15, 0.5, 2.0) : 1.15,
+        rate: vp.rate !== undefined ? clamp(Number(vp.rate) || 0.80, 0.5, 2.0) : 0.80,
+        pitch: vp.pitch !== undefined ? clamp(Number(vp.pitch) || 1.05, 0.5, 2.0) : 1.05,
         voiceURI: typeof vp.voiceURI === 'string' ? vp.voiceURI.slice(0, 160) : '',
         fullscreenOnStart: !!vp.fullscreenOnStart
       };
@@ -3605,8 +3606,8 @@
       if (patch.speakOnEvents !== undefined) this.voicePrefs.speakOnEvents = !!patch.speakOnEvents;
       if (patch.learnFromUser !== undefined) this.voicePrefs.learnFromUser = !!patch.learnFromUser;
       if (patch.beepFallback !== undefined) this.voicePrefs.beepFallback = !!patch.beepFallback;
-      if (patch.rate !== undefined) this.voicePrefs.rate = clamp(Number(patch.rate) || 1.0, 0.5, 2.0);
-      if (patch.pitch !== undefined) this.voicePrefs.pitch = clamp(Number(patch.pitch) || 1.15, 0.5, 2.0);
+      if (patch.rate !== undefined) this.voicePrefs.rate = clamp(Number(patch.rate) || 0.80, 0.5, 2.0);
+      if (patch.pitch !== undefined) this.voicePrefs.pitch = clamp(Number(patch.pitch) || 1.05, 0.5, 2.0);
       if (patch.voiceURI !== undefined) this.voicePrefs.voiceURI = String(patch.voiceURI || '').slice(0, 160);
       if (patch.fullscreenOnStart !== undefined) this.voicePrefs.fullscreenOnStart = !!patch.fullscreenOnStart;
       return { ...this.voicePrefs };
@@ -5457,6 +5458,14 @@
 
     static fromJSON(engine, data) {
       if (!data || typeof data !== 'object') return new GremlinCreature(engine);
+      // Migration unique des valeurs livrées avant la v1.19.2.
+      const vp = data.voicePrefs;
+      if (vp && !vp.defaultsVersion) {
+        const voicePrefs = { ...vp };
+        if (vp.rate === 1) voicePrefs.rate = 0.80;
+        if (vp.pitch === 1.15) voicePrefs.pitch = 1.05;
+        return new GremlinCreature(engine, { ...data, voicePrefs });
+      }
       return new GremlinCreature(engine, data);
     }
   }
@@ -6582,7 +6591,7 @@
       this.voiceEnabled = o.voiceEnabled !== false;
       this.voiceURI = String(o.voiceURI || '').slice(0,160);
       this.pitch = o.pitch !== undefined ? clamp(Number(o.pitch) || 1.38, 0.7, 1.8) : 1.38;
-      this.rate = o.rate !== undefined ? clamp(Number(o.rate) || 1.04, 0.7, 1.5) : 1.04;
+      this.rate = o.rate !== undefined ? clamp(Number(o.rate) || 1.0, 0.7, 1.5) : 1.0;
       this.maxVocab = clamp(Number(o.maxVocab) || 400, 80, 800);
       this.maxSynapses = clamp(Number(o.maxSynapses) || 4500, 500, 10000);
       this.maxDialogues = clamp(Number(o.maxDialogues) || 120, 20, 300);
@@ -6658,7 +6667,7 @@
       if (p.voiceURI !== undefined) this.voiceURI = String(p.voiceURI || '').slice(0,160);
       if (p.voiceEnabled !== undefined) this.voiceEnabled = !!p.voiceEnabled;
       if (p.pitch !== undefined) this.pitch = clamp(Number(p.pitch) || 1.24, 0.7, 1.8);
-      if (p.rate !== undefined) this.rate = clamp(Number(p.rate) || 1.04, 0.7, 1.5);
+      if (p.rate !== undefined) this.rate = clamp(Number(p.rate) || 1.0, 0.7, 1.5);
       return this.getStatus();
     }
 
@@ -6914,7 +6923,7 @@
       return {
         name: this.name,
         enabled: this.enabled,
-        voiceProfileVersion: 1, voiceURI: this.voiceURI,
+        voiceProfileVersion: 2, voiceURI: this.voiceURI,
         voiceEnabled: this.voiceEnabled,
         pitch: this.pitch,
         rate: this.rate,
@@ -6937,7 +6946,7 @@
       return {
         name: this.name,
         enabled: this.enabled,
-        voiceProfileVersion: 1, voiceURI: this.voiceURI,
+        voiceProfileVersion: 2, voiceURI: this.voiceURI,
         voiceEnabled: this.voiceEnabled,
         pitch: this.pitch,
         rate: this.rate,
@@ -6964,6 +6973,7 @@
     }
 
     static fromJSON(engine, data) {
+      if (data && !(data.voiceProfileVersion >= 2) && data.rate === 1.04) data = {...data, rate:1};
       return new CompanionGremlin(engine, data && !data.voiceProfileVersion ? {...data, voiceEnabled:true, pitch:data.pitch === 1.24 ? 1.38 : data.pitch} : data || {});
     }
   }
@@ -7385,8 +7395,8 @@
       if (!clean) return { ok: false, backend: this.backend, reason: 'empty' };
       this.lastSpokenText = clean;
       const o = opts || {};
-      const rate = clamp(Number(o.rate) || 1.0, 0.5, 2.0);
-      const pitch = clamp(Number(o.pitch) || 1.15, 0.5, 2.0);
+      const rate = clamp(Number(o.rate) || 0.80, 0.5, 2.0);
+      const pitch = clamp(Number(o.pitch) || 1.05, 0.5, 2.0);
       const lang = o.lang || 'fr-FR';
       const voiceURI = o.voiceURI || '';
       const mood = o.mood || 'curieuse';

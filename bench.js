@@ -3031,6 +3031,28 @@ test7().then(async () => {
   await test28();
   await test29();
   {
+    const e = new NeuroCoreEngine();
+    const settings = () => [e.gremlin.voicePrefs.rate, e.gremlin.voicePrefs.pitch, e.companion.rate, e.companion.pitch];
+    assert.deepStrictEqual(settings(), [0.8,1.05,1,1.38]);
+    const old = JSON.parse(e.exportBrain());
+    delete old.gremlin.voicePrefs.defaultsVersion;
+    Object.assign(old.gremlin.voicePrefs,{rate:1,pitch:1.15,enabled:false,voiceURI:'fr-A'});
+    Object.assign(old.companion,{voiceProfileVersion:1,rate:1.04,voiceEnabled:false});
+    e.importBrain(old);
+    assert.deepStrictEqual(settings(), [0.8,1.05,1,1.38]);
+    assert(!e.companion.voiceEnabled && !e.gremlin.voicePrefs.enabled);
+    assert.strictEqual(e.gremlin.voicePrefs.voiceURI,'fr-A');
+    old.gremlin.voicePrefs.rate=0.95;
+    old.companion.rate=0.91;
+    e.importBrain(old);
+    assert.deepStrictEqual(settings(), [0.95,1.05,0.91,1.38]);
+    e.gremlin.setVoicePrefs({rate:1,pitch:1.15});
+    e.companion.setPrefs({rate:1.04});
+    e.importBrain(e.exportBrain());
+    assert.deepStrictEqual(settings(),[1,1.15,1.04,1.38]);
+    check('Profils vocaux : valeurs initiales, migration unique et réglages personnalisés',true);
+  }
+  {
     const engine = new NeuroCoreEngine();
     engine.companion.setPrefs({voiceURI:'fr-2',pitch:1.41,rate:0.91,voiceEnabled:false});
     const old = JSON.parse(engine.exportBrain());
@@ -3103,7 +3125,7 @@ test7().then(async () => {
     check('Journal personnel : rappel, correction, limites, effacement et migration', true);
   }
   console.log('====================================================================');
-  console.log('  RÉSULTAT GLOBAL : ' + (allPassed ? 'TOUS LES BENCHMARKS RÉUSSIS (31/31)' : 'CERTAINS TESTS ONT ÉCHOUÉ'));
+  console.log('  RÉSULTAT GLOBAL : ' + (allPassed ? 'TOUS LES BENCHMARKS RÉUSSIS (32/32)' : 'CERTAINS TESTS ONT ÉCHOUÉ'));
   console.log('====================================================================');
   process.exit(allPassed ? 0 : 1);
 }).catch((e) => {

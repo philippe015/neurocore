@@ -25,8 +25,8 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  APK_NAME: neurocore-v1.19.1-debug.apk
-  RELEASE_TAG: android-v1.19.1
+  APK_NAME: neurocore-v1.19.2-debug.apk
+  RELEASE_TAG: android-v1.19.2
   EXPECTED_CERT_SHA256: fc606624d16c02855ec1e1138552b072a46906815e48a2db2f13c6bd34d6fc09
 
 jobs:
@@ -55,7 +55,7 @@ jobs:
       - name: Version de Capacitor
         run: npx cap --version
 
-      - name: Benchmarks NeuroCore (31/31 requis)
+      - name: Benchmarks NeuroCore (32/32 requis)
         run: node bench.js
 
       - name: Générer le projet Android
@@ -64,7 +64,7 @@ jobs:
             npx cap add android
           fi
 
-      - name: Appliquer la version 1.19.1 et les réglages Android
+      - name: Appliquer la version 1.19.2 et les réglages Android
         run: node scripts/patch-android.js
 
       - name: Copier les fichiers web dans Android (cap sync)
@@ -116,7 +116,7 @@ jobs:
           BT="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)"
           echo "--- aapt dump badging ($BT) ---"
           "$BT/aapt" dump badging "dist/$APK_NAME" | grep -E "^package:|sdkVersion|targetSdkVersion|uses-permission|launchable-activity|application-debuggable" || true
-          "$BT/aapt" dump badging "dist/$APK_NAME" | grep -q "package: name='fr.neurocore.app' versionCode='25' versionName='1.19.1'"
+          "$BT/aapt" dump badging "dist/$APK_NAME" | grep -q "package: name='fr.neurocore.app' versionCode='26' versionName='1.19.2'"
           "$BT/aapt" dump badging "dist/$APK_NAME" | grep -q "sdkVersion:'23'"
           "$BT/aapt" dump badging "dist/$APK_NAME" | grep -q "targetSdkVersion:'35'"
           "$BT/aapt" dump badging "dist/$APK_NAME" | grep -q "uses-permission: name='android.permission.CAMERA'"
@@ -136,14 +136,14 @@ jobs:
       - name: Publier l'artefact (zip, 30 jours)
         uses: actions/upload-artifact@v4
         with:
-          name: neurocore-v1.19.1-debug-apk
+          name: neurocore-v1.19.2-debug-apk
           path: |
-            dist/neurocore-v1.19.1-debug.apk
-            dist/neurocore-v1.19.1-debug.apk.sha256
+            dist/neurocore-v1.19.2-debug.apk
+            dist/neurocore-v1.19.2-debug.apk.sha256
           retention-days: 30
           if-no-files-found: error
 
-      - name: Publier l'APK dans la Release GitHub android-v1.19.1
+      - name: Publier l'APK dans la Release GitHub android-v1.19.2
         if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')
         env:
           GH_TOKEN: ${{ github.token }}
@@ -152,12 +152,12 @@ jobs:
           set -euo pipefail
           SHA="$(cut -d' ' -f1 "dist/$APK_NAME.sha256")"
           printf '%s\n' \
-            'APK Android de **NeuroCore v1.19.1** (versionCode 25), compilé automatiquement par GitHub Actions.' \
+            'APK Android de **NeuroCore v1.19.2** (versionCode 26), compilé automatiquement par GitHub Actions.' \
             '' \
-            '**Voix de Nova et du Gremlin**' \
-            '- Réglages séparés pour la voix, la hauteur et le débit. Utilisez « Activer et tester les deux voix » dans le panneau du compagnon.' \
-            '- Nova attend la fin de sa réplique avant la réponse du Gremlin. Nouvelle tentative si Android démarre la synthèse vocale en retard.' \
-            '- La voix de Nova est activée lors du passage depuis une ancienne sauvegarde. Vous pouvez la désactiver dans le panneau du compagnon.' \
+            '**Voix par défaut**' \
+            '- GIZEMO parle plus lentement (débit 0,80 et hauteur 1,05). Nova utilise un débit de 1,00 et une hauteur de 1,38.' \
+            '- À la première mise à jour, les anciennes valeurs par défaut sont remplacées. Les autres réglages sont conservés.' \
+            '- Le bouton « Rétablir les débits et hauteurs » conserve les voix sélectionnées.' \
             '' \
             "- Paquet : \`fr.neurocore.app\` — Android 6.0 (API 23) minimum, cible API 35." \
             "- Commit : \`$GITHUB_SHA\`" \
@@ -169,7 +169,7 @@ jobs:
             gh release edit "$RELEASE_TAG" --notes-file dist/notes.md --target "$GITHUB_SHA"
           else
             gh release create "$RELEASE_TAG" "dist/$APK_NAME" "dist/$APK_NAME.sha256" \
-              --title "NeuroCore v1.19.1 — APK Android" \
+              --title "NeuroCore v1.19.2 — APK Android" \
               --notes-file dist/notes.md \
               --target "$GITHUB_SHA" \
               --latest
