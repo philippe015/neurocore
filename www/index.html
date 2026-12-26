@@ -1173,6 +1173,11 @@
 #islandPanel button,#islandPanel select{cursor:pointer;min-height:40px;border-radius:10px;padding:7px 10px;background:#172b44;color:#e0f2fe;font:inherit;border:1px solid #305778;max-width:100%;width:auto}
 #islandPanel button[hidden]{display:none}
 #islandMap{width:100%;height:auto;display:block;border-radius:14px;margin:6px 0;cursor:pointer;touch-action:manipulation}
+#islandMeals{margin:6px 0;color:#ffdf92;font-weight:600}
+#islandSkills{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
+#islandSkills div{border:1px solid #335072;border-radius:10px;padding:7px;white-space:pre-line;background:#11243d;color:#dcf7ff}
+#islandSkills div+div{background:#251e43;color:#eedcff}
+#islandScience{border-left:3px solid #a78bfa;padding:3px 8px;margin:9px 0;font-size:13px;color:#c4b5fd;white-space:pre-line}
 #islandStock,#islandGoal{color:#7df3db;font-weight:bold}
 #islandSkills,#islandLog{color:#c4cce6;font-size:13px;overflow-wrap:anywhere;white-space:pre-line}
 #islandBar{accent-color:#5eead4;height:9px;width:100%;margin:6px 0 10px}
@@ -1280,7 +1285,9 @@
             <div>
               <div id="islandStock"></div>
               <canvas width="900" height="720" id="islandMap" aria-label="Île avec six terrains. Touchez un terrain ou utilisez le sélecteur."></canvas>
+              <div id="islandMeals"></div>
               <div id="islandSkills"></div>
+              <div id="islandScience"></div>
               <div id="islandGoal"></div>
               <progress max="1" value="0" id="islandBar" aria-label="Prochaine action"></progress>
             </div>
@@ -1294,7 +1301,8 @@
               <details><summary>Comment développer l’île ?</summary>
                 <p>Les compagnons agissent toutes les 5 secondes quand l’île est ouverte. Ils récoltent les matériaux manquants avant de construire. Fermer l’île suspend leur travail.</p>
                 <p>Touchez un terrain puis un projet pour le rendre prioritaire. Les matériaux sont dépensés à la fin. Décochez Projets auto pour choisir vous-même le projet suivant. Chaque bâtiment reste sur son terrain et peut atteindre le niveau 3.</p>
-                <p>Le refuge restaure l’énergie, le jardin réduit la faim, l’atelier augmente les récoltes et l’observatoire accélère le gain d’expérience. Tous les 15 XP, chaque compagnon récolte une unité supplémentaire, jusqu’à trois bonus.</p>
+                <p>Le jardin produit des fruits. Chacun peut les récolter et choisir de consommer une portion du stock commun. Quand la fatigue augmente, les compagnons rentrent au refuge. Ils se couchent plus tôt la nuit. Leurs besoins restent actifs en mode manuel.</p>
+                <p>À l’observatoire, ils étudient les épisodes de faim, la fatigue et les trajets de collecte. Chaque découverte améliore un domaine du village, jusqu’au niveau 3. L’irrigation accélère la pousse, l’isolation rend le sommeil plus réparateur et les outils augmentent la collecte de bois et de cristal. L’atelier augmente aussi les récoltes. Tous les 15 XP, chaque compagnon récolte une unité supplémentaire, jusqu’à trois bonus.</p>
               </details>
             </div>
           </div>
@@ -3951,7 +3959,7 @@ brain.importBrain(sauvegarde);</pre>
             for(let k=0;k<5;k++){
               const u=k*13-26;
               line(u,v,u,v-14,'#5add79',3);
-              oval(u-3,v-8,5,2,'#acfa86');oval(u,v-14,4,4,['#ffc766','#ff8198','#fff3ae'][j]);
+              oval(u-3,v-8,5,2,'#acfa86');if(w.ripe)oval(u,v-14,4,4,['#ffc766','#ff8198','#fff3ae'][j]);
             }
           }
         }else if(p.kind==='tower'){
@@ -3973,6 +3981,18 @@ brain.importBrain(sauvegarde);</pre>
           }
         }
         for(let j=0;j<p.level;j++)oval((j-(p.level-1)/2)*10,13,3,3,'#ffe885');
+      }
+      if(p?.kind==='home'){
+        const inside=w.beds.map((bed,k)=>bed===i&&(k===0||c.enabled)?(k?c.name:g.name):'').filter(Boolean);
+        if(inside.length){
+          oval(0,-(22+p.level*7)-31,53,14,'#12162e');
+          label(inside.join(' + ')+'  zZ',0,-(22+p.level*7)-31,'#fee6a1',15);
+          oval(-10,-8,5,7,'#ffec93');
+        }
+      }
+      if(p?.kind==='tower'&&w.visits[0]+w.visits[1]>0){
+        ctx.strokeStyle='#c4eaff';ctx.lineWidth=2;
+        ctx.beginPath();ctx.arc(0,-28-p.level*7,25+sin(t*3)*3,0,tau);ctx.stroke();
       }
       label(String(i+1),0,34,'#ffffff',15);
       ctx.restore();
@@ -3996,8 +4016,18 @@ brain.importBrain(sauvegarde);</pre>
     $('islandStock').textContent='Bois '+w.wood+'   ·   Cristal '+w.gems+'   ·   Jour '+(1+Math.floor(w.turn/36));
     const [a,b]=w.cost;
     $('islandGoal').textContent=p?w.recipes[p.kind][0]+' · Terrain '+(p.site+1)+' · '+a+' bois + '+b+' cristal':w.auto?'Exploration du village':'Choisissez un terrain et un projet.';
-    $('islandSkills').textContent=[engine.gremlin.name,engine.companion.name].map((name,i)=>
-      name+' · '+w.xp[i]+' XP'+(i?!engine.companion.enabled?' (inactif)':'':engine.gremlin.sleeping?' (dort)':'')).join('   /   ');
+    const g=engine.gremlin,c=engine.companion,jobs=w.decisions(g,c);
+    const verbs={walk:'Explore',gather:'Collecte',eat:'Va manger',harvest:'Va récolter',sleep:'Rentre dormir',study:'Va étudier',build:'Construit',off:'Au repos'};
+    $('islandMeals').textContent='Provisions '+w.food+'/12 · '+(w.level('garden')?'Fruits mûrs '+w.ripe+' · Pousse '+w.growth+'/'+w.harvestDelay:'Jardin à construire');
+    $('islandSkills').replaceChildren(...jobs.map(({action,site},i)=>{
+      const actor=i?c:g, box=document.createElement('div');
+      const status=i&&!c.enabled?'Inactif':w.beds[i]!==null?'Dort au refuge '+(w.beds[i]+1):verbs[action]+(site!==null&&site<6?' · '+(site+1):'');
+      box.textContent=actor.name+' · '+w.xp[i]+' XP\n'+status+'\nFaim '+Math.round(w.hunger(i,g)*100)+' % · Énergie '+Math.round(actor.energy*100)+' %';
+      return box;
+    }));
+    const gains=['Pousse en '+w.harvestDelay+' tours','Repos +'+(3.5*w.tech[1])+' pts/tour','Collecte +'+w.tech[2]];
+    $('islandScience').textContent=(w.level('tower')?'Observatoire · '+(w.visits[0]+w.visits[1])+' études':'Observatoire à construire')+'\n'+w.findings.map((name,k)=>
+      name+' '+w.tech[k]+'/3 · '+(w.tech[k]?gains[k]+' · ':'')+(w.tech[k]===3?'Max':w.research[k]+'/'+(4+2*w.tech[k])+' pts')).join('\n');
     $('islandCancel').hidden=!p;
     $('islandRecycle').hidden=!plot;
     $('islandProject').textContent=plot?w.recipes[plot.kind][0]+' · niveau '+plot.level+(plot.level===3?' · maximum':''):'Terrain libre';
@@ -4075,8 +4105,8 @@ brain.importBrain(sauvegarde);</pre>
       const [gx,gy]=points[0];
       const state=g.getState();
       ctx.save();
-      drawIslandGremlin(ctx,state,gx,gy,0.64,MOOD_COLORS[state.mood]||'#38bdf8');
-      if(c.enabled)drawNova(ctx,c,gx,gy,600,480,0.92,0,false,points[1]);
+      if(w.beds[0]===null) drawIslandGremlin(ctx,state,gx,gy,0.64,MOOD_COLORS[state.mood]||'#38bdf8');
+      if(c.enabled&&w.beds[1]===null)drawNova(ctx,c,gx,gy,600,480,0.92,0,false,points[1]);
       ctx.restore();
     });
   }
@@ -5865,6 +5895,7 @@ brain.importBrain(sauvegarde);</pre>
     if (appHidden || document.hidden) return;
     if (!engine.gremlin) return;
     if (activeTab !== 'gremlin') return;
+    if ($('islandPanel').open && !engine.gremlin.sleeping) return;
     if (!engine.gremlin.autonomous && !engine.gremlin.sleeping) return;
     const prevReactionTick = engine.gremlin.lastReaction.tick;
     engine.gremlin.tick({ learn: true });
@@ -6927,6 +6958,7 @@ brain.importBrain(sauvegarde);</pre>
   let companionPulseTimer = null;
 
   function isCompanionBusyWithMicOrCuriosity() {
+    if ($('islandPanel').open && engine.island.beds.some(v=>v!==null)) return true;
     if (engine.gremlin && engine.gremlin.sleeping) return true;
     if (engine.curiosity && engine.curiosity.running) return true;
     if (typeof gremlinVoice !== 'undefined' && gremlinVoice && gremlinVoice.speaking) return true;

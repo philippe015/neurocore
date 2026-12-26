@@ -3031,6 +3031,45 @@ test7().then(async () => {
   await test28();
   await test29();
   {
+    const e=new NeuroCoreEngine(), g=e.gremlin,c=e.companion,w=e.island;
+    w.auto=false;
+    w.plots[0]={kind:'garden',level:1};w.ripe=3;
+    w.step(g,c);
+    assert.strictEqual(w.food,3);
+    w.food=1;g.hunger=0.85;w.novaHunger=0.98;
+    w.step(g,c);
+    assert.strictEqual(w.food,0);
+    assert(w.novaHunger<0.5 && g.hunger>0.85);
+    w.food=1;w.step(g,c);
+    assert(g.hunger<0.5 && w.food===0);
+    check('Repas autonomes et partage de la dernière portion',true);
+    w.plots[1]={kind:'home',level:2};
+    g.energy=0.1;c.energy=0.2;w.step(g,c);
+    assert.deepStrictEqual(w.beds,[1,1]);
+    const copy=new NeuroCoreEngine();copy.importBrain(e.exportBrain());
+    assert.deepStrictEqual(copy.island.beds,[1,1]);
+    copy.island.recycle(1);assert.deepStrictEqual(copy.island.beds,[null,null]);
+    for(let i=0;i<5;i++)w.step(g,c);
+    assert(w.beds.every(v=>v===null)&&g.energy>0.8&&c.energy>0.8);
+    w.turn=25;g.energy=0.65;c.enabled=false;w.step(g,c);
+    assert.strictEqual(w.beds[0],1);
+    check('Sommeil au refuge, réveil, nuit et démontage',true);
+    w.plots[2]={kind:'tower',level:2};c.enabled=true;
+    for(let i=0;i<240;i++)w.step(g,c);
+    assert(w.visits.every(v=>v>0));
+    assert.deepStrictEqual(w.tech,[3,3,3]);
+    assert.strictEqual(w.harvestDelay,2);
+    assert(w.food>=0&&w.food<=12);
+    copy.importBrain(e.exportBrain());
+    assert.deepStrictEqual(copy.island.tech,w.tech);
+    assert.deepStrictEqual(copy.island.research,w.research);
+    w.plan(2,'tower');w.wood=0;w.gems=0;
+    for(let i=0;i<20;i++)w.step(g,c);
+    assert.strictEqual(w.plots[2].level,3);
+    assert(w.wood>=0&&w.gems>=0);
+    check('Études, améliorations, sauvegarde et reprise du chantier',true);
+  }
+  {
     const e=new NeuroCoreEngine();
     const step=()=>e.island.step(e.gremlin,e.companion);
     const w=e.island;
@@ -3162,7 +3201,7 @@ test7().then(async () => {
     check('Journal personnel : rappel, correction, limites, effacement et migration', true);
   }
   console.log('====================================================================');
-  console.log('  RÉSULTAT GLOBAL : ' + (allPassed ? 'TOUS LES BENCHMARKS RÉUSSIS (33/33)' : 'CERTAINS TESTS ONT ÉCHOUÉ'));
+  console.log('  RÉSULTAT GLOBAL : ' + (allPassed ? 'TOUS LES BENCHMARKS RÉUSSIS (36/36)' : 'CERTAINS TESTS ONT ÉCHOUÉ'));
   console.log('====================================================================');
   process.exit(allPassed ? 0 : 1);
 }).catch((e) => {
