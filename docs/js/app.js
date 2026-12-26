@@ -1,4 +1,20 @@
 (() => {
+  const building=document.getElementById('nova-building');
+  const level=document.getElementById('nova-level');
+  const result=document.getElementById('nova-result');
+  function showCost(){
+    const n=level.valueAsNumber;
+    if(n<1 || !Number.isSafeInteger(n)){
+      result.textContent='Choisissez un niveau entier à partir de 1.';
+      return;
+    }
+    const [wood,crystal]={home:[3,1],garden:[2,2],mill:[4,3],tower:[3,5]}[building.value];
+    const cost=unit=>(BigInt(n)*BigInt(unit)).toLocaleString('fr-FR');
+    result.textContent=cost(wood)+' bois · '+cost(crystal)+' cristal';
+  }
+  building.addEventListener('change',showCost);
+  level.addEventListener('input',showCost);
+  showCost();
   const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   const menuBtn = document.querySelector(".menu-btn");
@@ -87,6 +103,9 @@
     "v1.21.0": "Le jardin nourrit les deux compagnons. Ils dorment au refuge et étudient à l’observatoire pour améliorer le village.",
     "v1.22.0": "L’ordinateur de l’île permet de consulter des sources en ligne et de conserver jusqu’à 200 fiches. Le journal passe à 500 notes.",
     "v1.23.0": "GIZEMO et Nova ont chacun huit neurones LIF pour départager les actions possibles. Leurs expériences modifient leurs choix et un souvenir est renforcé à chaque endormissement au refuge.",
+    "v1.23.1": "Les boutons Plein écran et Réduire permettent de changer de vue sans fermer le village.",
+    "v1.24.0": "Chaque compagnon conserve 512 souvenirs. Au retour, l’île peut rattraper jusqu’à huit heures d’absence.",
+    "v1.25.0": "Les bâtiments et les recherches dépassent le niveau 3. Les réserves de bois et de cristal peuvent dépasser 99 unités. Les projets automatiques privilégient les bâtiments les moins avancés.",
   };
 
   const timelineNav = document.querySelector(".timeline-nav");
