@@ -49,3 +49,19 @@
     if(visible&&!w)reset();else start();
   }).observe(panel);
 })();
+
+// Les captures de la page d’accueil ouvrent la scène correspondante.
+document.querySelectorAll('#views154 [data-start]').forEach(link=>{
+  link.addEventListener('click',event=>{
+    if(event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;
+    document.getElementById('scene153').value=link.dataset.start;
+    document.getElementById('stop153').checked=false;
+    document.getElementById('again153').click();
+    document.querySelector('#eyeButtons button:nth-child(2)').click();
+    if(link.dataset.start==='train'){
+      const peer=document.getElementById('eyePeer');
+      peer.disabled=false;
+      peer.click();
+    }
+  });
+});

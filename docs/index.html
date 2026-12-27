@@ -18,6 +18,12 @@
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="css/styles.css?v=1200">
   <style>
+    #eyeButtons{scroll-margin-top:96px}
+    #views154{display:grid;grid-template-columns:1fr 1fr;gap:12px;width:min(100%,430px);justify-self:center}
+    #views154 p,#views154 a:first-of-type{grid-column:1/-1;margin:0}
+    #views154 a{display:block;color:#89f4df;font-size:clamp(.83rem,2.5vw,1rem);font-weight:650;text-decoration:none}
+    #views154 img{margin-bottom:6px;border-radius:15px}
+    #views154 a:is(:hover,:focus-visible) img{outline:2px solid #89f4df}
     #immersion{scroll-margin-top:90px;margin-bottom:22px;align-items:center;overflow-wrap:anywhere}
     #immersion>div{min-width:0}
     #immersion button,#scene153{font:inherit;background:#13273c;color:white;padding:8px;margin:4px 0;min-height:44px;cursor:pointer;border:1px solid #346078;border-radius:10px}
@@ -89,7 +95,7 @@
       </a>
       <nav class="nav" aria-label="Navigation principale">
         <a href="#cerveau">Cerveau SNN</a>
-        <a href="#capacites">Capacités</a>
+        <a href="#nouveautes">Vue 3D</a>
         <a href="#captures">Captures</a>
         <a href="#evolution">Évolution</a>
         <a class="nav-cta" href="#telecharger">Télécharger</a>
@@ -100,7 +106,7 @@
     </div>
     <nav class="wrap mobile-nav" id="menu-mobile" aria-label="Navigation mobile">
       <a href="#cerveau">Cerveau SNN</a>
-      <a href="#capacites">Capacités</a>
+      <a href="#nouveautes">Vue 3D</a>
       <a href="#captures">Captures</a>
       <a href="#evolution">Évolution</a>
       <a href="#telecharger">Télécharger l’APK</a>
@@ -111,11 +117,11 @@
     <section class="hero" id="haut">
       <div class="wrap hero-grid">
         <div>
-          <p class="kicker">NeuroCore v1.54.0 disponible · Android</p>
+          <p class="kicker">Android · Dans les yeux de Gizmo et Nova</p>
           <h1><span>NeuroCore</span> v1.54.0</h1>
           <p class="lead">Gizmo et Nova apprennent à utiliser les repères de l’île. La distance, la nuit et les bâtiments qui masquent leur cible influencent leurs choix. Suivez leur regard en 3D et observez le signal associé à chaque décision.</p>
           <div class="badges" aria-label="Caractéristiques principales">
-            <span class="badge">v1.54.0</span>
+
             <span class="badge">Android 6.0+</span>
             <span class="badge">Apprentissage local</span>
             <span class="badge">Deux voix réglables</span>
@@ -123,11 +129,81 @@
           </div>
           <div class="cta-row">
             <a class="btn btn-primary" href="https://github.com/philippe015/neurocore/releases/download/android-v1.54.0/neurocore-v1.54.0-debug.apk">Télécharger l’APK v1.54.0</a>
+            <a class="btn btn-ghost" href="#immersion">Essayer la vue 3D</a>
             <a class="btn btn-ghost" href="#film">▶ Voir le film · 36 s</a>
             <a class="btn btn-ghost" href="#cerveau">Stimuler les neurones</a>
-            <a class="btn btn-ghost" href="#immersion">Essayer la vue 3D</a>
           </div>
           <p class="hero-note">Android 6.0 ou ultérieur · Sans compte GitHub</p>
+        </div>
+        <div class="duo-preview" id="views154">
+          <p class="kicker">Dans les yeux de Gizmo · Choisissez une scène</p>
+          <a href="#eyeButtons" data-start="train"><img src="images/train154.jpg" width="340" height="238" alt="Nova face à Gizmo dans le wagon">Voyager avec Nova →</a>
+          <a href="#eyeButtons" data-start="village"><img src="images/village154.jpg" width="340" height="238" alt="Un jardin au bord du chemin">Village de jour →</a>
+          <a href="#eyeButtons" data-start="home"><img src="images/home154.jpg" width="340" height="238" alt="Les lits éclairés par les lanternes">Refuge de nuit →</a>
+        </div>
+
+
+
+      </div>
+    </section>
+    <section class="section" id="nouveautes">
+      <div class="wrap">
+        <div class="section-head">
+          <p class="kicker">Nouveautés · NeuroCore v1.54.0</p>
+          <h2>Ce que perçoivent Gizmo et Nova</h2>
+          <p>Les démonstrations fonctionnent dans votre navigateur et ne modifient pas votre partie Android.</p>
+        </div>
+        <article class="card grid-2" id="immersion">
+          <div>
+            <h3>Suivre un compagnon</h3>
+            <p>Essayez « Train » puis « Regarder » pour voir les nouvelles expressions du partenaire. Dans le village, activez « Vision neuronale » pour relier un repère au choix du compagnon.</p>
+            <p>Sur Android, ouvrez <strong>Île de Nova</strong>. Dans <strong>Vue 3D</strong>, juste au-dessus de la carte, touchez <strong>Gizmo</strong> ou <strong>Nova</strong>. Glissez pour tourner la tête. « Regarder » suit le partenaire quand il est au même endroit. « Carte » ramène à la vue générale.</p>
+            <p>Dans cet aperçu, choisissez une situation de départ. Les compagnons poursuivent ensuite leurs activités librement. Les intérieurs sont des représentations 3D des lieux de l’île.</p>
+            <label>Départ <select id="scene153"><option value="village">Village</option><option value="train">Train</option><option value="home">Refuge de nuit</option><option value="mine">Mine des Monts</option></select></label>
+            <button type="button" id="again153">Recommencer</button>
+            <label><input type="checkbox" id="stop153"> Pause</label>
+          </div>
+          <div>
+            <div id="eyeButtons"><button type="button">Fermer</button><button type="button">Gizmo</button><button type="button">Nova</button></div>
+            <div id="eyeWrap" hidden>
+              <canvas id="eyeCanvas" width="800" height="560" tabindex="0" aria-label="Vue 3D, glissez ou utilisez les flèches"></canvas>
+              <div id="eyeTitle"></div><div id="eyeAction"></div>
+            </div>
+            <p id="eyeError" hidden>WebGL est indisponible sur cet appareil. Les autres expériences restent accessibles.</p>
+            <div id="eyeOptions" hidden>
+              <label><input type="checkbox" id="eyeMind"> Vision neuronale</label>
+              <button id="eyeReset" type="button">Recentrer</button> <button id="eyePeer" type="button" aria-pressed="false">Regarder le partenaire</button>
+              <div id="eyeData" hidden></div>
+              <small>Le signal mesure la proximité du repère au départ. La modulation indique son influence sur le réseau. Vous pouvez tourner la caméra sans modifier les choix.</small>
+            </div>
+          </div>
+        </article>
+        <div class="grid-2">
+          <article class="card">
+            <h3>Un signe, plusieurs réponses</h3>
+            <div class="sample151" aria-label="Exemple de gestes simultanés"><span>GIZEMO<br><b>Collecte</b></span><span>+</span><span>Nova<br><b>Étude</b></span></div>
+            <p>Quand GIZEMO collecte et que Nova étudie, ils peuvent créer un signe commun. Après quatre essais pour une réponse donnée, chacun vérifie si les impulsions de ses 24 neurones de contexte permettent de mieux anticiper le résultat.</p>
+            <p class="muted">Dans l’application, ouvrez Île de Nova → Dialogue neuronal → Prévisions de GIZEMO et Nova.</p>
+            <a class="btn btn-ghost" href="#lexique">Observer les signes du duo</a>
+          </article>
+          <article class="card">
+            <h3>La mémoire visuelle</h3>
+            <div class="sample151" aria-hidden="true"><svg viewBox="0 0 72 72"><path fill="currentColor" d="M12 0h5v5h-5zM24 6h5v5h-5zM30 6h5v5h-5zM36 6h5v5h-5zM36 12h5v5h-5zM6 18h5v5h-5zM30 18h5v5h-5zM36 18h5v5h-5zM54 18h5v5h-5zM30 24h5v5h-5zM36 24h5v5h-5zM0 30h5v5h-5zM6 30h5v5h-5zM12 30h5v5h-5zM18 30h5v5h-5zM24 30h5v5h-5zM30 30h5v5h-5zM36 30h5v5h-5zM42 30h5v5h-5zM54 30h5v5h-5zM60 30h5v5h-5zM66 30h5v5h-5zM12 36h5v5h-5zM18 36h5v5h-5zM24 36h5v5h-5zM30 36h5v5h-5zM36 36h5v5h-5zM42 36h5v5h-5zM48 36h5v5h-5zM54 36h5v5h-5zM60 36h5v5h-5zM30 42h5v5h-5zM36 42h5v5h-5zM18 48h5v5h-5zM30 48h5v5h-5zM30 54h5v5h-5zM36 54h5v5h-5zM42 54h5v5h-5zM18 60h5v5h-5zM30 60h5v5h-5zM36 60h5v5h-5zM30 66h5v5h-5z"/></svg>→<svg viewBox="0 0 72 72"><path fill="currentColor" d="M30 6h5v5h-5zM36 6h5v5h-5zM30 12h5v5h-5zM36 12h5v5h-5zM30 18h5v5h-5zM36 18h5v5h-5zM30 24h5v5h-5zM36 24h5v5h-5zM6 30h5v5h-5zM12 30h5v5h-5zM18 30h5v5h-5zM24 30h5v5h-5zM30 30h5v5h-5zM36 30h5v5h-5zM42 30h5v5h-5zM48 30h5v5h-5zM54 30h5v5h-5zM60 30h5v5h-5zM6 36h5v5h-5zM12 36h5v5h-5zM18 36h5v5h-5zM24 36h5v5h-5zM30 36h5v5h-5zM36 36h5v5h-5zM42 36h5v5h-5zM48 36h5v5h-5zM54 36h5v5h-5zM60 36h5v5h-5zM30 42h5v5h-5zM36 42h5v5h-5zM30 48h5v5h-5zM36 48h5v5h-5zM30 54h5v5h-5zM36 54h5v5h-5zM30 60h5v5h-5zM36 60h5v5h-5z"/></svg></div>
+            <p>Le réseau apprend quatre formes sur une grille de 12 × 12 pixels. Choisissez une croix, un cercle, une diagonale ou un T. Le simulateur inverse environ 10 % des pixels, puis affiche la forme reconnue par le réseau.</p>
+            <p class="muted">200 dessins reconnus sur 200 lors du test automatisé limité à ces quatre formes.</p>
+            <a class="btn btn-ghost" href="#vision151">Tester les quatre formes</a>
+          </article>
+        </div>
+        <div class="cta-row"><a class="btn btn-primary" href="#telecharger">Installer la v1.54.0</a><a class="btn btn-ghost" href="#voyages">Observer les voyages</a></div>
+      </div>
+    </section>
+    <section class="section">
+      <div class="wrap grid-2">
+        <div class="section-head">
+          <p class="kicker">Films de l’île · v1.51.0 et v1.49.0</p>
+          <h2>Le cercle de lumière</h2>
+          <p>Un éclat tombe dans les Monts. Suivez Gizmo et Nova en train et découvrez comment ils inventent un signe pour se comprendre.</p>
+          <a class="btn btn-ghost" href="#immersion">Explorer l’île en 3D · v1.54.0</a>
         </div>
         <figure class="duo-preview" id="film">
           <video width="960" height="1200" controls playsinline preload="none"
@@ -182,60 +258,6 @@
           </details>
           </details>
         </figure>
-
-
-
-      </div>
-    </section>
-    <section class="section" id="nouveautes">
-      <div class="wrap">
-        <div class="section-head">
-          <p class="kicker">Nouveautés · NeuroCore v1.54.0</p>
-          <h2>Ce que perçoivent Gizmo et Nova</h2>
-          <p>Les démonstrations fonctionnent dans votre navigateur et ne modifient pas votre partie Android.</p>
-        </div>
-        <article class="card grid-2" id="immersion">
-          <div>
-            <h3>Suivre un compagnon</h3>
-            <p>Essayez « Train » puis « Regarder » pour voir les nouvelles expressions du partenaire. Dans le village, activez « Vision neuronale » pour relier un repère au choix du compagnon.</p>
-            <p>Dans l’application, ouvrez l’île puis choisissez un nom au-dessus de la carte. Glissez pour tourner la tête. « Regarder » suit le partenaire quand il est au même endroit. « Carte » ramène à la vue générale.</p>
-            <p>Dans cet aperçu, choisissez une situation de départ. Les compagnons poursuivent ensuite leurs activités librement. Les intérieurs sont des représentations 3D des lieux de l’île.</p>
-            <label>Départ <select id="scene153"><option value="village">Village</option><option value="train">Train</option><option value="home">Refuge de nuit</option><option value="mine">Mine des Monts</option></select></label>
-            <button type="button" id="again153">Recommencer</button>
-            <label><input type="checkbox" id="stop153"> Pause</label>
-          </div>
-          <div>
-            <div id="eyeButtons"><button type="button">Fermer</button><button type="button">Gizmo</button><button type="button">Nova</button></div>
-            <div id="eyeWrap" hidden>
-              <canvas id="eyeCanvas" width="800" height="560" tabindex="0" aria-label="Vue 3D, glissez ou utilisez les flèches"></canvas>
-              <div id="eyeTitle"></div><div id="eyeAction"></div>
-            </div>
-            <p id="eyeError" hidden>WebGL est indisponible sur cet appareil. Les autres expériences restent accessibles.</p>
-            <div id="eyeOptions" hidden>
-              <label><input type="checkbox" id="eyeMind"> Vision neuronale</label>
-              <button id="eyeReset" type="button">Recentrer</button> <button id="eyePeer" type="button" aria-pressed="false">Regarder le partenaire</button>
-              <div id="eyeData" hidden></div>
-              <small>Le signal mesure la proximité du repère au départ. La modulation indique son influence sur le réseau. Vous pouvez tourner la caméra sans modifier les choix.</small>
-            </div>
-          </div>
-        </article>
-        <div class="grid-2">
-          <article class="card">
-            <h3>Un signe, plusieurs réponses</h3>
-            <div class="sample151" aria-label="Exemple de gestes simultanés"><span>GIZEMO<br><b>Collecte</b></span><span>+</span><span>Nova<br><b>Étude</b></span></div>
-            <p>Quand GIZEMO collecte et que Nova étudie, ils peuvent créer un signe commun. Après quatre essais pour une réponse donnée, chacun vérifie si les impulsions de ses 24 neurones de contexte permettent de mieux anticiper le résultat.</p>
-            <p class="muted">Dans l’application, ouvrez Île de Nova → Dialogue neuronal → Prévisions de GIZEMO et Nova.</p>
-            <a class="btn btn-ghost" href="#lexique">Observer les signes du duo</a>
-          </article>
-          <article class="card">
-            <h3>La mémoire visuelle</h3>
-            <div class="sample151" aria-hidden="true"><svg viewBox="0 0 72 72"><path fill="currentColor" d="M12 0h5v5h-5zM24 6h5v5h-5zM30 6h5v5h-5zM36 6h5v5h-5zM36 12h5v5h-5zM6 18h5v5h-5zM30 18h5v5h-5zM36 18h5v5h-5zM54 18h5v5h-5zM30 24h5v5h-5zM36 24h5v5h-5zM0 30h5v5h-5zM6 30h5v5h-5zM12 30h5v5h-5zM18 30h5v5h-5zM24 30h5v5h-5zM30 30h5v5h-5zM36 30h5v5h-5zM42 30h5v5h-5zM54 30h5v5h-5zM60 30h5v5h-5zM66 30h5v5h-5zM12 36h5v5h-5zM18 36h5v5h-5zM24 36h5v5h-5zM30 36h5v5h-5zM36 36h5v5h-5zM42 36h5v5h-5zM48 36h5v5h-5zM54 36h5v5h-5zM60 36h5v5h-5zM30 42h5v5h-5zM36 42h5v5h-5zM18 48h5v5h-5zM30 48h5v5h-5zM30 54h5v5h-5zM36 54h5v5h-5zM42 54h5v5h-5zM18 60h5v5h-5zM30 60h5v5h-5zM36 60h5v5h-5zM30 66h5v5h-5z"/></svg>→<svg viewBox="0 0 72 72"><path fill="currentColor" d="M30 6h5v5h-5zM36 6h5v5h-5zM30 12h5v5h-5zM36 12h5v5h-5zM30 18h5v5h-5zM36 18h5v5h-5zM30 24h5v5h-5zM36 24h5v5h-5zM6 30h5v5h-5zM12 30h5v5h-5zM18 30h5v5h-5zM24 30h5v5h-5zM30 30h5v5h-5zM36 30h5v5h-5zM42 30h5v5h-5zM48 30h5v5h-5zM54 30h5v5h-5zM60 30h5v5h-5zM6 36h5v5h-5zM12 36h5v5h-5zM18 36h5v5h-5zM24 36h5v5h-5zM30 36h5v5h-5zM36 36h5v5h-5zM42 36h5v5h-5zM48 36h5v5h-5zM54 36h5v5h-5zM60 36h5v5h-5zM30 42h5v5h-5zM36 42h5v5h-5zM30 48h5v5h-5zM36 48h5v5h-5zM30 54h5v5h-5zM36 54h5v5h-5zM30 60h5v5h-5zM36 60h5v5h-5z"/></svg></div>
-            <p>Le réseau apprend quatre formes sur une grille de 12 × 12 pixels. Choisissez une croix, un cercle, une diagonale ou un T. Le simulateur inverse environ 10 % des pixels, puis affiche la forme reconnue par le réseau.</p>
-            <p class="muted">200 dessins reconnus sur 200 lors du test automatisé limité à ces quatre formes.</p>
-            <a class="btn btn-ghost" href="#vision151">Tester les quatre formes</a>
-          </article>
-        </div>
-        <div class="cta-row"><a class="btn btn-primary" href="#telecharger">Installer la v1.54.0</a><a class="btn btn-ghost" href="#voyages">Observer les voyages</a></div>
       </div>
     </section>
     <section class="section" id="voyages">
@@ -1026,7 +1048,7 @@
   <script src="js/app.js?v=1540"></script>
   <script defer src="js/moteur-154.js"></script>
   <script defer src="js/immersion.js?v=1540"></script>
-  <script defer src="js/scene153.js?v=1540"></script>
+  <script defer src="js/scene153.js?v=1541"></script>
   <script defer src="js/neurones.js?v=1540"></script>
   <script defer src="js/voyages-149.js"></script>
 </body>
