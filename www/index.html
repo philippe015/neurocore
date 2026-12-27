@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover">
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 64 64%27%3E%3Crect width=%2764%27 height=%2764%27 rx=%2714%27 fill=%27%230b0f14%27/%3E%3Crect x=%273%27 y=%273%27 width=%2758%27 height=%2758%27 rx=%2712%27 fill=%27none%27 stroke=%27%2338bdf8%27 stroke-width=%274%27/%3E%3Ctext x=%2732%27 y=%2741%27 font-family=%27monospace%27 font-size=%2724%27 font-weight=%27bold%27 fill=%27%2338bdf8%27 text-anchor=%27middle%27%3ENC%3C/text%3E%3C/svg%3E">
-<title>NeuroCore v1.35.0 — Banc d'auto-apprentissage SNN</title>
+<title>NeuroCore v1.36.0 — Banc d'auto-apprentissage SNN</title>
 <style>
   :root {
     --bg: #0b0f14;
@@ -625,6 +625,7 @@
     user-select: none;
     -webkit-touch-callout: none;
   }
+  .gremlin-stage.withVillage #gremlinCanvas { height:clamp(350px,64vw,460px); }
   .fs-open-btn {
     position: absolute; top: 8px; right: 8px; z-index: 3;
     min-width: 44px; min-height: 44px; padding: 6px 12px;
@@ -1224,8 +1225,8 @@
       <div class="brand">
         <div class="brand-mark">NC</div>
         <div>
-          <h1>NeuroCore <span class="badge accent">SNN v1.35.0</span></h1>
-          <div class="brand-sub">SNN v1.35.0 · Village et nature</div>
+          <h1>NeuroCore <span class="badge accent">SNN v1.36.0</span></h1>
+          <div class="brand-sub">SNN v1.36.0 · Vue sur le Village</div>
         </div>
       </div>
       <div class="actions">
@@ -1301,6 +1302,14 @@
           </div>
         </div>
 
+        <label style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:8px 0">Vue de l’habitat
+          <select id="villageView" style="flex:1;min-width:145px;max-width:100%;padding:9px;border-radius:10px;background:#102036;color:#dcfafa;border:1px solid #326478">
+            <option value="west">Village · Ouest</option>
+            <option value="east">Village · Est</option>
+            <option value="classic">Habitat classique</option>
+          </select>
+        </label>
+        <small style="display:block;margin-bottom:6px;color:#a8cad7">Touchez le paysage pour changer de côté.</small>
         <div class="gremlin-stage" id="gremlinStage">
           <canvas id="gremlinCanvas" aria-label="Habitat interactif du Gremlin SNN"></canvas>
           <button class="fs-open-btn" id="btnGremlinFullscreen" type="button" aria-label="Ouvrir le Gremlin en plein écran">⛶ Plein écran</button>
@@ -3964,7 +3973,7 @@ brain.importBrain(sauvegarde);</pre>
   const regions=['Village','Forêt','Lagune','Monts','Rivière','Dunes','Falaises','Aurore'];
   const terrainColors=['#358678','#287456','#33979e','#526882','#337e92','#b68e59','#756789','#447869'];
   let atlas=false;
-  function islandArt(ctx,w,g,c,t,f,selected,drawPair) {
+  function islandArt(ctx,w,g,c,t,f,selected,drawPair,view=null) {
     const tau=Math.PI*2, sin=Math.sin;
     const poly=(color,...pts)=>{
       ctx.beginPath();ctx.moveTo(pts[0],pts[1]);
@@ -3980,6 +3989,134 @@ brain.importBrain(sauvegarde);</pre>
     function label(str,x,y,col,size=16) {
       ctx.font='bold '+size+'px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';
       ctx.fillStyle=col;ctx.fillText(str,x,y,112);
+    }
+    function drawPlot(i,x,y,scale){
+      const p=w.plots[i],active=w.project?.site===i;
+      ctx.save();ctx.translate(x,y);ctx.scale(scale,scale);
+      oval(0,4,50,24,'#0e3549aa');
+      if(!view)oval(0,0,49,23,i===selected?'#fff39c':active?'#51fff3':'#94d4ae');
+      oval(0,0,45,view?13:20,view?'#26554d':'#285456');
+      if(!p){
+        label(active?'◆':'+',0,-2,active?'#93fffb':'#e0ffde',29);
+        if(active){line(-30,0,-30,-44,'#522c36',4);poly('#ffb050',-30,-44,-6,-37,-30,-28);}
+      }else{
+        const h=22+Math.min(3,p.level)*7;
+        const style=w.designs[i]?.style;
+        const roof=style===0?'#279c68':style===1?'#bd5939':style===2?'#3254a2':null;
+        if(p.kind==='garden'){
+          for(let j=0;j<3;j++){
+            const v=j*10-13;
+            line(-30,v,30,v,'#74453b',9);
+            for(let k=0;k<5;k++){
+              const u=k*13-26;
+              line(u,v,u,v-14,'#5add79',3);
+              oval(u-3,v-8,5,2,'#acfa86');if(w.ripe)oval(u,v-14,4,4,['#ffc766','#ff8198','#fff3ae'][j]);
+            }
+          }
+        }else if(p.kind==='tower'){
+          poly('#94a6dd',-19,4,-13,-h,13,-h,19,4);
+          for(let j=0;j<Math.min(3,p.level);j++)line(-11,-9-j*10,11,-9-j*10,'#314876',5);
+          oval(0,-h,24,19,roof||'#9b93ff');oval(-6,-h-4,9,8,'#daffff');
+          line(6,-h,31,-h-16,'#303a68',11);oval(31,-h-16,6,7,'#88ffff');
+        }else{
+          poly('#e7a969',-29,3,-29,-h,9,-h,9,8);
+          poly('#9f5651',9,8,9,-h,32,-h-6,32,1);
+          poly('#fff1bd',-29,-h,-10,-h-22,9,-h);
+          poly(roof||(p.kind==='home'?'#ff785f':'#55ceed'),-10,-h-22,16,-h-26,40,-h-4,9,-h+2);
+          line(-35,-h+3,-10,-h-22,'#693455',5);line(-10,-h-22,10,-h+2,'#693455',5);
+          line(-11,3,-11,-13,'#432d48',12);line(16,-h+10,26,-h+7,'#fff7a4',9);
+          if(p.kind==='mill'){
+            ctx.save();ctx.translate(-9,-h+1);ctx.rotate(t);
+            for(let j=0;j<4;j++){ctx.rotate(Math.PI/2);poly('#fff3bc',0,0,3,-25,11,-25,7,-8);}
+            oval(0,0,5,5,'#905d46');ctx.restore();
+          }
+        }
+        // Décor local au terrain, sans changer les zones tactiles.
+        const base=p.kind==='garden'?-20:-h;
+        if(style===0){
+          line(-30,2,-30,base-6,'#24573d',5);
+          for(let j=0;j<6;j++){
+            const u=-30+j*7,v=base-8-4*Math.sin(j);
+            oval(u,v,8,6,j%2?'#50be72':'#208555');
+            oval(u-1,v-3,3,2,'#b3ed85');
+            if(j%2)oval(u+2,v,2,2,'#fff09a');
+          }
+          for(let j=0;j<3;j++)oval(-30+j%2*4,base+5+j*6,5,4,'#67d98e');
+        }else if(style===1){
+          const x=p.kind==='garden'?-25:21;
+          line(x,base+5,x,base-24,'#784333',8);
+          line(x-5,base-24,x+5,base-24,'#ffd191',4);
+          if(p.kind==='garden'||p.kind==='tower'){
+            poly('#bc6a3e',-40,base,-27,base-15,-12,base);
+            line(-34,base,-34,3,'#da9a57',4);
+            line(-18,base,-18,3,'#da9a57',4);
+          }else{
+            for(let j=0;j<3;j++)line(-27,-5-j*6,-19,-5-j*6,'#985336',3);
+            line(-32,base+1,-10,base-20,'#ffe0a2',3);
+          }
+        }else if(style===2){
+          const y=p.kind==='garden'?-28:-18;
+          line(31,y+4,31,3,'#8dcad8',4);
+          poly('#132f69',17,y-5,40,y-10,46,y+3,23,y+8);
+          for(let j=0;j<=3;j++)line(17+j*8,y-5-j*1.7,23+j*8,y+8-j*1.7,'#75e7ff',1.4);
+          line(20,y+1,43,y-4,'#a8e9ff',1.5);
+          line(17,y-5,40,y-10,'#b9ffff',2);
+        }
+        if(p.level<=3){
+          for(let j=0;j<p.level;j++)oval((j-(p.level-1)/2)*10,13,3,3,'#ffe885');
+        }else{
+          oval(0,13,30,10,'#101e38');
+          label('N'+p.level,0,13,'#ffe885',p.level>=10000?10:13);
+        }
+      }
+      if(!view && p?.kind==='home'){
+        const inside=w.beds.map((bed,k)=>bed===i&&(k===0||c.enabled)?(k?c.name:g.name):'').filter(Boolean);
+        if(inside.length){
+          oval(0,-(22+Math.min(3,p.level)*7)-31,53,14,'#12162e');
+          label(inside.join(' + ')+'  zZ',0,-(22+Math.min(3,p.level)*7)-31,'#fee6a1',15);
+          oval(-10,-8,5,7,'#ffec93');
+        }
+      }
+      if(p?.kind==='tower'&&w.visits[0]+w.visits[1]>0){
+        ctx.strokeStyle='#c4eaff';ctx.lineWidth=2;
+        ctx.beginPath();ctx.arc(0,-28-Math.min(3,p.level)*7,25+sin(t*3)*3,0,tau);ctx.stroke();
+      }
+      if(!view)label(String(i+1),0,34,'#ffffff',15);
+      ctx.restore();
+    }
+    if(view){
+      const {width:W,offset:O,east,night,sunset}=view;
+      const base=O-6,unit=Math.min(W/650,(O-34)/100,1.9);
+      ctx.save();
+      const sky=ctx.createLinearGradient(0,0,0,O+25);
+      sky.addColorStop(0,night?'#090e31':sunset?'#36204e':'#143360');
+      sky.addColorStop(.7,night?'#374677':sunset?'#eb8b75':'#65bdce');
+      sky.addColorStop(1,'#153f4e');
+      ctx.fillStyle=sky;ctx.fillRect(0,0,W,O);
+      if(night)for(let k=0;k<62;k++)oval(W*(k*37%101)/101,O*(k*11%63)/100,1,1,'#dcf7ff99');
+      const sunX=W*(east ? .35 : .65);
+      oval(sunX,O*.43,16*unit,16*unit,night?'#e1efff':'#fff0ab');
+      for(let j=0;j<12;j++){
+        const x=(east?j:11-j)*W/10,y=O*(.38+.12*sin(j*12.3));
+        poly(night?'#1a2b54':'#416585',x-W*.17,O,x,y,x+W*.15,O);
+        poly(night?'#788bad':'#cfe8ee',x-W*.025,y+(O-y)*.15,x,y,x+W*.024,y+(O-y)*.16,x,y+O*.06);
+      }
+      for(let j=0;j<44;j++){
+        const x=j*W/43,y=O*.85,h=O*(.13+.16*(1+sin(j*3.8))*.5);
+        poly('#103d45',x-h*.36,y,x,y-h,x+h*.36,y);
+      }
+      const hill=ctx.createLinearGradient(0,O*.74,0,O+30);
+      hill.addColorStop(0,night?'#19374b':'#287167');hill.addColorStop(1,'#10273700');
+      ctx.fillStyle=hill;ctx.fillRect(0,O*.74,W,O*.26+30);
+      // Projection latérale des deux rangées, décalées pour garder six silhouettes lisibles.
+      const order=east?[3,0,4,1,5,2]:[2,5,1,4,0,3];
+      for(const depth of [1,0])order.forEach((i,j)=>{
+        if(j%2!==depth)return;
+        const x=W*(j+.5)/6, y=base-(depth?unit*24:0);
+        if(w.plots[i] || w.project?.site===i)drawPlot(i,x,y,unit*(depth ? .84 : 1));
+        else for(let r=-1;r<=1;r++)oval(x+r*7*unit,y,5*unit,3*unit,'#5eac73');
+      });
+      ctx.restore();return;
     }
     const zone=Math.floor(selected/6),start=6*zone;
     if(atlas){
@@ -4114,97 +4251,7 @@ brain.importBrain(sauvegarde);</pre>
         }
         continue;
       }
-      ctx.save();ctx.translate(x,y);
-      oval(0,4,50,24,'#0e3549aa');
-      oval(0,0,49,23,i===selected?'#fff39c':active?'#51fff3':'#94d4ae');
-      oval(0,0,45,20,'#285456');
-      if(!p){
-        label(active?'◆':'+',0,-2,active?'#93fffb':'#e0ffde',29);
-        if(active){line(-30,0,-30,-44,'#522c36',4);poly('#ffb050',-30,-44,-6,-37,-30,-28);}
-      }else{
-        const h=22+Math.min(3,p.level)*7;
-        const style=w.designs[i]?.style;
-        const roof=style===0?'#279c68':style===1?'#bd5939':style===2?'#3254a2':null;
-        if(p.kind==='garden'){
-          for(let j=0;j<3;j++){
-            const v=j*10-13;
-            line(-30,v,30,v,'#74453b',9);
-            for(let k=0;k<5;k++){
-              const u=k*13-26;
-              line(u,v,u,v-14,'#5add79',3);
-              oval(u-3,v-8,5,2,'#acfa86');if(w.ripe)oval(u,v-14,4,4,['#ffc766','#ff8198','#fff3ae'][j]);
-            }
-          }
-        }else if(p.kind==='tower'){
-          poly('#94a6dd',-19,4,-13,-h,13,-h,19,4);
-          for(let j=0;j<Math.min(3,p.level);j++)line(-11,-9-j*10,11,-9-j*10,'#314876',5);
-          oval(0,-h,24,19,roof||'#9b93ff');oval(-6,-h-4,9,8,'#daffff');
-          line(6,-h,31,-h-16,'#303a68',11);oval(31,-h-16,6,7,'#88ffff');
-        }else{
-          poly('#e7a969',-29,3,-29,-h,9,-h,9,8);
-          poly('#9f5651',9,8,9,-h,32,-h-6,32,1);
-          poly('#fff1bd',-29,-h,-10,-h-22,9,-h);
-          poly(roof||(p.kind==='home'?'#ff785f':'#55ceed'),-10,-h-22,16,-h-26,40,-h-4,9,-h+2);
-          line(-35,-h+3,-10,-h-22,'#693455',5);line(-10,-h-22,10,-h+2,'#693455',5);
-          line(-11,3,-11,-13,'#432d48',12);line(16,-h+10,26,-h+7,'#fff7a4',9);
-          if(p.kind==='mill'){
-            ctx.save();ctx.translate(-9,-h+1);ctx.rotate(t);
-            for(let j=0;j<4;j++){ctx.rotate(Math.PI/2);poly('#fff3bc',0,0,3,-25,11,-25,7,-8);}
-            oval(0,0,5,5,'#905d46');ctx.restore();
-          }
-        }
-        // Décor local au terrain, sans changer les zones tactiles.
-        const base=p.kind==='garden'?-20:-h;
-        if(style===0){
-          line(-30,2,-30,base-6,'#24573d',5);
-          for(let j=0;j<6;j++){
-            const u=-30+j*7,v=base-8-4*Math.sin(j);
-            oval(u,v,8,6,j%2?'#50be72':'#208555');
-            oval(u-1,v-3,3,2,'#b3ed85');
-            if(j%2)oval(u+2,v,2,2,'#fff09a');
-          }
-          for(let j=0;j<3;j++)oval(-30+j%2*4,base+5+j*6,5,4,'#67d98e');
-        }else if(style===1){
-          const x=p.kind==='garden'?-25:21;
-          line(x,base+5,x,base-24,'#784333',8);
-          line(x-5,base-24,x+5,base-24,'#ffd191',4);
-          if(p.kind==='garden'||p.kind==='tower'){
-            poly('#bc6a3e',-40,base,-27,base-15,-12,base);
-            line(-34,base,-34,3,'#da9a57',4);
-            line(-18,base,-18,3,'#da9a57',4);
-          }else{
-            for(let j=0;j<3;j++)line(-27,-5-j*6,-19,-5-j*6,'#985336',3);
-            line(-32,base+1,-10,base-20,'#ffe0a2',3);
-          }
-        }else if(style===2){
-          const y=p.kind==='garden'?-28:-18;
-          line(31,y+4,31,3,'#8dcad8',4);
-          poly('#132f69',17,y-5,40,y-10,46,y+3,23,y+8);
-          for(let j=0;j<=3;j++)line(17+j*8,y-5-j*1.7,23+j*8,y+8-j*1.7,'#75e7ff',1.4);
-          line(20,y+1,43,y-4,'#a8e9ff',1.5);
-          line(17,y-5,40,y-10,'#b9ffff',2);
-        }
-        if(p.level<=3){
-          for(let j=0;j<p.level;j++)oval((j-(p.level-1)/2)*10,13,3,3,'#ffe885');
-        }else{
-          oval(0,13,30,10,'#101e38');
-          label('N'+p.level,0,13,'#ffe885',p.level>=10000?10:13);
-        }
-      }
-      if(p?.kind==='home'){
-        const inside=w.beds.map((bed,k)=>bed===i&&(k===0||c.enabled)?(k?c.name:g.name):'').filter(Boolean);
-        if(inside.length){
-          oval(0,-(22+Math.min(3,p.level)*7)-31,53,14,'#12162e');
-          label(inside.join(' + ')+'  zZ',0,-(22+Math.min(3,p.level)*7)-31,'#fee6a1',15);
-          oval(-10,-8,5,7,'#ffec93');
-        }
-      }
-      if(p?.kind==='tower'&&w.visits[0]+w.visits[1]>0){
-        ctx.strokeStyle='#c4eaff';ctx.lineWidth=2;
-        ctx.beginPath();ctx.arc(0,-28-Math.min(3,p.level)*7,25+sin(t*3)*3,0,tau);ctx.stroke();
-      }
-      label(String(i+1),0,34,'#ffffff',15);
-      ctx.restore();
+      drawPlot(i,x,y,1);
     }
     for(let i=0;i<20;i++)oval(300+sin(i*7+t*.15)*248,242+sin(i*8+t*.4)*131,2,2,'#feffac');
     const dest=w.targets(g,c);
@@ -4642,20 +4689,36 @@ brain.importBrain(sauvegarde);</pre>
     });
   }
 
+  const villageView=$('villageView');
+  try{
+    const savedView=localStorage.getItem('ncVillageView');
+    if(['west','east','classic'].includes(savedView))villageView.value=savedView;
+  }catch{}
+  function angleChanged(){
+    $('gremlinStage').classList.toggle('withVillage',villageView.value!=='classic');
+    try{localStorage.setItem('ncVillageView',villageView.value);}catch{}
+  }
+  villageView.onchange=angleChanged;
+  angleChanged();
+  let sceneTop=0;
   function drawGremlinScene(dt) {
     const cv = $('gremlinCanvas');
     if (!cv || !engine.gremlin) return;
     const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
     const rect = cv.getBoundingClientRect();
     const W = Math.max(280, Math.round(rect.width || 480));
-    const H = Math.max(220, Math.round(rect.height || 280));
-    if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) {
+    const fullH = Math.max(220, Math.round(rect.height || 280));
+    if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(fullH * dpr)) {
       cv.width = Math.round(W * dpr);
-      cv.height = Math.round(H * dpr);
+      cv.height = Math.round(fullH * dpr);
     }
     const ctx = cv.getContext('2d');
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
+    const top=villageView.value==='classic'?0:Math.min(Math.round(fullH*.38),Math.round(68+W*.16),fullH-154);
+    const H=fullH-top;
+    sceneTop=top/fullH;
+    ctx.save();ctx.translate(0,top);
     const g = engine.gremlin.getState();
     const moodColor = MOOD_COLORS[g.mood] || '#38bdf8';
     gremlinAnimTime += dt;
@@ -4750,6 +4813,13 @@ brain.importBrain(sauvegarde);</pre>
       ctx.stroke();
     }
 
+    if(top){
+      ctx.save();ctx.translate(0,-top);
+      islandArt(ctx,engine.island,g,engine.companion,gremlinAnimTime,0,-1,null,{
+        width:W,offset:top,east:villageView.value==='east',night:g.sleeping||theme==='night',sunset:theme==='sunset'
+      });
+      ctx.restore();
+    }
     // 2A. Nid douillet en bas à gauche (cliquable -> sommeil)
     const nestX = g.nest.x * W, nestY = g.nest.y * H;
     ctx.save();
@@ -5009,6 +5079,7 @@ brain.importBrain(sauvegarde);</pre>
       ctx.restore();
     }
 
+    ctx.restore();
     // Badge discret en haut à gauche du canvas
     ctx.fillStyle = 'rgba(11, 15, 20, 0.65)';
     ctx.fillRect(10, 10, 134, 24);
@@ -5032,7 +5103,7 @@ brain.importBrain(sauvegarde);</pre>
     const r = gCanvas.getBoundingClientRect();
     return {
       x: clamp((e.clientX - r.left) / Math.max(1, r.width), 0.02, 0.98),
-      y: clamp((e.clientY - r.top) / Math.max(1, r.height), 0.03, 0.97)
+      y: clamp(((e.clientY - r.top) / Math.max(1, r.height)-sceneTop)/(1-sceneTop), 0.03, 0.97)
     };
   }
   function fsToast(msg) {
@@ -5143,22 +5214,35 @@ brain.importBrain(sauvegarde);</pre>
     scheduleAutoSave();
     return res;
   }
+  let panoramaPointer=null;
   gCanvas.addEventListener('pointerdown', (e) => {
+    const rect=gCanvas.getBoundingClientRect();
+    if(e.clientY-rect.top<sceneTop*rect.height){
+      panoramaPointer=e.pointerId;
+      return;
+    }
     gremlinPointerDown = true;
     try { gCanvas.setPointerCapture(e.pointerId); } catch (err) {}
     const gp = { x: gremlinSmoothPos.x, y: gremlinSmoothPos.y };
     applyGremlinTouchActions(gremlinTouch.pointerDown(canvasNormPos(e), performance.now(), gp));
   });
   gCanvas.addEventListener('pointermove', (e) => {
+    if(e.pointerId===panoramaPointer)return;
     const gp = { x: gremlinSmoothPos.x, y: gremlinSmoothPos.y };
     applyGremlinTouchActions(gremlinTouch.pointerMove(canvasNormPos(e), performance.now(), gp));
   });
   gCanvas.addEventListener('pointerup', (e) => {
+    if(e.pointerId===panoramaPointer){
+      panoramaPointer=null;
+      villageView.value=villageView.value==='east'?'west':'east';
+      angleChanged();return;
+    }
     gremlinPointerDown = false;
     const gp = { x: gremlinSmoothPos.x, y: gremlinSmoothPos.y };
     applyGremlinTouchActions(gremlinTouch.pointerUp(canvasNormPos(e), performance.now(), gp));
   });
   gCanvas.addEventListener('pointercancel', () => {
+    panoramaPointer=null;
     gremlinPointerDown = false;
     applyGremlinTouchActions(gremlinTouch.pointerCancel());
   });

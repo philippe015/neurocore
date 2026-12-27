@@ -4,7 +4,8 @@ with sync_playwright() as pw:
  b=pw.chromium.launch(channel='chrome',args=['--no-sandbox'])
  p=b.new_page(viewport={'width':360,'height':780})
  p.set_default_timeout(12000)
- p.on('pageerror',lambda e: print(e))
+ errors=[]
+ p.on('pageerror',lambda e: errors.append(str(e)))
  p.goto(pathlib.Path("www/index.html").resolve().as_uri())
  p.click('#openIsland')
  assert p.is_checked('#islandAway')
@@ -108,4 +109,25 @@ with sync_playwright() as pw:
   assert p.locator('#islandPanel').is_visible()==(action!='Close')
   assert p.locator('#islandFullscreen').get_attribute('aria-pressed')=='false'
   assert p.locator('#islandPause').text_content()=='Reprendre'
+ p.set_viewport_size(dict(width=360,height=780))
+ cv=p.locator('#gremlinCanvas')
+ cv.scroll_into_view_if_needed()
+ assert p.input_value('#villageView')=='west'
+ p.wait_for_function("document.querySelector('#gremlinCanvas').height>=350")
+ def drawn():
+  p.wait_for_function("""() => {
+   const c=document.querySelector('#gremlinCanvas'),ctx=c.getContext('2d');
+   return ctx.getImageData(1,1,1,1).data[3]>0
+  }""")
+ drawn()
+ cv.click(position={'x':48,'y':85})
+ assert p.input_value('#villageView')=='east'
+ p.select_option('#villageView','classic')
+ p.wait_for_function("document.querySelector('#gremlinCanvas').height<350")
+ p.select_option('#villageView','west')
+ p.click('#btnGremlinFullscreen')
+ p.wait_for_function("document.querySelector('#gremlinFullscreen').contains(document.querySelector('#gremlinCanvas'))")
+ drawn()
+ p.click('#btnFsExit')
+ assert not errors,errors
  print('OK')
