@@ -24,6 +24,7 @@ with sync_playwright() as pw:
    window.dispatchEvent(new Event('pageshow'));
  }""")
  assert '6 tours' in p.locator('#islandReport').text_content()
+ assert '→' in p.locator('#islandSignals').text_content()
  assert p.locator('#mailList .nova').count()==1
  assert p.locator('#mailList .gizemo').count()==1
  assert 'Je suis Nova' in p.inner_text('#mailList')
