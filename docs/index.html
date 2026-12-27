@@ -18,6 +18,12 @@
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="css/styles.css?v=1200">
   <style>
+    #film{width:min(100%,430px);margin:auto;scroll-margin-top:90px}
+    #film video{display:block;width:100%;height:auto;aspect-ratio:4/5;border:1px solid #387773;border-radius:20px;background:#071126;box-shadow:0 16px 64px #0ad7ad12}
+    #film figcaption{display:flex;justify-content:space-between;gap:7px;flex-wrap:wrap;margin:14px 0 8px;font-size:.93rem}
+    #film summary{cursor:pointer;color:#adbed8;font-size:.88rem}
+    #film a{color:#72fbe0}
+
     #rail149{min-width:0;background:linear-gradient(145deg,#102b38,#0d1423 70%);border-color:#286057}
     #stops149{display:grid;grid-template-columns:repeat(4,1fr);gap:14px 0;list-style:none;padding:0;margin:20px 0}
     #stops149 li{position:relative;text-align:center;color:#bbd6e7;font-size:clamp(11px,2.6vw,14px);padding:25px 0 3px;background:linear-gradient(#477580,#477580) center 11px/100% 3px no-repeat}
@@ -97,16 +103,28 @@
           </div>
           <div class="cta-row">
             <a class="btn btn-primary" href="https://github.com/philippe015/neurocore/releases/download/android-v1.49.0/neurocore-v1.49.0-debug.apk">Télécharger l’APK v1.49.0</a>
+            <a class="btn btn-ghost" href="#film">▶ Voir le film · 36 s</a>
             <a class="btn btn-ghost" href="#cerveau">Stimuler les neurones</a>
             <a class="btn btn-ghost" href="#nouveautes">Observer les voyages</a>
           </div>
           <p class="hero-note">Android 6.0 ou ultérieur · Sans compte GitHub</p>
         </div>
-        <figure class="duo-preview island-preview">
-          <img id="island-view" src="images/ile-jour.png" alt="GIZEMO et Nova dans le village de jour, entre les pins et les cristaux" width="900" height="720" fetchpriority="high">
-          <figcaption class="island-caption">L’île de Nova · Jour et nuit
-            <button type="button" class="btn btn-ghost" id="island-switch" aria-controls="island-view" hidden>Voir la nuit</button>
+        <figure class="duo-preview" id="film">
+          <video width="960" height="1200" controls playsinline preload="none"
+                 aria-label="Présentation de NeuroCore en 36 secondes" aria-describedby="film-text"
+                 poster="media/NeuroCore-v1.49.0.jpg">
+            <source src="media/NeuroCore-v1.49.0.mp4" type="video/mp4">
+            <a href="media/NeuroCore-v1.49.0.mp4">Voir la vidéo MP4</a>
+          </video>
+          <figcaption>
+            <strong>Présentation · 36 s</strong>
+            <a href="media/NeuroCore-v1.49.0.mp4" download>Télécharger le MP4 ↓</a>
           </figcaption>
+          <details id="film-text">
+            <summary>Lire la présentation</summary>
+            <p>Sur une musique électronique, GIZEMO et Nova apparaissent devant le Village. Ils peuvent récolter, étudier ou bâtir. Quand ils ont faim, leurs réseaux de 32 neurones chacun choisissent le repas. Les points lumineux montrent leurs impulsions sur douze pas de calcul.</p>
+            <p>La carte révèle huit secteurs. Les mines fournissent le fer et le cristal. Les compagnons choisissent leur destination et le train relie les gares. La nuit, ils révisent leurs prévisions au refuge. Leurs souvenirs restent sur le téléphone.</p>
+          </details>
         </figure>
 
 
@@ -195,6 +213,12 @@
             <h3>Retrouver votre village sur Android</h3>
             <p>Dans <strong>Vue de l’habitat</strong>, choisissez <strong>Village · Ouest</strong>, <strong>Village · Est</strong> ou <strong>Habitat classique</strong>. L’application mémorise votre choix sur le téléphone.</p>
             <p>Les refuges, jardins, ateliers et observatoires reprennent leurs styles et niveaux enregistrés. Un terrain libre reste sans bâtiment.</p>
+        <figure class="duo-preview island-preview">
+          <img id="island-view" src="images/ile-jour.png" alt="GIZEMO et Nova dans le village de jour, entre les pins et les cristaux" width="900" height="720" loading="lazy">
+          <figcaption class="island-caption">L’île de Nova · Jour et nuit
+            <button type="button" class="btn btn-ghost" id="island-switch" aria-controls="island-view" hidden>Voir la nuit</button>
+          </figcaption>
+        </figure>
             <h3>Sept secteurs naturels à explorer</h3>
             <p>Le Village compte six terrains à bâtir. Les sept autres secteurs accueillent les mines et les gares, sans occuper les terrains archivés.</p>
             <p>Vous aviez déjà des bâtiments ailleurs en v1.34.0 ? Retrouvez-les dans les archives sous la carte. Vous pouvez les réactiver avec leurs styles et leurs niveaux.</p>
