@@ -1,0 +1,22 @@
+name: Simulateur neuronal du site
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'docs/**'
+      - '.github/tests/neurones.py'
+      - '.github/workflows/site-neurones.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  mobile:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Vérifier les impulsions et les commandes tactiles
+        run: |
+          python3 -m venv "$RUNNER_TEMP/neurones"
+          "$RUNNER_TEMP/neurones/bin/pip" install -q playwright==1.51.0
+          "$RUNNER_TEMP/neurones/bin/python" .github/tests/neurones.py

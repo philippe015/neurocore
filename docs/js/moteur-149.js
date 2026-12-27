@@ -7310,7 +7310,17 @@
             if(options.length>1)inputs[j]+=this.futureDrive(task.action,activity);
           }
         }
-        for(const j of net.step(inputs,{learn:false,structural:false})){
+        // Sonde optionnelle du site. Sans stimulation, le courant moteur reste identique.
+        const probe=this.probe;
+        const drive=probe && probe.id>=0 && t<4 ? inputs.slice() : inputs;
+        if(drive!==inputs)drive[probe.id]+=probe.power;
+        const fired=net.step(drive,{learn:false,structural:false});
+        if(probe)probe.frames.push({
+          fired:[...fired],
+          voltage:net.neurons.map(n=>n.v),
+          threshold:net.neurons.map(n=>n.vBase+n.sfa+n.theta)
+        });
+        for(const j of fired){
           if(j>=offset && t<4)activity[j-offset]++;
           votes[j]+=1+(12-t)/100;
           spikes++;
@@ -8641,6 +8651,7 @@
     step(g,c) {
       this.choose(g,c);
       const jobs=this.decisions(g,c);
+      if(this.onDecision)this.onDecision(jobs);
       if(jobs.every(j=>j.site===null) && !this.rail.mines.some(Boolean) && !this.rail.end && !this.rail.build) return false;
       const planning=this.planning;
       if(this.project && !planning.active)planning.active=this.forecast(g,c);

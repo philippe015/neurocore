@@ -1,0 +1,42 @@
+from pathlib import Path
+from playwright.sync_api import sync_playwright
+
+with sync_playwright() as pw:
+    browser = pw.chromium.launch(channel="chrome", args=["--no-sandbox"])
+    page = browser.new_page(viewport={"width": 360, "height": 780}, has_touch=True)
+    page.set_default_timeout(8000)
+    errors = []
+    page.on("pageerror", lambda exc: errors.append(str(exc)))
+    page.route("https://**", lambda route: route.abort())
+    page.goto(Path("docs/index.html").resolve().as_uri()+"#cerveau")
+    assert not errors, errors
+    lab = page.locator("#neuroLab")
+    assert lab.locator(".band button").count() == 64
+    giz = lab.locator("article").first
+    assert giz.locator(".spark").count() > 0
+    assert giz.locator(".spark").count() == sum(map(int,giz.locator(".band button span").all_text_contents()))
+    giz.locator('[title$="Construit"]').tap()
+    print(page.inner_text("#labResult"))
+    assert "passe de" in page.inner_text("#labResult")
+    before = page.inner_text("#labContext")
+    page.tap("#labReplay")
+    page.locator("#labFrame").press("Home")
+    assert page.inner_text("#labContext") == before
+    assert page.inner_text("#labTime") == "Pas 1 / 12"
+    for scene, expected in (("food","Mange"),("night","Dort"),("fruit","Récolte"),
+                            ("build","Construit"),("pc","Lit"),("rail","Départ choisi")):
+        page.tap('[data-scene="'+scene+'"]')
+        assert expected in giz.locator("h3").inner_text(), scene
+    page.tap("#labRun")
+    page.tap('[data-scene="choice"]')
+    page.tap("#labAuto")
+    page.wait_for_function("document.querySelector('#labContext').textContent.startsWith('Tour 3 ')")
+    page.tap("#labAuto")
+    page.tap("#labReset")
+    assert page.inner_text("#labContext").startswith("Tour 1 ")
+    for width in (320, 390, 920, 1440):
+        page.set_viewport_size({"width":width,"height":800})
+        assert lab.evaluate("el=>el.scrollWidth<=el.clientWidth+1"),width
+    assert not errors, errors
+    print("OK · 64 neurones, 7 scènes, stimulation, relecture, mode auto et 4 largeurs")
+    browser.close()

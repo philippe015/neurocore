@@ -25,3 +25,21 @@
 @media(max-width:850px){#labPair{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:440px){#labPair .band button small{font-size:9px}#neuroLab .stimuli button{padding:8px 10px;font-size:.86rem}#labPair .band{column-gap:2px}}
 #neuroLab button:disabled{opacity:.55;cursor:default}
+
+#neuroLab .labControl{padding-top:14px;border-top:1px solid #304260}
+#neuroLab .labScale{display:grid;grid-template-columns:auto minmax(70px,1fr) auto minmax(70px,1fr);align-items:center;gap:6px 14px;color:#c7d6f2;font-size:.9rem;margin:10px 0}
+#neuroLab input[type=range]{accent-color:#75e8d8;width:100%;min-width:0;height:36px;margin:0}
+#neuroLab #labAuto[aria-pressed=true]{color:#132133;background:#ffdc8c}
+#labPair .labRead{margin:15px 0 0}
+#labPair .labGrid{display:block;max-width:100%;width:100%;height:auto;color:var(--tone);margin-top:24px;background:#091523;border-radius:8px}
+#labPair .labInfo,#labPair .labWhy,#labPair .labFocus{line-height:1.5;font-size:.88rem;overflow-wrap:anywhere}
+#labPair .labWhy{color:#ffdc8c;min-height:1.5em;margin:6px 0}
+#labPair .labFocus{color:#c4d2e3;margin:6px 0 0}
+#labPair .band button{box-sizing:border-box;min-height:0}
+#labPair .band button small{letter-spacing:0;white-space:nowrap}
+#labPair .labGrid .cursor{fill:currentColor;opacity:.15}
+#labPair .labGrid .spark{fill:currentColor}
+#labResult{padding:12px;border-left:3px solid #ffdc8c;background:#0a1523}
+#labPair .band button:disabled{cursor:default}
+@media(max-width:640px){#neuroLab .labScale{grid-template-columns:auto 1fr}#neuroLab .labControl button{flex:1 1 40%;padding:6px;font-size:.82rem}}
+@media(max-width:370px){#labPair .band button small{font-size:8px}}

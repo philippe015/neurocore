@@ -50,7 +50,7 @@
     #chatMessage{flex:1 1 150px;min-width:0;color:white;font:16px system-ui;border:1px solid #477082;background:#0b1925;border-radius:10px;padding:12px}
     #chatForm button{flex:1 0 auto;cursor:pointer}
   </style>
-  <link rel="stylesheet" href="css/neurones.css">
+  <link rel="stylesheet" href="css/neurones.css?v=1492">
 </head>
 <body>
   <a class="skip-link" href="#contenu">Aller au contenu</a>
@@ -369,31 +369,40 @@
     <section class="section" id="cerveau">
       <div class="wrap">
         <div class="section-head">
-          <p class="kicker">Architecture réelle</p>
-          <h2>Comment réagissent GIZEMO et Nova ?</h2>
-          <p>Choisissez une situation ou touchez un neurone pour lui envoyer une impulsion. Les deux réseaux de l’île calculent leur réponse avec le moteur NeuroCore v1.49.0. Cette démonstration locale ne lit ni ne modifie votre partie Android.</p>
+          <p class="kicker">Laboratoire neuronal · v1.49.0</p>
+          <h2>Une décision en 12 pas</h2>
+          <p>Suivez les 32 neurones de chaque compagnon. Touchez un cercle pour stimuler le neurone au tour suivant, puis comparez la décision avec celle que le moteur aurait prise sans intervention.</p>
         </div>
         <div id="neuroLab">
-          <div class="stimuli" role="group" aria-label="Situation à tester">
+          <div class="stimuli" role="group" aria-label="Conditions de départ">
             <button data-scene="choice" aria-pressed="true">Choix libre</button>
             <button data-scene="food" aria-pressed="false">Faim</button>
             <button data-scene="night" aria-pressed="false">Nuit</button>
             <button data-scene="fruit" aria-pressed="false">Récolte</button>
             <button data-scene="build" aria-pressed="false">Chantier</button>
             <button data-scene="pc" aria-pressed="false">Ordinateur</button>
+            <button data-scene="rail" aria-pressed="false">Train</button>
           </div>
           <p id="labContext">Chargement du moteur neuronal…</p>
-          <div id="labPair"></div>
-          <p id="labResult" role="status"></p>
-          <div class="stimuli">
-            <button id="labRun" class="btn btn-primary">Rejouer la situation</button>
+          <div class="stimuli labControl">
+            <button id="labAuto" aria-pressed="false">Lecture auto</button>
+            <button id="labRun">Tour suivant</button>
             <button id="labReplay">Revoir les impulsions</button>
             <button id="labReset">Réinitialiser</button>
           </div>
+          <div class="labScale">
+            <label for="labPower">Stimulation <output id="labPowerValue">1,25</output></label>
+            <input type="range" id="labPower" min="0" max="2.5" step="0.05" value="1.25">
+            <label for="labFrame" id="labTime">Pas 1 / 12</label>
+            <input id="labFrame" type="range" min="1" max="12" value="1">
+          </div>
+          <div id="labPair"></div>
+          <p id="labResult" role="status"></p>
           <details><summary>Comment lire les réactions ?</summary>
-            <p>Chaque cercle représente un neurone LIF. Son chiffre compte ses impulsions pendant 12 pas de calcul, ralentis pour les rendre visibles. Les 24 neurones de contexte combinent quatre degrés de faim et trois de fatigue, de jour ou de nuit. Les huit autres représentent les actions. Le contour lumineux indique le choix final.</p>
-            <p>Un toucher ajoute du courant pendant les quatre premiers pas. La comparaison sans stimulation utilise le même état initial. Seul l’essai réalisé est appris. Un neurone peut réagir sans changer le choix, car les besoins urgents et les ressources disponibles restent prioritaires.</p>
-            <p>Chaque essai rétablit les conditions de la situation et conserve les poids et souvenirs de cette session. « Revoir » rejoue seulement la trace. Si votre appareil réduit les animations, seuls les compteurs s’affichent. Réinitialiser ou recharger la page efface ces expériences. Les mesures de référence plus bas concernent la v1.11.</p>
+            <p>Chaque cercle indique le nombre d’impulsions sur 12 pas. Les 24 neurones de contexte réagissent à la faim, à la fatigue et au moment de la journée. Les 8 autres représentent les actions. Le contour doré marque le choix final. Sur le graphique, une ligne correspond à un neurone et une colonne à un pas de calcul. Un point plein indique une décharge.</p>
+            <p>Une stimulation ajoute du courant pendant les quatre premiers pas. Les actions impossibles restent exclues. Le potentiel de membrane et le seuil sont exprimés en unités du modèle LIF. Ce réseau simule des décisions sur l’île, sans mesurer l’activité d’un cerveau humain.</p>
+            <p>La lecture automatique avance toutes les cinq secondes. Revoir les impulsions ou déplacer le curseur ne change pas la mémoire. Les voyageurs à bord ne prennent pas de décision pendant le trajet.</p>
+            <p>Chaque situation démarre une simulation indépendante. Les expériences s’accumulent au fil des tours jusqu’au changement de situation, à la réinitialisation ou au rechargement de la page. Votre sauvegarde Android reste intacte.</p>
           </details>
         </div>
         <div class="grid-3">
@@ -859,8 +868,8 @@
 
   <script defer src="js/village-136.js"></script>
   <script src="js/app.js?v=1490"></script>
-  <script defer src="js/moteur-149.js"></script>
-  <script defer src="js/neurones.js"></script>
+  <script defer src="js/moteur-149.js?v=1492"></script>
+  <script defer src="js/neurones.js?v=1492"></script>
   <script defer src="js/voyages-149.js"></script>
 </body>
 </html>

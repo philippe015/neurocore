@@ -3,9 +3,11 @@
   const $=id=>document.getElementById(id);
   const names=['GIZEMO','Nova'];
   const actions=['walk','eat','sleep','harvest','study','gather','build','computer'];
+  const stations=['Village','Forêt','Lagune','Monts','Rivière','Dunes','Falaises','Aurore'];
   const labels=['Explore','Mange','Dort','Récolte','Étudie','Collecte','Construit','Lit'];
   const short=['Marche','Repas','Repos','Fruits','Étude','Stock','Bâtir','PC'];
   const scenes={
+    rail:[.18,.22,.94,.9,'Huit gares reliées et deux mines. Les compagnons choisissent librement leurs trajets.'],
     choice:[.56,.48,.76,.84,'Jour · Deux portions et un observatoire. Qui va étudier ou manger ?'],
     pc:[.15,.22,.85,.85,'Ordinateur · GIZEMO consulte le terminal. Aucune recherche Internet ne sera lancée.'],
     food:[.94,.88,.64,.65,'Jour · Faim urgente, deux portions disponibles. Le repas est prioritaire.'],
@@ -18,84 +20,146 @@
     const k=j-8;
     return (k<12?'Jour':'Nuit')+' · faim '+Math.round(k%4*100/3)+' % · fatigue '+(Math.floor(k/4)%3)*50+' %';
   }
-  let engine,scene='choice',round=0,traces=[],timer;
+
+  const lab=$('neuroLab');
+  let engine,scene='choice',frameTimer,autoTimer,frames,selected=[4,4],running=false;
+  const order=Array.from({length:24},(_,k)=>8+Math.floor(k/8)*4+k%4+(k%8>=4?12:0)).concat(actions.map((_,k)=>k));
+  const fmt=n=>n.toFixed(2).replace('.',',');
+  const pct=n=>Math.round(n*100)+' %';
   const panels=names.map((name,i)=>{
     const card=document.createElement('article');
-    card.innerHTML='<h3>'+name+'<span></span></h3><div class="labInfo"></div><div class="pairLabel"><span>Jour</span><span>Nuit</span></div><div class="band"></div><div class="pairLabel">8 neurones de décision</div><div class="band"></div><p class="labRead"></p>';
+    card.innerHTML='<h3>'+name+'<span></span></h3><div class="labInfo"></div><p class="labWhy"></p><div class="pairLabel"><span>Jour</span><span>Nuit</span></div><div class="band"></div><div class="pairLabel">8 neurones de décision</div><div class="band"></div><svg class="labGrid" role="img" viewBox="0 0 384 144"></svg><p class="labFocus"></p><p class="labRead"></p>';
     $('labPair').append(card);
-    const bands=card.querySelectorAll('.band'),cells=[];
-    const order=Array.from({length:24},(_,k)=>8+Math.floor(k/8)*4+k%4+(k%8>=4?12:0)).concat(actions.map((_,k)=>k));
+    const find=q=>card.querySelector(q),bands=card.querySelectorAll('.band'),cells=[];
     for(const j of order){
       const b=document.createElement('button'),v=document.createElement('span');
       b.type='button';b.title=name+' · '+describe(j);b.append(v);
       if(j<8){const l=document.createElement('small');l.textContent=short[j];b.append(l);}
-      b.onclick=()=>run(i,j);
+      b.onclick=()=>{pause();selected[i]=j;run(i,j);};
       cells[j]={b,v};
       bands[j<8?1:0].append(b);
     }
-    return {cells,choice:card.querySelector('h3 span'),info:card.querySelector('.labInfo'),read:card.querySelector('.labRead')};
+    return {cells,choice:find('h3 span'),info:find('.labInfo'),why:find('.labWhy'),
+      read:find('.labRead'),grid:find('.labGrid'),focus:find('.labFocus')};
   });
-  function play(){
-    clearTimeout(timer);
-    let frame=0;
-    const reduced=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    function tick(){
-      panels.forEach((p,i)=>p.cells.forEach(({b},j)=>b.classList.toggle('hit',!!traces[i][frame]?.includes(j))));
-      if(frame++<12)timer=setTimeout(tick,200);
+  function raster(p,trace,total){
+    let svg='<rect class="cursor" width="24" height="144"/>';
+    for(let k=0;k<12;k++){
+      const x=84+25*k;
+      svg+='<path stroke="#24354e" d="M'+x+' 0v144"/>';
+      svg+='<text x="'+(x+12)+'" y="13" fill="#9dacca" font-size="11" text-anchor="middle">'+(k+1)+'</text>';
+      for(const id of trace[k]?.fired||[]){
+        const row=id<8?id+24:id-8;
+        svg+='<rect class="spark" x="'+(x+6)+'" y="'+(18+row*3.8)+'" width="13" height="3" rx="1"/>';
+      }
     }
-    $('labReplay').disabled=reduced;
-    if(!reduced)tick();
-    else panels.forEach(p=>p.cells.forEach(({b})=>b.classList.remove('hit')));
+    for(const [label,y] of [['Jour',18],['Nuit',63.6],['Actions',109.2]]){
+      svg+='<path stroke="#314760" d="M0 '+y+'h384"/><text x="8" y="'+(y+21)+'" fill="#becde2" font-size="13">'+label+'</text>';
+    }
+    p.grid.innerHTML=svg;
+    p.grid.setAttribute('aria-label',total+' impulsions sur 12 pas de calcul');
+  }
+  function draw(k){
+    $('labFrame').value=k+1;
+    $('labTime').textContent='Pas '+(k+1)+' / 12';
+    panels.forEach((p,i)=>{
+      const step=frames[i][k],j=selected[i];
+      p.cells.forEach(({b},n)=>b.classList.toggle('hit',!!step?.fired.includes(n)));
+      p.grid.querySelector('.cursor').setAttribute('x',84+25*k);
+      p.focus.textContent=step?describe(j)+' · Potentiel '+fmt(step.voltage[j])+' · Seuil '+fmt(step.threshold[j])+
+        (step.fired.includes(j)?' · Décharge et remise à zéro':''):'Aucun calcul neuronal ce tour.';
+    });
+  }
+  function play(){
+    clearTimeout(frameTimer);
+    if(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches){draw(11);return;}
+    let k=0;
+    function tick(){draw(k);if(++k<12)frameTimer=setTimeout(tick,180);}
+    tick();
+  }
+  function pause(){
+    clearInterval(autoTimer);running=false;
+    $('labAuto').textContent='Lecture auto';
+    $('labAuto').setAttribute('aria-pressed','false');
+  }
+  function showAction(job){
+    return job.journey?'Départ choisi':job.action==='off'?'Transport':labels[actions.indexOf(job.action)];
   }
   function run(who=-1,id=-1){
     const w=engine.island,g=engine.gremlin,c=engine.companion;
-    const [hg,hc,eg,ec,context]=scenes[scene];
-    Object.assign(w,{auto:false,food:scene==='fruit'?0:2,ripe:scene==='fruit'?6:0,turn:scene==='night'?25:1,
-      wood:4,gems:3,project:null,beds:[null,null],nextStudy:[1,1],growth:0,novaHunger:hc,
-      plots:['home','garden','tower'].map(kind=>({kind,level:1})).concat([null,null,null])});
-    if(scene==='build')w.plan(3,'mill');
-    w.terminalUser=scene==='pc'?0:null;
-    g.hunger=hg;g.energy=eg;c.energy=ec;
-    $('labContext').textContent=context+(round===0?' Premier essai conseillé · touchez Étude chez GIZEMO.':'');
+    const start=w.turn, power=Number($('labPower').value);
+    const before=[g,c].map((a,i)=>[w.hunger(i,g),a.energy]);
+    w.choose(g,c);
     const base=w.decisions(g,c);
-    traces=[[],[]];
-    w.minds.forEach((m,i)=>{m.probe={id:who===i?id:-1,trace:traces[i]};});
-    try{w.step(g,c);}finally{w.minds.forEach(m=>delete m.probe);}
+    let jobs;
+    frames=[[],[]];
+    w.onDecision=actual=>{jobs=actual;};
+    w.minds.forEach((m,i)=>{m.probe={id:who===i?id:-1,power,frames:frames[i]};});
+    try{w.step(g,c);}finally{w.minds.forEach(m=>delete m.probe);delete w.onDecision;}
+    w.terminalUser=null;
+    $('labContext').textContent='Tour '+w.turn+' · '+(start%36>=24?'Nuit':'Jour')+' · '+w.food+' portions · '+w.wood+' bois · '+w.gems+' cristaux'+
+      (w.turn===1||scene==='night'&&w.turn===26?' — '+scenes[scene][4]:'');
     const changes=[];
     panels.forEach((p,i)=>{
-      const m=w.minds[i],last=m.memory[m.memory.length-1],choice=actions.indexOf(last.action);
+      const job=jobs[i],m=w.minds[i],trace=frames[i],choice=actions.indexOf(job.action);
       const counts=Array(32).fill(0);
-      traces[i].forEach(row=>row.forEach(j=>counts[j]++));
+      for(const step of trace)for(const j of step.fired)counts[j]++;
+      const total=counts.reduce((a,b)=>a+b,0);
+      if(choice>=0&&(trace.length!==12||total!==job.spikes))throw new Error('Trace neuronale incomplète');
+      if(who!==i&&choice>=0)selected[i]=choice;
       p.cells.forEach(({b,v},j)=>{
         v.textContent=counts[j];
         b.classList.toggle('on',counts[j]>0);
         b.classList.toggle('chosen',j===choice);
         b.classList.toggle('stim',i===who&&j===id);
+        b.disabled=!!w.rail.tickets[i];
         b.setAttribute('aria-label','Stimuler '+b.title+' · '+counts[j]+' impulsions');
       });
-      p.choice.textContent=labels[choice];
-      p.info.textContent='Départ · Faim '+Math.round((i?hc:hg)*100)+' % · Énergie '+Math.round((i?ec:eg)*100)+' %';
-      p.read.textContent=m.spikes+' impulsions · '+counts.filter(Boolean).length+'/32 actifs · '+m.learnedLinks+' liens appris';
-      if(base[i].action!==last.action)changes.push(names[i]+' passe de « '+labels[actions.indexOf(base[i].action)]+' » à « '+labels[choice]+' »');
+      p.choice.textContent=job.action==='off'&&!w.rail.tickets[i]?'Arrivée':showAction(job);
+      p.info.textContent='Faim '+pct(before[i][0])+' → '+pct(w.hunger(i,g))+' · Énergie '+pct(before[i][1])+' → '+pct((i?c:g).energy);
+      const ticket=w.rail.tickets[i];
+      p.why.textContent=job.cause||(ticket?(ticket.onboard?'En route vers ':'Au quai pour ')+stations[ticket.to]:'Arrivée à '+stations[w.zones[i]]);
+      raster(p,trace,total);
+      const last=m.memory[m.memory.length-1];
+      p.read.textContent=total+' impulsions · '+counts.filter(Boolean).length+'/32 actifs · '+m.learnedLinks+' liens appris · '+
+        m.memory.length+' souvenirs · '+m.sleepUpdates+' corrections au repos'+(choice>=0?' · Bilan '+fmt(last.reward):'');
+      if(job.action!==base[i].action)changes.push(names[i]+' passe de « '+showAction(base[i])+' » à « '+showAction(job)+' »');
     });
-    let text='Essai '+(++round)+' · ';
-    if(who>=0){
-      const m=w.minds[who],count=traces[who].filter(row=>row.includes(id)).length;
-      text+=names[who]+' · '+describe(id)+' · '+count+' impulsions sur ce neurone. '+(changes.join(' · ')||'Même choix que sans stimulation.')+
-        ' · Adaptation SFA '+m.state[id][0].toFixed(3).replace('.',',')+' · Seuil θ +'+m.state[id][1].toFixed(3).replace('.',',');
-    }else text+='Touchez un cercle pour tester son influence. Le contour doré indique la décision.';
-    $('labResult').textContent=text;
+    $('labResult').textContent=who<0&&frames.every(f=>!f.length)?'Le train suit les décisions déjà prises. Avancez pour retrouver les voyageurs à destination.':who<0?
+      (scene==='choice'&&w.turn===1?'Essayez de toucher « Bâtir » chez GIZEMO. Comparez son choix avec et sans stimulation.':
+        'Le cercle doré indique la décision. Touchez un neurone pour tester son influence.'):
+      !frames[who].length?'Le voyage ne nécessite pas de décision neuronale. Aucune stimulation appliquée.':
+      names[who]+' · '+describe(id)+' · courant ajouté '+fmt(power)+' sur 4 pas · '+frames[who].filter(f=>f.fired.includes(id)).length+
+      ' impulsions sur ce neurone. '+(changes.join(' · ')||'Même décision que sans stimulation.');
     play();
   }
-  function select(key){
-    scene=key;
-    document.querySelectorAll('#neuroLab [data-scene]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.scene===scene)));
+  function reset(key){
+    pause();scene=key;
+    engine=new window.NeuroCore.NeuroCoreEngine({seed:2026});
+    const w=engine.island,g=engine.gremlin,c=engine.companion;
+    const [hg,hc,eg,ec]=scenes[scene];
+    Object.assign(w,{auto:false,food:key==='fruit'?0:2,ripe:key==='fruit'?6:0,turn:key==='night'?25:0,
+      wood:4,gems:3,novaHunger:hc,nextStudy:[0,0]});
+    ['home','garden','tower'].forEach((kind,i)=>w.plots[i]={kind,level:1});
+    if(key==='build')w.plan(3,'mill');
+    if(key==='pc')w.terminalUser=0;
+    if(key==='rail'){w.rail.station=1;w.rail.dir=-1;w.rail.end=7;w.rail.mines[3]=w.rail.mines[7]=1;}
+    g.hunger=hg;g.energy=eg;c.energy=ec;c.enabled=true;
+    lab.querySelectorAll('[data-scene]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.scene===key)));
     run();
+    w.auto=true;
   }
-  function reset(){engine=new NeuroCore.NeuroCoreEngine();round=0;select('choice');}
-  document.querySelectorAll('#neuroLab [data-scene]').forEach(b=>b.onclick=()=>select(b.dataset.scene));
-  $('labRun').onclick=()=>run();
-  $('labReplay').onclick=play;
-  $('labReset').onclick=reset;
-  reset();
+  lab.querySelectorAll('[data-scene]').forEach(b=>b.onclick=()=>reset(b.dataset.scene));
+  $('labPower').oninput=()=>{$('labPowerValue').textContent=fmt(Number($('labPower').value));};
+  $('labFrame').oninput=()=>{pause();clearTimeout(frameTimer);draw(Number($('labFrame').value)-1);};
+  $('labRun').onclick=()=>{pause();run();};
+  $('labReplay').onclick=()=>{pause();play();};
+  $('labReset').onclick=()=>reset(scene);
+  $('labAuto').onclick=()=>{
+    if(running){pause();return;}
+    running=true;$('labAuto').textContent='Pause';$('labAuto').setAttribute('aria-pressed','true');
+    run();autoTimer=setInterval(()=>run(),5000);
+  };
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)pause();});
+  reset('choice');
 })();
