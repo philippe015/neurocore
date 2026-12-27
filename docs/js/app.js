@@ -117,6 +117,7 @@
     "v1.34.0": "La carte passe à huit secteurs de six terrains. On peut balayer le paysage et retrouver chaque compagnon grâce aux boutons de localisation.",
     "v1.35.0": "Les constructions sont réservées au Village. Les bâtiments déjà présents dans les sept autres secteurs sont archivés et peuvent être réactivés sous la carte.",
     "v1.36.0": "Dans l’habitat, les constructions du Village apparaissent derrière GIZEMO et Nova. Touchez le paysage pour passer de l’ouest à l’est, même en plein écran. Le décor classique reste disponible.",
+    "v1.37.0": "Le Chat de l’île arrive sur l’ordinateur du Village. Écrivez à GIZEMO, à Nova ou aux deux. Chacun répond à son tour selon ses besoins, ses projets et ses lectures.",
   };
 
   const timelineNav = document.querySelector(".timeline-nav");
@@ -270,4 +271,38 @@ document.addEventListener('DOMContentLoaded', () => {
   who.addEventListener('change',report);
   ask.addEventListener('change',report);
   report();
+
+  // La démonstration a son propre état en mémoire, sans accès aux sauvegardes.
+  const byId=id=>document.getElementById(id);
+  const thread=byId('chatThread'),input=byId('chatMessage'),target=byId('chatWho');
+  let island, gizemo, nova;
+  function bubble(kind,from,text){
+    const row=document.createElement('p'),name=document.createElement('strong');
+    row.className=kind;name.textContent=from;
+    row.append(name,document.createTextNode(text));
+    thread.append(row);
+  }
+  function send(text){
+    if(!text.trim()||!island.sendMail(text,Number(target.value)))return;
+    const message=island.mail.at(-1);
+    bubble('personal','Vous → '+target.selectedOptions[0].textContent,message.text);
+    for(let t=0;t<8 && island.pendingMail(message);t++)island.step(gizemo,nova);
+    message.replies.map((r,i)=>({r,i})).filter(x=>x.r).sort((a,b)=>a.r.turn-b.r.turn)
+      .forEach(({r,i})=>bubble(i?'violet':'green',(i?'Nova':'GIZEMO')+' · tour '+r.turn,r.text));
+    while(thread.childElementCount>100)thread.firstElementChild.remove();
+    thread.scrollTop=thread.scrollHeight;
+    input.value='';
+  }
+  function restart(){
+    thread.replaceChildren();target.value='3';
+    island=new w.constructor({auto:true,food:4,explored:[11,21],novaHunger:.19});
+    gizemo={name:'GIZEMO',energy:.82,hunger:.43,sleeping:false};
+    nova={name:'Nova',energy:.94,enabled:true};
+    island.plan(0,'tower');
+    send('Bonjour, comment vas-tu ?');
+    thread.scrollTop=0;
+  }
+  byId('chatForm').onsubmit=e=>{e.preventDefault();send(input.value);};
+  byId('chatReset').onclick=restart;
+  restart();
 });
