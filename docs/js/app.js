@@ -117,6 +117,7 @@
     "v1.34.0": "La carte passe à huit secteurs de six terrains. On peut balayer le paysage et retrouver chaque compagnon grâce aux boutons de localisation.",
     "v1.35.0": "Les constructions sont réservées au Village. Les bâtiments déjà présents dans les sept autres secteurs sont archivés et peuvent être réactivés sous la carte.",
     "v1.36.0": "Dans l’habitat, les constructions du Village apparaissent derrière GIZEMO et Nova. Touchez le paysage pour passer de l’ouest à l’est, même en plein écran. Le décor classique reste disponible.",
+    "v1.38.0": "GIZEMO et Nova suivent chacun le fil de la discussion. Demandez la source d’une lecture, passez à la suivante ou précisez si vous voulez explorer l’île ou le Web.",
     "v1.37.0": "Le Chat de l’île arrive sur l’ordinateur du Village. Écrivez à GIZEMO, à Nova ou aux deux. Chacun répond à son tour selon ses besoins, ses projets et ses lectures.",
   };
 
@@ -299,9 +300,18 @@ document.addEventListener('DOMContentLoaded', () => {
     gizemo={name:'GIZEMO',energy:.82,hunger:.43,sleeping:false};
     nova={name:'Nova',energy:.94,enabled:true};
     island.plan(0,'tower');
-    send('Bonjour, comment vas-tu ?');
+    island.library=[
+      [0,'Neurones LIF','Une impulsion est émise quand le potentiel atteint le seuil.','cerveau'],
+      [1,'Chat de l’île','Chaque compagnon consulte ses messages sur l’ordinateur du Village.','nouveautes'],
+      [0,'Historique de NeuroCore','La version 1.37 a introduit le chat de l’île.','evolution'],
+      [1,'Installation sur Android','NeuroCore fonctionne à partir d’Android 6.0.','telecharger']
+    ].map(([who,title,answer,id])=>({who,title,answer,question:title,url:'https://philippe015.github.io/neurocore/#'+id}));
+    send('Qu’as-tu lu ?');
     thread.scrollTop=0;
   }
+  byId('relances').onclick=e=>{
+    if(e.target.tagName==='BUTTON'){input.value=e.target.textContent;input.focus();}
+  };
   byId('chatForm').onsubmit=e=>{e.preventDefault();send(input.value);};
   byId('chatReset').onclick=restart;
   restart();
