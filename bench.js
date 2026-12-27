@@ -3917,6 +3917,53 @@ test7().then(async () => {
       assert(decide().every(j=>!['eat','harvest'].includes(j.action)));
       check('Prévention · énergie, refuge absent et jardin vide',true);
     }
+    {
+      const sim=new NeuroCoreEngine(),w=sim.island,g=sim.gremlin,c=sim.companion;
+      w.auto=false;c.enabled=true;
+      const step=()=>{g.energy=c.energy=1;g.hunger=w.novaHunger=0;w.step(g,c);};
+      for(let site=0;site<48;site++){
+        assert(w.sendTo(0,site)&&w.sendTo(1,47-site));
+        step();
+        assert.deepStrictEqual(w.pos,[site,47-site]);
+      }
+      assert.deepStrictEqual(w.explored,[255,255]);
+      assert(!w.sendTo(1,48)&&!w.dig(0)&&w.dig(1)&&!w.dig(2));
+      for(let k=0;k<12;k++)step();
+      assert.strictEqual(w.rail.stock[1],4);
+      w.sendTo(0,6);step();assert.strictEqual(w.rail.bags[0],4);
+      step();assert.strictEqual(w.rail.iron,4);assert.strictEqual(w.gems,4);
+      assert(w.layTrack()&&!w.layTrack());
+      step();
+      const copy=new NeuroCoreEngine();copy.importBrain(sim.exportBrain());
+      assert.deepStrictEqual(copy.island.rail,w.rail);
+      step();step();assert.strictEqual(w.rail.end,1);
+      for(let k=0;k<20;k++)step();
+      assert(w.rail.iron>=4 && w.gems===4+w.rail.iron);
+      check('Île · 48 destinations, transport manuel, chantier sauvegardé et livraisons',true);
+      w.rail.iron=200;
+      for(let z=2;z<8;z++){
+        assert(w.dig(z)&&w.layTrack());
+        step();step();step();
+      }
+      assert(!w.layTrack()&&w.rail.end===7);
+      const stops=new Set();
+      for(let k=0;k<14;k++){step();stops.add(w.rail.station);}
+      assert.strictEqual(stops.size,8);
+      assert(w.dig(7)&&w.dig(7)&&!w.dig(7));
+      assert(w.plots.every(p=>!p));
+      check('Train · aller-retour complet, mines plafonnées et terrains préservés',true);
+      const a=new mind.constructor();
+      for(let t=1;t<=10;t++){
+        const action=t%2?'walk':t<=4?'gather':'study';
+        const job=a.predict([{action,site:0,drive:.7}],[1,.1,.1,0,0,1]);
+        a.finish({...job,turn:t},{energy:1},t<=4?-.1:.5,false);
+        if(t===4)assert(a.strategyBias(['walk','study'])>a.strategyBias(['walk','gather']));
+      }
+      assert.strictEqual(a.review.tries,3);
+      assert.strictEqual(a.review.wins,3);
+      assert.deepStrictEqual(new mind.constructor(JSON.parse(JSON.stringify(a))),a);
+      check('Autoévaluation · objectif après deux échecs et bilan de trois alternatives',true);
+    }
     const episode=(action,reward,k)=>({action,reward,x:[1,0,0,0,0,0],trace:[[k,1]]});
     mind.memory=[episode('study',.9,0),episode('study',-.8,0),episode('walk',.7,12),
       episode('eat',.6,2),episode('build',.5,3),episode('computer',.01,4)];

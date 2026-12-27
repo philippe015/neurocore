@@ -153,5 +153,19 @@ with sync_playwright() as pw:
  p.wait_for_function("document.querySelector('#gremlinFullscreen').contains(document.querySelector('#gremlinCanvas'))")
  drawn()
  p.click('#btnFsExit')
+ p.click('#openIsland')
+ p.click('#railPanel summary')
+ assert p.locator('#railLine button').count()==8
+ p.locator('#railLine button').nth(7).click()
+ p.click('#digMine')
+ assert 'Mine niv. 1' in p.inner_text('#railReport')
+ p.click('#goG')
+ assert 'Aurore' in p.inner_text('#goG')
+ p.evaluate('window.__neurocoreEngine.island.rail.iron=4')
+ p.locator('#railLine button').nth(0).click()
+ p.click('#extendRail')
+ assert 'Pose des rails' in p.inner_text('#extendRail')
+ assert p.locator('#islandPanel').evaluate('d=>d.scrollWidth<=d.clientWidth')
  assert not errors,errors
  print('OK')
+

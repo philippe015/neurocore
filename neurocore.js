@@ -22,7 +22,7 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
 
-  const VERSION = '1.45.0';
+  const VERSION = '1.46.0';
   function round4(v) { return typeof v === 'number' && Number.isFinite(v) ? Math.round(v * 10000) / 10000 : 0; }
 
   function clamp(v, lo, hi) {
@@ -7058,6 +7058,10 @@
         turn:Math.floor(num(s.turn,0,Number.MAX_SAFE_INTEGER))})):[];
       this.tips=Array.isArray(o?.tips)?o.tips.slice(-16).filter(valid).map(t=>({
         key:t.key,mean:num(t.mean,0,1)})):[];
+      const review=o?.review;
+      this.review=valid(review)&&review.key.split('/').length===2?
+        {key:review.key,tries:Math.floor(num(review.tries,0,3)),wins:Math.floor(num(review.wins,0,3)),
+          start:Math.floor(num(review.start,0,1e12))}:null;
       this.seriesTurn=Math.floor(num(o?.seriesTurn,0,Number.MAX_SAFE_INTEGER));
       this.series=Math.floor(num(o?.series,0,Math.min(3,this.memory.length)));
       this.sleepUpdates=Math.floor(num(o?.sleepUpdates,0,1e12));
@@ -7193,6 +7197,18 @@
         const wins=value>=.25?Math.min(3,(old?.wins||0)+1):0;
         this.strategies=this.strategies.filter(s=>s!==old).slice(-63);
         this.strategies.push({key,tries,mean,failures,wins,turn});
+        if(n===2){
+          const r=this.review;
+          if(!r||r.tries===3||turn-r.start>72){
+            const weaker=tries>=4 && mean<.32 && this.strategies.some(s=>
+              s.tries>=3 && s.key.split('/').length===2 && s.key.split('/')[0]===events[0].action &&
+              s.mean>mean+.16);
+            if(failures>=2||weaker)this.review={key,tries:0,wins:0,start:turn};
+          }else if(events[0].action===r.key.split('/')[0]&&key!==r.key){
+            r.tries++;
+            if(value>=.18)r.wins++;
+          }
+        }
       }
       if(m.action==='eat')this.series=0;
     }
@@ -7207,6 +7223,11 @@
     }
     strategyBias(steps){
       const key=steps.join('/');
+      const r=this.review;
+      if(steps.length===2&&r&&r.tries<3&&this.seriesTurn-r.start<=72&&steps[0]===r.key.split('/')[0]){
+        if(key===r.key)return -.35;
+        if(!this.strategies.some(s=>s.key===key&&s.failures>=2))return .14;
+      }
       const own=this.strategies.find(s=>s.key===key);
       if(own){
         if(own.failures>=3)return -.35;
@@ -7221,7 +7242,10 @@
         .sort((a,b)=>b.mean-a.mean)[0];
       const avoided=this.strategies.filter(s=>s.failures===3).length;
       const tip=this.tips[this.tips.length-1];
-      return '\nStratégies testées · '+this.strategies.length+' · Délaissées · '+avoided+
+      const r=this.review;
+      return (r?'\n'+(r.tries===3?'Bilan':this.seriesTurn-r.start>72?'Objectif expiré':'Objectif')+
+        ' · Remplacer '+describe(r.key)+' · '+r.tries+'/3 essais · '+r.wins+' réussis':'')+
+        '\nStratégies testées · '+this.strategies.length+' · Délaissées · '+avoided+
         (best?'\nSuite efficace · '+describe(best.key)+' ('+best.tries+' essais)':'')+
         (tip?'\nConseil du partenaire · '+describe(tip.key):'');
     }
@@ -7608,6 +7632,12 @@
     constructor(data) {
       const o=data || {};
       const int=(v,max=Number.MAX_SAFE_INTEGER)=>Number.isInteger(v)?clamp(v,0,max):0;
+      const r=o.rail||{},end=int(r.end,7);
+      const slots=(k,max)=>Array.from({length:8},(_,z)=>z?int(r[k]?.[z],max):0);
+      this.rail={end,station:int(r.station,end),dir:r.dir===-1?-1:1,iron:int(r.iron,1e9),
+        build:end===7?0:int(r.build,3),cargo:int(r.cargo,512),mines:slots('mines',3),stock:slots('stock',24),
+        bags:[0,1].map(i=>int(r.bags?.[i],6)),
+        dest:[0,1].map(i=>Number.isInteger(r.dest?.[i])&&r.dest[i]>=0&&r.dest[i]<48?r.dest[i]:null)};
       this.auto=o.auto!==false;
       this.turn=int(o.turn);
       this.awayEnabled=o.awayEnabled!==false;
@@ -7827,6 +7857,9 @@
     toJSON() {
       // Ne pas alourdir les anciennes sauvegardes avant la première visite.
       const saved={...this};
+      const rail=this.rail;
+      if(!rail.end&&!rail.build&&!rail.iron&&!rail.cargo&&!rail.mines.some(Boolean)&&
+        !rail.stock.some(Boolean)&&!rail.bags.some(Boolean)&&rail.dest.every(d=>d===null))delete saved.rail;
       if(!this.mail.length)delete saved.mail;
       if(!this.reserve.some(Boolean))delete saved.reserve;
       if(!this.showLegacy)delete saved.showLegacy;
@@ -8223,6 +8256,67 @@
     }
     // Projection individuelle sur trois tours. Les choix du partenaire et les
     // changements du village sont pris en compte à la décision suivante.
+    // Réseau indépendant des parcelles du village et des archives.
+    sendTo(i,site){
+      if(![0,1].includes(i)||!Number.isInteger(site)||site<0||site>=48)return false;
+      this.rail.dest[i]=site;
+      return true;
+    }
+    minePrice(z){
+      return this.rail.mines[z]?6:this.rail.mines.some(Boolean)?4:0;
+    }
+    dig(z){
+      const r=this.rail;
+      if(!Number.isInteger(z)||z<1||z>7||r.mines[z]>=3||r.iron<this.minePrice(z))return false;
+      r.iron-=this.minePrice(z);
+      r.mines[z]++;
+      return true;
+    }
+    layTrack(){
+      const r=this.rail;
+      if(r.end>=7||r.build||r.iron<4)return false;
+      r.iron-=4;
+      r.build=3;
+      return true;
+    }
+    deliver(amount,notes){
+      if(!amount)return;
+      this.rail.iron=Math.min(1e9,this.rail.iron+amount);
+      this.gems=Math.min(Number.MAX_SAFE_INTEGER,this.gems+amount);
+      notes.push('Village · +'+amount+' fer et +'+amount+' cristal');
+    }
+    advanceRail(notes){
+      const r=this.rail;
+      if(r.build && --r.build===0){
+        r.end++;
+        notes.push('Gare ouverte · secteur '+(r.end+1));
+      }
+      if(this.turn%3===0)for(let z=1;z<8;z++)
+        r.stock[z]=Math.min(24,r.stock[z]+r.mines[z]);
+      if(!r.end)return;
+      if(!r.station)r.dir=1;
+      if(r.station===r.end)r.dir=-1;
+      r.station+=r.dir;
+      if(!r.station){
+        this.deliver(r.cargo,notes);
+        r.cargo=0;
+      }else{
+        r.cargo+=r.stock[r.station];
+        r.stock[r.station]=0;
+      }
+    }
+    travel(i,site,name,notes){
+      const r=this.rail,z=Math.floor(site/6);
+      r.dest[i]=null;
+      if(!z && r.bags[i]){
+        this.deliver(r.bags[i],notes);
+        r.bags[i]=0;
+      }else if(z && r.stock[z]){
+        r.bags[i]=Math.min(6,r.stock[z]);
+        r.stock[z]-=r.bags[i];
+      }
+      notes.push(name+' · secteur '+(z+1)+(r.bags[i]?' · retour avec '+r.bags[i]+' lots':''));
+    }
     comparePlans(i,options,start){
       const roots=options.filter(t=>sequenceActions.includes(t.action));
       if(roots.length<2)return [];
@@ -8322,6 +8416,8 @@
                  !jobs.some(j=>j.action==='harvest')){
           add('harvest',garden,.8);
           prevention='récolte avant le prochain repas';
+        }else if(this.rail.bags[i]||this.rail.dest[i]!==null){
+          add('walk',this.rail.bags[i]?0:this.rail.dest[i],.85);
         }else if(this.terminalUser===i && actor.energy>.35) add('computer',50,.65);
         else {
           if(stock>0 && hungry>.34)add('eat',garden>=0?garden:50,.15+.72*hungry);
@@ -8366,6 +8462,10 @@
         }[job.action]):
           options.find(t=>t.action===job.action).aligned?'objectif · '+intent.reason:
           'choix du réseau parmi '+options.length+' possibilités';
+        if(job.action==='walk'&&(this.rail.bags[i]||this.rail.dest[i]!==null)){
+          job.trip=true;
+          job.cause=this.rail.bags[i]?'livraison au Village':'destination demandée';
+        }
         if(prevention){
           job.prevention=prevention;
           job.cause=prevention;
@@ -8409,7 +8509,7 @@
     step(g,c) {
       this.choose(g,c);
       const jobs=this.decisions(g,c);
-      if(jobs.every(j=>j.site===null)) return false;
+      if(jobs.every(j=>j.site===null) && !this.rail.mines.some(Boolean) && !this.rail.end && !this.rail.build) return false;
       const planning=this.planning;
       if(this.project && !planning.active)planning.active=this.forecast(g,c);
       if(this.project)this.noteNeeds(jobs,g);
@@ -8426,6 +8526,7 @@
         let hunger=this.hunger(i,g);
         const before=actor.energy, need=hunger, resources=this.wood+this.gems+this.food;
         const mind=this.minds[i];
+        if(jobs[i].trip)this.travel(i,d,name,notes);
         if(action==='sleep') {
           const entering=this.beds[i]===null;
           if(entering){
@@ -8515,7 +8616,8 @@
         this.growth=0;
         this.ripe=Math.min(6,this.ripe+1+this.level('garden'));
       }
-      if(!notes.length) notes.push('Promenade dans le village');
+      this.advanceRail(notes);
+      if(!notes.length) notes.push('Promenade');
       this.log=[...notes.reverse(),...this.log].slice(0,8);
       return true;
     }
