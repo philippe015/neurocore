@@ -22,7 +22,7 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
 
-  const VERSION = '1.40.0';
+  const VERSION = '1.41.0';
   function round4(v) { return typeof v === 'number' && Number.isFinite(v) ? Math.round(v * 10000) / 10000 : 0; }
 
   function clamp(v, lo, hi) {
@@ -6992,6 +6992,7 @@
   const islandActions=['walk','eat','sleep','harvest','study','gather','build','computer'];
   // Quatre préférences de faim × trois de fatigue × jour/nuit.
   const contextCount=24;
+  const sequenceActions=['walk','study','gather','harvest','build'];
   class IslandMind {
     constructor(o={}) {
       const num=(v,a,b)=>Number.isFinite(v)?clamp(v,a,b):0;
@@ -7016,6 +7017,24 @@
             {reward:num(l.landmark.reward,-1,1),x:vector(l.landmark.x,0,1)}:null};
       });
       this.taste=islandActions.map((_,j)=>num(o?.taste?.[j],-1,1));
+      // Deux projections distinctes des 24 neurones de contexte vers les actions.
+      this.future=[2,3].map((_,h)=>sequenceActions.map((_,j)=>
+        Array.from({length:contextCount},(_,k)=>num(o?.future?.[h]?.[j]?.[k],-1,1))));
+      this.pending=[];
+      if(Array.isArray(o?.pending)){
+        for(const p of o.pending.slice(-3)){
+          if(!sequenceActions.includes(p?.action)||!Number.isSafeInteger(p.turn)||p.turn<1||
+            (this.pending.length && p.turn!==this.pending[this.pending.length-1].turn+1)){
+            this.pending=[];
+            break;
+          }
+          this.pending.push({turn:p.turn,action:p.action,trace:this.cleanTrace(p.trace)});
+        }
+      }
+      this.forecasts=Math.floor(num(o?.forecasts,0,1e12));
+      const f=o?.lastForecast;
+      this.lastForecast=sequenceActions.includes(f?.action)&&[2,3].includes(f.delay)?
+        {action:f.action,delay:f.delay,expected:num(f.expected,-1,1),actual:num(f.actual,-1,1)}:null;
       this.sleepUpdates=Math.floor(num(o?.sleepUpdates,0,1e12));
       const last=o?.lastSleep;
       this.lastSleep=islandActions.includes(last?.action)?{
@@ -7066,12 +7085,43 @@
       return clamp(.04*recall+.06*l.next+.05*this.taste[islandActions.indexOf(action)]
         +.045*l.example*(.2+.8*l.trust)+curiosity,-.11,.11);
     }
+    futureDrive(action,activity){
+      const j=sequenceActions.indexOf(action);
+      if(j<0)return 0;
+      return activity.reduce((sum,v,k)=>sum+v*(.065*this.future[0][j][k]+.035*this.future[1][j][k]),0);
+    }
+    learnFuture(turn,m){
+      if(!Number.isSafeInteger(turn)||turn<1||!sequenceActions.includes(m.action)){
+        this.pending=[];
+        return;
+      }
+      if(this.pending.length && this.pending[this.pending.length-1].turn!==turn-1)this.pending=[];
+      // La v1.40 traite déjà le tour suivant. Ici, comparer chaque horizon
+      // au résultat réel en réutilisant les impulsions du choix initial.
+      for(const p of this.pending){
+        const delay=turn-p.turn;
+        if(delay<2||!p.trace.length)continue;
+        const row=this.future[delay-2][sequenceActions.indexOf(p.action)];
+        const expected=p.trace.reduce((s,[k,v])=>s+v*row[k],0);
+        const norm=p.trace.reduce((s,[k,v])=>s+v*v,0);
+        for(const [k,v] of p.trace)
+          row[k]=clamp(row[k]+.16*(m.reward-expected)*v/norm,-1,1);
+        this.forecasts=Math.min(1e12,this.forecasts+1);
+        this.lastForecast={action:p.action,delay,expected,actual:m.reward};
+      }
+      this.pending.push({turn,action:m.action,trace:m.trace});
+      if(this.pending.length>3)this.pending.shift();
+    }
     summary(verbs){
+      const f=this.lastForecast;
+      const fmt=v=>v.toFixed(2).replace('.',',');
       const best=Math.max(...this.taste);
       const favorite=best>.05?verbs[islandActions[this.taste.indexOf(best)]]:'en découverte';
       const trusted=this.lessons.filter(l=>l.trust>=.5).length;
       return 'Mémoire durable · '+this.lessons.filter(l=>l.landmark).length+'/16 souvenirs marquants'+
-        '\nPréférence · '+favorite+' · Conseils confirmés dans '+trusted+' contexte(s)';
+        '\nPréférence · '+favorite+' · Conseils confirmés dans '+trusted+' contexte(s)'+
+        '\nPrévisions vérifiées à 2 ou 3 tours · '+this.forecasts+
+        (f?'\n'+verbs[f.action]+' · '+f.delay+' tours après · score prévu '+fmt(f.expected)+' · obtenu '+fmt(f.actual):'');
     }
     predict(options,x) {
       const net=new SpikingNetwork({thetaPlus:.008,thetaMax:.32,refracAbs:1});
@@ -7116,6 +7166,7 @@
           for(const task of options){
             const j=islandActions.indexOf(task.action);
             inputs[j]+=this.estimate(task.action,activity)*.14;
+            if(options.length>1)inputs[j]+=this.futureDrive(task.action,activity);
           }
         }
         for(const j of net.step(inputs,{learn:false,structural:false})){
@@ -7195,6 +7246,7 @@
       const norm=job.activity.reduce((sum,v)=>sum+v*v,0)||1;
       job.activity.forEach((v,k)=>{row[k]=clamp(row[k]+.22*error*v/norm,-1,1);});
       this.reinforce(m,.035);
+      this.learnFuture(job.turn,m);
       this.learnResult(m);
       this.memory.push(m);
       if(this.memory.length>islandMemoryLimit)this.memory.shift();
@@ -8103,6 +8155,7 @@
         if(!options.length)continue;
         jobs[i]=this.minds[i].predict(options,[1,hungry,tired,+night,this.ripe/6,+!!this.project]);
         const job=jobs[i];
+        job.turn=this.turn+1;
         job.intent=intent;
         job.prediction=profile.predictResult(job.action,night,this.minds[i].estimate(job.action,job.activity));
         job.expected=job.prediction.expected;

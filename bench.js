@@ -3779,6 +3779,47 @@ test7().then(async () => {
       assert(trust>0 && b.lesson('study',x).trust<trust && a.lesson('study',x).trust===0);
       check('Curiosité limitée et confiance individuelle après vérification des conseils',true);
     }
+    {
+      const Mind=mind.constructor, a=new Mind(), x=[1,.33,.5,0,0,0];
+      const tasks=['study','walk'].map((action,site)=>({action,site,drive:.55}));
+      const first=a.predict(tasks,x);
+      const trace=first.activity.flatMap((v,k)=>v?[[k,v]]:[]);
+      const event=(action,reward)=>({action,reward,trace});
+      a.learnFuture(1,event(first.action,0));
+      a.learnFuture(2,event('gather',.6));
+      assert.strictEqual(a.forecasts,0);
+      const restored=new Mind(JSON.parse(JSON.stringify(a)));
+      for(const m of [a,restored]){
+        m.learnFuture(3,event('build',-1));
+        assert.strictEqual(m.lastForecast.delay,2);
+        assert(m.futureDrive(first.action,first.activity)<0);
+        m.learnFuture(4,event('study',.8));
+        assert.strictEqual(m.forecasts,3);
+        assert(m.future[1].flat().some(v=>v>0));
+        assert(m.future[0].flat().some(v=>v<0));
+      }
+      assert.deepStrictEqual(a,restored);
+      assert.strictEqual(nova.forecasts,0);
+      assert.strictEqual(a.futureDrive(first.action,first.activity.map((v,k)=>k===18?1:0)),0);
+      check('Anticipation · horizons distincts, contexte, reprise et séparation des compagnons',true);
+      for(const stop of ['eat','sleep','computer',null]){
+        const b=new Mind();
+        b.learnFuture(1,event('walk',0));
+        if(stop)b.learnFuture(2,event(stop,1));
+        b.learnFuture(3,event('build',1));
+        assert.strictEqual(b.forecasts,0);
+      }
+      assert.strictEqual(new Mind({pending:[{turn:1,action:'study',trace:[[45,1]]}]}).pending[0].trace.length,0);
+      check('Anticipation · ruptures de séquence et import de traces invalides',true);
+      const trained=new Mind();
+      for(let n=1;n<=40;n++)trained.learnFuture(n,event(first.action,-1));
+      assert(Math.abs(trained.lastForecast.expected+1)<.01);
+      const frozen=JSON.stringify(trained);
+      assert.notStrictEqual(trained.predict(tasks,x).action,first.action);
+      assert.strictEqual(trained.predict([{action:'eat',drive:.8,site:0}],x).action,'eat');
+      assert.strictEqual(JSON.stringify(trained),frozen);
+      check('Anticipation · convergence, choix neuronal modifié et aperçu sans apprentissage',true);
+    }
     const episode=(action,reward,k)=>({action,reward,x:[1,0,0,0,0,0],trace:[[k,1]]});
     mind.memory=[episode('study',.9,0),episode('study',-.8,0),episode('walk',.7,12),
       episode('eat',.6,2),episode('build',.5,3),episode('computer',.01,4)];
