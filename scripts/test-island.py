@@ -76,6 +76,14 @@ with sync_playwright() as pw:
  tap(430,306)
  assert p.input_value('#islandSelect')=='47'
  assert 'Aurore' in p.inner_text('#zoneName')
+ assert 'Espace naturel' in p.inner_text('#islandProject')
+ assert p.locator('#islandChoices button:visible').count()==0
+ assert not p.is_visible('#islandRecycle')
+ assert 'Secteur naturel' in p.inner_text('#zoneInfo')
+ for sector in range(1,8):
+  p.select_option('#islandSelect',str(sector*6))
+  assert 'Espace naturel' in p.inner_text('#islandProject')
+  assert p.locator('#islandChoices button:visible').count()==0
  p.select_option('#islandSelect','0')
  p.click('#islandFullscreen')
  for w,h in [(360,780),(844,390),(320,640),(1280,720)]:
