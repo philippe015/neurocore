@@ -81,6 +81,18 @@
   });
 
   const versions = {
+    "v1.49.0": "GIZEMO et Nova choisissent eux-mêmes leur destination. Touchez une gare pour voir qui part, où et pourquoi. Les billets déjà réservés restent valables.",
+    "v1.48.0": "Les gares apparaissent sur les cartes reliées. Les voyageurs peuvent rejoindre leur quai à pied.",
+    "v1.47.0": "Le train transporte les deux compagnons et le fret. Chaque voyageur descend à sa destination.",
+    "v1.46.1": "Un compagnon rapporte du minerai à pied pour lancer la construction automatique des rails jusqu’aux mines.",
+    "v1.46.0": "Les expéditions, les mines et le train de fret relient les huit cartes. Les compagnons évaluent leurs stratégies.",
+    "v1.45.0": "GIZEMO et Nova anticipent la faim et la fatigue pour mieux répartir les repas, le repos et les études.",
+    "v1.44.0": "Chaque compagnon mémorise jusqu’à 64 stratégies et partage celles qui réussissent régulièrement.",
+    "v1.43.0": "Avant de choisir une activité, les compagnons comparent plusieurs suites de trois actions au maximum.",
+    "v1.42.0": "Après plusieurs erreurs, les compagnons réduisent le poids de leurs prévisions.",
+    "v1.41.0": "Les compagnons évaluent les résultats de leurs actions deux et trois tours plus tard.",
+    "v1.40.0": "Chaque compagnon garde jusqu’à 16 expériences marquantes et vérifie les conseils de son partenaire.",
+    "v1.39.0": "Au refuge, chaque compagnon revoit ses erreurs de prévision et ajuste ses connexions actives.",
     "v1.0–v1.5":
       "Moteur SNN réel, apprentissage web, Gremlin R-STDP, vision web 12×12, parole et sauvegarde automatique.",
     "v1.6–v1.8":
