@@ -3811,6 +3811,27 @@ test7().then(async () => {
       }
       assert.strictEqual(new Mind({pending:[{turn:1,action:'study',trace:[[45,1]]}]}).pending[0].trace.length,0);
       check('Anticipation · ruptures de séquence et import de traces invalides',true);
+      const careful=new Mind(),r=careful.reliability[0][0];
+      const wrong={expected:1,raw:1,median:0};
+      careful.future[0][0].fill(1);
+      const initial=careful.futureDrive('walk',first.activity);
+      for(let n=0;n<3;n++)careful.assess(r,wrong,0);
+      assert(r.cautious && !careful.reliability[1][0].cautious);
+      assert(Math.abs(careful.futureDrive('walk',first.activity)-initial*.2)<1e-9);
+      careful.assess(r,wrong,1);
+      assert(r.cautious);
+      careful.assess(r,wrong,1);
+      assert(!r.cautious && careful.forecastFor(0,0,1).expected<.2);
+      assert.deepStrictEqual(new Mind(JSON.parse(JSON.stringify(careful))),careful);
+      check('Prudence · trois erreurs, influence réduite, reprise et médiane',true);
+      const frozenPrediction=new Mind();
+      frozenPrediction.learnFuture(1,event('walk',0));
+      frozenPrediction.future[0][0].fill(1);
+      frozenPrediction.learnFuture(2,event('walk',0));
+      frozenPrediction.learnFuture(3,event('walk',.5));
+      assert.strictEqual(frozenPrediction.lastForecast.expected,0);
+      assert.strictEqual(frozenPrediction.reliability[0][0].error,.5);
+      check('Prévision enregistrée au moment du choix, sans résultat futur',true);
       const trained=new Mind();
       for(let n=1;n<=40;n++)trained.learnFuture(n,event(first.action,-1));
       assert(Math.abs(trained.lastForecast.expected+1)<.01);

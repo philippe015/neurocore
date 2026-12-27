@@ -22,7 +22,7 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
 
-  const VERSION = '1.41.0';
+  const VERSION = '1.42.0';
   function round4(v) { return typeof v === 'number' && Number.isFinite(v) ? Math.round(v * 10000) / 10000 : 0; }
 
   function clamp(v, lo, hi) {
@@ -7020,6 +7020,12 @@
       // Deux projections distinctes des 24 neurones de contexte vers les actions.
       this.future=[2,3].map((_,h)=>sequenceActions.map((_,j)=>
         Array.from({length:contextCount},(_,k)=>num(o?.future?.[h]?.[j]?.[k],-1,1))));
+      this.reliability=[0,1].map(h=>sequenceActions.map((_,j)=>{
+        const r=o?.reliability?.[h]?.[j];
+        return {samples:Array.isArray(r?.samples)?r.samples.slice(-31).filter(Number.isFinite).map(v=>clamp(v,-1,1)):[],
+          error:num(r?.error,0,2),gap:num(r?.gap,-2,2),cautious:r?.cautious===true,
+          misses:Math.floor(num(r?.misses,0,3)),hits:Math.floor(num(r?.hits,0,2))};
+      }));
       this.pending=[];
       if(Array.isArray(o?.pending)){
         for(const p of o.pending.slice(-3)){
@@ -7028,7 +7034,12 @@
             this.pending=[];
             break;
           }
-          this.pending.push({turn:p.turn,action:p.action,trace:this.cleanTrace(p.trace)});
+          this.pending.push({turn:p.turn,action:p.action,trace:this.cleanTrace(p.trace),
+            forecasts:[0,1].map(h=>{
+              const f=p.forecasts?.[h];
+              return f && [f.raw,f.median,f.expected].every(Number.isFinite)?
+                {raw:num(f.raw,-1,1),median:num(f.median,-1,1),expected:num(f.expected,-1,1)}:null;
+            })});
         }
       }
       this.forecasts=Math.floor(num(o?.forecasts,0,1e12));
@@ -7085,10 +7096,35 @@
       return clamp(.04*recall+.06*l.next+.05*this.taste[islandActions.indexOf(action)]
         +.045*l.example*(.2+.8*l.trust)+curiosity,-.11,.11);
     }
+    forecastFor(h,j,raw){
+      const r=this.reliability[h][j];
+      const sorted=r.samples.slice().sort((a,b)=>a-b),n=sorted.length;
+      const median=n?(sorted[(n-1)>>1]+sorted[n>>1])/2:raw;
+      // Un écart positif indique une erreur plus forte du réseau.
+      const weight=n<5?1:clamp(.35-5*r.gap,.08,.92);
+      return {raw,median,expected:clamp(weight*raw+(1-weight)*median,-1,1)};
+    }
+    assess(r,f,actual){
+      const error=Math.abs(f.expected-actual);
+      const rate=1/Math.min(12,r.samples.length+1);
+      r.error+=rate*(error-r.error);
+      r.gap+=rate*(Math.abs(f.raw-actual)-Math.abs(f.median-actual)-r.gap);
+      r.misses=error>.3?Math.min(3,r.misses+1):0;
+      r.hits=error<=.12?Math.min(2,r.hits+1):0;
+      if(r.misses===3)r.cautious=true;
+      if(r.hits===2)r.cautious=false;
+      r.samples.push(actual);
+      if(r.samples.length>31)r.samples.shift();
+    }
     futureDrive(action,activity){
       const j=sequenceActions.indexOf(action);
-      if(j<0)return 0;
-      return activity.reduce((sum,v,k)=>sum+v*(.065*this.future[0][j][k]+.035*this.future[1][j][k]),0);
+      if(j<0||!activity.some(Boolean))return 0;
+      return [.065,.035].reduce((sum,scale,h)=>{
+        const raw=activity.reduce((s,v,k)=>s+v*this.future[h][j][k],0);
+        const r=this.reliability[h][j];
+        const influence=r.cautious ? .2:1-Math.min(.6,r.error);
+        return sum+scale*influence*this.forecastFor(h,j,raw).expected;
+      },0);
     }
     learnFuture(turn,m){
       if(!Number.isSafeInteger(turn)||turn<1||!sequenceActions.includes(m.action)){
@@ -7101,19 +7137,29 @@
       for(const p of this.pending){
         const delay=turn-p.turn;
         if(delay<2||!p.trace.length)continue;
-        const row=this.future[delay-2][sequenceActions.indexOf(p.action)];
-        const expected=p.trace.reduce((s,[k,v])=>s+v*row[k],0);
+        const h=delay-2,j=sequenceActions.indexOf(p.action);
+        const row=this.future[h][j];
+        const current=p.trace.reduce((s,[k,v])=>s+v*row[k],0);
+        // Les anciennes sauvegardes ne contiennent pas la prévision d'origine.
+        const f=p.forecasts[h];
+        if(!f)continue;
+        this.assess(this.reliability[h][j],f,m.reward);
+        const expected=f.expected;
         const norm=p.trace.reduce((s,[k,v])=>s+v*v,0);
         for(const [k,v] of p.trace)
-          row[k]=clamp(row[k]+.16*(m.reward-expected)*v/norm,-1,1);
+          row[k]=clamp(row[k]+.16*(m.reward-current)*v/norm,-1,1);
         this.forecasts=Math.min(1e12,this.forecasts+1);
         this.lastForecast={action:p.action,delay,expected,actual:m.reward};
       }
-      this.pending.push({turn,action:m.action,trace:m.trace});
+      const j=sequenceActions.indexOf(m.action);
+      const forecasts=[0,1].map(h=>this.forecastFor(h,j,
+        m.trace.reduce((s,[k,v])=>s+v*this.future[h][j][k],0)));
+      this.pending.push({turn,action:m.action,trace:m.trace,forecasts});
       if(this.pending.length>3)this.pending.shift();
     }
     summary(verbs){
       const f=this.lastForecast;
+      const r=f&&this.reliability[f.delay-2][sequenceActions.indexOf(f.action)];
       const fmt=v=>v.toFixed(2).replace('.',',');
       const best=Math.max(...this.taste);
       const favorite=best>.05?verbs[islandActions[this.taste.indexOf(best)]]:'en découverte';
@@ -7121,7 +7167,9 @@
       return 'Mémoire durable · '+this.lessons.filter(l=>l.landmark).length+'/16 souvenirs marquants'+
         '\nPréférence · '+favorite+' · Conseils confirmés dans '+trusted+' contexte(s)'+
         '\nPrévisions vérifiées à 2 ou 3 tours · '+this.forecasts+
-        (f?'\n'+verbs[f.action]+' · '+f.delay+' tours après · score prévu '+fmt(f.expected)+' · obtenu '+fmt(f.actual):'');
+        (f?'\n'+verbs[f.action]+' · '+f.delay+' tours après · score prévu '+fmt(f.expected)+' · obtenu '+fmt(f.actual):'')+
+        (r?.samples.length?'\nErreur absolue récente · '+fmt(r.error)+' · '+
+          (r.cautious?'prudence · influence réduite à 20 %':r.samples.length<5?'en observation':'influence ajustée'):'');
     }
     predict(options,x) {
       const net=new SpikingNetwork({thetaPlus:.008,thetaMax:.32,refracAbs:1});
