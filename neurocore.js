@@ -22,7 +22,7 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
 
-  const VERSION = '1.39.0';
+  const VERSION = '1.40.0';
   function round4(v) { return typeof v === 'number' && Number.isFinite(v) ? Math.round(v * 10000) / 10000 : 0; }
 
   function clamp(v, lo, hi) {
@@ -7007,6 +7007,15 @@
         .filter(m=>islandActions.includes(m?.action))
         .map(m=>({action:m.action,x:vector(m.x,0,1),reward:num(m.reward,-1,1),
           trace:this.cleanTrace(m.trace)})):[];
+      // Un bilan par action et période, indépendant du tampon de 512 épisodes.
+      this.lessons=Array.from({length:16},(_,k)=>{
+        const l=o?.lessons?.[k];
+        return {visits:Math.floor(num(l?.visits,0,1e9)),next:num(l?.next,-1,1),
+          example:num(l?.example,-1,1),trust:num(l?.trust,0,1),
+          landmark:l?.landmark && Number.isFinite(l.landmark.reward)?
+            {reward:num(l.landmark.reward,-1,1),x:vector(l.landmark.x,0,1)}:null};
+      });
+      this.taste=islandActions.map((_,j)=>num(o?.taste?.[j],-1,1));
       this.sleepUpdates=Math.floor(num(o?.sleepUpdates,0,1e12));
       const last=o?.lastSleep;
       this.lastSleep=islandActions.includes(last?.action)?{
@@ -7022,6 +7031,47 @@
     estimate(action,activity){
       const row=this.contextWeights[islandActions.indexOf(action)];
       return activity.reduce((sum,v,k)=>sum+v*row[k],0);
+    }
+    lesson(action,x){
+      return this.lessons[2*islandActions.indexOf(action)+Number(x[3]>=.5)];
+    }
+    observePeer(m){
+      const l=this.lesson(m.action,m.x);
+      l.example=m.reward;
+    }
+    learnResult(m){
+      const prev=this.memory[this.memory.length-1];
+      // Association temporelle, sans attribuer à une action le mérite du repos suivant.
+      if(prev && prev.action!=='sleep' && m.action!=='sleep'){
+        const prior=this.lesson(prev.action,prev.x);
+        prior.next+=.2*(m.reward-prior.next);
+      }
+      const l=this.lesson(m.action,m.x),j=islandActions.indexOf(m.action);
+      l.visits=Math.min(1e9,l.visits+1);
+      if(Math.abs(m.reward)>=.25 && Math.abs(m.reward)>=Math.abs(l.landmark?.reward||0))
+        l.landmark={reward:m.reward,x:m.x.slice()};
+      if(Math.abs(l.example)>.05){
+        const agreement=Math.sign(l.example)===Math.sign(m.reward)?1:0;
+        l.trust+=.25*(agreement-l.trust);
+        l.example=0;
+      }
+      this.taste[j]+=.08*(m.reward-this.taste[j]);
+    }
+    bias(action,x){
+      if(action==='sleep'||action==='eat')return 0;
+      const l=this.lesson(action,x),mark=l.landmark;
+      const distance=mark?x.reduce((d,v,k)=>d+Math.abs(v-mark.x[k]),0):0;
+      const recall=mark?mark.reward*Math.max(0,1-distance/2):0;
+      const curiosity=x[1]<.45 && x[2]<.45 ? .045/Math.sqrt(1+l.visits):0;
+      return clamp(.04*recall+.06*l.next+.05*this.taste[islandActions.indexOf(action)]
+        +.045*l.example*(.2+.8*l.trust)+curiosity,-.11,.11);
+    }
+    summary(verbs){
+      const best=Math.max(...this.taste);
+      const favorite=best>.05?verbs[islandActions[this.taste.indexOf(best)]]:'en découverte';
+      const trusted=this.lessons.filter(l=>l.trust>=.5).length;
+      return 'Mémoire durable · '+this.lessons.filter(l=>l.landmark).length+'/16 souvenirs marquants'+
+        '\nPréférence · '+favorite+' · Conseils confirmés dans '+trusted+' contexte(s)';
     }
     predict(options,x) {
       const net=new SpikingNetwork({thetaPlus:.008,thetaMax:.32,refracAbs:1});
@@ -7044,7 +7094,7 @@
         }
         recall+=older;
         const learned=this.weights[j].reduce((s,w,k)=>s+w*x[k],0);
-        return task.drive+clamp(learned+.018*recall,-.16,.19);
+        return task.drive+(options.length>1?this.bias(action,x):0)+clamp(learned+.018*recall,-.16,.19);
       });
       const offset=inputs.length;
       const activity=Array(contextCount).fill(0);
@@ -7145,6 +7195,7 @@
       const norm=job.activity.reduce((sum,v)=>sum+v*v,0)||1;
       job.activity.forEach((v,k)=>{row[k]=clamp(row[k]+.22*error*v/norm,-1,1);});
       this.reinforce(m,.035);
+      this.learnResult(m);
       this.memory.push(m);
       if(this.memory.length>islandMemoryLimit)this.memory.shift();
     }
@@ -8178,6 +8229,7 @@
       if(jobs.every(j=>j.site!==null && j.action!=='sleep')){
         for(let i=0;i<2;i++){
           const history=this.minds[1-i].memory;
+          this.minds[i].observePeer(history[history.length-1]);
           this.profiles[i].observe(this.turn,i?g.name:c.name,history[history.length-1]);
         }
       }

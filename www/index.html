@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover">
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 64 64%27%3E%3Crect width=%2764%27 height=%2764%27 rx=%2714%27 fill=%27%230b0f14%27/%3E%3Crect x=%273%27 y=%273%27 width=%2758%27 height=%2758%27 rx=%2712%27 fill=%27none%27 stroke=%27%2338bdf8%27 stroke-width=%274%27/%3E%3Ctext x=%2732%27 y=%2741%27 font-family=%27monospace%27 font-size=%2724%27 font-weight=%27bold%27 fill=%27%2338bdf8%27 text-anchor=%27middle%27%3ENC%3C/text%3E%3C/svg%3E">
-<title>NeuroCore v1.39.0 — Banc d'auto-apprentissage SNN</title>
+<title>NeuroCore v1.40.0 — Banc d'auto-apprentissage SNN</title>
 <style>
   :root {
     --bg: #0b0f14;
@@ -1239,8 +1239,8 @@
       <div class="brand">
         <div class="brand-mark">NC</div>
         <div>
-          <h1>NeuroCore <span class="badge accent">SNN v1.39.0</span></h1>
-          <div class="brand-sub">SNN v1.39.0 · Apprentissage pendant le sommeil</div>
+          <h1>NeuroCore <span class="badge accent">SNN v1.40.0</span></h1>
+          <div class="brand-sub">SNN v1.40.0 · Mémoire durable et entraide</div>
         </div>
       </div>
       <div class="actions">
@@ -4567,7 +4567,7 @@ brain.importBrain(sauvegarde);</pre>
         '\nLangage · '+lang.idToToken.length+' / '+lang.maxVocab+' mots\n';
       if(!last)return stats+'En attente du premier choix';
       return stats+verbs[last.action]+'\n'+mind.spikes+' impulsions · Bilan '+last.reward.toFixed(2).replace('.',',')+
-        '\nSouvenirs '+mind.memory.length+'/'+mind.capacity+' · Consolidations '+mind.replays+
+        '\n'+mind.summary(verbs)+'\nSouvenirs '+mind.memory.length+'/'+mind.capacity+' · Consolidations '+mind.replays+
         '\nCorrections en sommeil · '+mind.sleepUpdates+
         (mind.lastSleep?'\nDernier coucher · '+mind.lastSleep.count+' action(s) révisée(s)'+
         '\n'+verbs[mind.lastSleep.action]+' · erreur de prédiction sur ce souvenir '+

@@ -3756,6 +3756,29 @@ test7().then(async () => {
   console.log('====================================================================');
   {
     const e=new NeuroCoreEngine(),[mind,nova]=e.island.minds;
+    {
+      const a=new mind.constructor(),b=new mind.constructor(),x=[1,.2,.2,0,0,0];
+      const act=(action,reward)=>a.finish(a.predict([{action,site:0,drive:.6}],x),{energy:1},reward,false);
+      act('study',.9);
+      act('walk',-.6);
+      assert(a.lesson('study',x).next<0 && a.taste[4]>0);
+      for(let k=0;k<513;k++)act('walk',0);
+      assert(!a.memory.some(m=>m.action==='study'));
+      assert.strictEqual(a.lesson('study',x).landmark.reward,.9);
+      assert.strictEqual(a.lesson('study',[1,0,0,1]).landmark,null);
+      assert.deepStrictEqual(new mind.constructor(JSON.parse(JSON.stringify(a))),a);
+      check('Mémoire durable, préférence et anticipation après 515 actions',true);
+      const initial=b.bias('study',x);
+      assert(initial>0 && b.bias('study',[1,.7,.2,0,0,0])===0);
+      b.observePeer({action:'study',x,reward:.9});
+      assert(b.bias('study',x)>initial && b.taste[4]===0);
+      b.learnResult({action:'study',x,reward:.7});
+      const trust=b.lesson('study',x).trust;
+      b.observePeer({action:'study',x,reward:.9});
+      b.learnResult({action:'study',x,reward:-.7});
+      assert(trust>0 && b.lesson('study',x).trust<trust && a.lesson('study',x).trust===0);
+      check('Curiosité limitée et confiance individuelle après vérification des conseils',true);
+    }
     const episode=(action,reward,k)=>({action,reward,x:[1,0,0,0,0,0],trace:[[k,1]]});
     mind.memory=[episode('study',.9,0),episode('study',-.8,0),episode('walk',.7,12),
       episode('eat',.6,2),episode('build',.5,3),episode('computer',.01,4)];
