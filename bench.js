@@ -24,8 +24,9 @@ console.log('  NeuroCore v' + NeuroCore.VERSION + ' — Suite de benchmarks d\'a
 console.log('  (Graines déterministes · Zéro rétropropagation · Zéro triche)');
 console.log('====================================================================\n');
 
-let allPassed = true;
+let allPassed = true, checksRun = 0;
 function check(name, cond, detail) {
+  checksRun++;
   const status = cond ? 'PASS' : 'FAIL';
   if (!cond) allPassed = false;
   console.log('  [' + status + '] ' + name + (detail ? ' — ' + detail : ''));
@@ -3753,7 +3754,39 @@ test7().then(async () => {
     check('Journal personnel : rappel, correction, limites, effacement et migration', true);
   }
   console.log('====================================================================');
-  console.log('  RÉSULTAT GLOBAL : ' + (allPassed ? 'TOUS LES BENCHMARKS RÉUSSIS (80/80)' : 'CERTAINS TESTS ONT ÉCHOUÉ'));
+  {
+    const e=new NeuroCoreEngine(),[mind,nova]=e.island.minds;
+    const episode=(action,reward,k)=>({action,reward,x:[1,0,0,0,0,0],trace:[[k,1]]});
+    mind.memory=[episode('study',.9,0),episode('study',-.8,0),episode('walk',.7,12),
+      episode('eat',.6,2),episode('build',.5,3),episode('computer',.01,4)];
+    const sleep=mind.predict([{action:'sleep',drive:1,site:0}],[1,0,1,1,0,0]);
+    mind.finish(sleep,{energy:.3},0,true);
+    assert.strictEqual(mind.sleepUpdates,3);
+    assert.strictEqual(mind.lastSleep.action,'study');
+    assert(mind.lastSleep.after<mind.lastSleep.before);
+    assert(mind.contextWeights[4][0]<0 && mind.contextWeights[4][12]===0);
+    assert(mind.contextWeights[0][12]>0 && mind.contextWeights[6][3]===0);
+    assert.strictEqual(nova.learnedLinks,0);
+    check('Sommeil · priorité aux erreurs, contexte actif et séparation des compagnons',true);
+    mind.finish(sleep,{energy:.4},.3,false);
+    assert.strictEqual(mind.sleepUpdates,3);
+    const copy=new mind.constructor(JSON.parse(JSON.stringify(mind)));
+    assert.deepStrictEqual(copy,mind);
+    const legacy=new mind.constructor({memory:[{action:'study',reward:.9},episode('walk',1,99)]});
+    legacy.replaySleep();
+    assert.strictEqual(legacy.learnedLinks,0);
+    check('Sommeil · restauration, anciennes traces et absence de double correction',true);
+    const trial=new mind.constructor();
+    const x=[1,.33,.5,0,0,0],tasks=[{action:'study',site:0,drive:.55},{action:'walk',site:1,drive:.55}];
+    const job=trial.predict(tasks,x);
+    const baseline=job.action;
+    trial.memory.push({...episode(baseline,-1,0),trace:job.activity.flatMap((v,k)=>v?[[k,v]]:[])});
+    trial.replaySleep();
+    trial.memory=[];
+    assert.notStrictEqual(trial.predict(tasks,x).action,baseline);
+    check('Sommeil · effet des seules connexions révisées sur un choix LIF à égalité',true);
+  }
+  console.log('  RÉSULTAT GLOBAL : ' + (allPassed ? 'TOUS LES BENCHMARKS RÉUSSIS (' + checksRun + '/' + checksRun + ')' : 'CERTAINS TESTS ONT ÉCHOUÉ'));
   console.log('====================================================================');
   process.exit(allPassed ? 0 : 1);
 }).catch((e) => {

@@ -22,7 +22,7 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
 
-  const VERSION = '1.38.0';
+  const VERSION = '1.39.0';
   function round4(v) { return typeof v === 'number' && Number.isFinite(v) ? Math.round(v * 10000) / 10000 : 0; }
 
   function clamp(v, lo, hi) {
@@ -7005,7 +7005,14 @@
       });
       this.memory=Array.isArray(o?.memory)?o.memory.slice(-islandMemoryLimit)
         .filter(m=>islandActions.includes(m?.action))
-        .map(m=>({action:m.action,x:vector(m.x,0,1),reward:num(m.reward,-1,1)})):[];
+        .map(m=>({action:m.action,x:vector(m.x,0,1),reward:num(m.reward,-1,1),
+          trace:this.cleanTrace(m.trace)})):[];
+      this.sleepUpdates=Math.floor(num(o?.sleepUpdates,0,1e12));
+      const last=o?.lastSleep;
+      this.lastSleep=islandActions.includes(last?.action)?{
+        action:last.action,before:num(last.before,0,2),after:num(last.after,0,2),
+        count:Math.floor(num(last.count,1,3))
+      }:null;
       this.spikes=Math.floor(num(o?.spikes,0,384));
       this.replays=Math.floor(num(o?.replays,0,1e9));
     }
@@ -7074,6 +7081,48 @@
       const {action,site}=options.reduce((a,b)=>score(b)>score(a)?b:a);
       return {action,site,x,activity,spikes,state:net.neurons.map(n=>[n.sfa,n.theta,n.avgRate])};
     }
+    // Traces compactes des impulsions réellement observées. Les anciennes
+    // sauvegardes ne permettent pas de reconstruire une activité absente.
+    cleanTrace(trace){
+      if(!Array.isArray(trace)||trace.length>contextCount)return [];
+      let previous=-1,total=0;
+      for(const pair of trace){
+        if(!Array.isArray(pair)||pair.length!==2)return [];
+        const [k,v]=pair;
+        if(!Number.isInteger(k)||k<=previous||k>=contextCount||!Number.isFinite(v)||v<=0||v>1)return [];
+        previous=k;
+        total+=v;
+      }
+      return Math.abs(total-1)<1e-6?trace.map(p=>p.slice()):[];
+    }
+    replaySleep(){
+      this.lastSleep=null;
+      const candidates=[],seen=new Set();
+      // Garder la dernière observation de chaque action dans un contexte donné.
+      for(const m of this.memory.slice(-48).reverse()){
+        if(!m.trace?.length||m.action==='sleep')continue;
+        const key=m.action+'/'+m.trace.map(p=>p[0]).join(',');
+        if(seen.has(key))continue;
+        seen.add(key);
+        const row=this.contextWeights[islandActions.indexOf(m.action)];
+        const residual=()=>m.reward-m.trace.reduce((s,[k,v])=>s+row[k]*v,0);
+        const error=residual();
+        if(Math.abs(error)>.05)candidates.push({m,row,residual,error});
+      }
+      const used=new Set();
+      for(const {m,row,residual,error} of candidates.sort((a,b)=>Math.abs(b.error)-Math.abs(a.error))){
+        if(used.has(m.action))continue;
+        const norm=m.trace.reduce((s,[k,v])=>s+v*v,0);
+        for(const [k,v] of m.trace)row[k]=clamp(row[k]+.12*error*v/norm,-1,1);
+        const after=Math.abs(residual());
+        if(after>=Math.abs(error))continue;
+        used.add(m.action);
+        this.sleepUpdates++;
+        if(!this.lastSleep)this.lastSleep={action:m.action,before:Math.abs(error),after,count:0};
+        this.lastSleep.count++;
+        if(used.size===3)break;
+      }
+    }
     reinforce(m,rate) {
       const row=this.weights[islandActions.indexOf(m.action)];
       m.x.forEach((v,k)=>{row[k]=clamp(row[k]+rate*m.reward*v,-.13,.13);});
@@ -7085,9 +7134,11 @@
       if(entering && this.memory.length){
         const salient=this.memory.reduce((a,b)=>Math.abs(a.reward)>Math.abs(b.reward)?a:b);
         this.reinforce(salient,.022);
+        this.replaySleep();
         this.replays++;
       }
-      const m={action:job.action,x:job.x,reward:clamp(reward,-1,1)};
+      const m={action:job.action,x:job.x,reward:clamp(reward,-1,1),
+        trace:job.activity.flatMap((v,k)=>v>0?[[k,v]]:[])};
       // Corriger uniquement les connexions actives de l’action exécutée.
       const row=this.contextWeights[islandActions.indexOf(m.action)];
       const error=m.reward-this.estimate(m.action,job.activity);
