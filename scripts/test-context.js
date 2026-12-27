@@ -1,0 +1,37 @@
+'use strict';
+const assert=require('node:assert/strict');
+const {NeuroCoreEngine}=require('../neurocore.js');
+const e=new NeuroCoreEngine({seed:2026}),w=e.island,g=e.gremlin,c=e.companion;
+const Language=w.language.constructor, language=new Language();
+const pair=['study','walk'];
+for(let t=0;t<3;t++)language.observe(pair,[0,0],null);
+const word=language.words[0], trace=k=>Array.from({length:24},(_,i)=>+(i===k));
+for(let t=0;t<40;t++){
+  const night=t%2;
+  language.adjust(word,0,4,trace(night?12:0),night?-.7:.7);
+}
+assert(language.forecast(word,0,4,trace(0)).used>.4);
+assert(language.forecast(word,0,4,trace(12)).used<-.4);
+assert.equal(language.forecast(word,1,4,trace(0)).used,0);
+assert.equal(language.forecast(word,0,4,trace(2)).used,0);
+assert.equal(language.checks[0].n,36);
+assert(language.checks[0].used<language.checks[0].base);
+const old=new Language({words:[{pair,count:5,scores:word.scores}]});
+assert.deepEqual(old.words[0].links,{});
+assert.deepEqual(new Language(JSON.parse(JSON.stringify(language))),language);
+for(let t=0;t<8;t++)language.adjust(word,0,4,trace(0),0);
+assert.equal(language.forecast(word,0,4,trace(0)).used,0);
+c.enabled=true;
+for(let t=0;t<1500;t++)w.step(g,c);
+const before=JSON.stringify(w);
+w.decisions(g,c);
+assert.equal(JSON.stringify(w),before);
+for(const b of w.language.checks)assert(b.n>100 && b.used<=b.base);
+console.log(w.language.diagnostics([g.name,c.name]));
+const copy=new NeuroCoreEngine({seed:5});
+copy.importBrain(e.exportBrain());
+assert.deepEqual(copy.island.language,w.language);
+w.beds=[null,null];w.rail.tickets=[null,null];g.hunger=.95;w.food=3;
+const meal=w.decisions(g,c)[0];
+assert.equal(meal.action,'eat');
+assert.equal(meal.sign,undefined);

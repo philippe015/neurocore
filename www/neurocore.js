@@ -22,7 +22,7 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
 
-  const VERSION = '1.51.0';
+  const VERSION = '1.52.0';
   function round4(v) { return typeof v === 'number' && Number.isFinite(v) ? Math.round(v * 10000) / 10000 : 0; }
 
   function clamp(v, lo, hi) {
@@ -7036,6 +7036,12 @@
   class PairLanguage {
     constructor(data){
       this.words=[];
+      this.checks=[0,1].map(i=>{
+        const b=data?.checks?.[i];
+        const n=Number.isSafeInteger(b?.n)?clamp(b.n,0,1e9):0;
+        const error=v=>Number.isFinite(v)?clamp(v,0,2*n):0;
+        return {n,base:error(b?.base),used:error(b?.used)};
+      });
       const known=new Set();
       for(const item of Array.isArray(data?.words)?data.words.slice(0,64):[]){
         if(!Array.isArray(item?.pair)||item.pair.length!==2||
@@ -7046,7 +7052,14 @@
           const v=item.scores?.[i]?.[j];
           return Number.isFinite(v)?clamp(v,-1,1):0;
         }));
-        this.words.push({pair:item.pair.slice(),count:n(item.count),errors:n(item.errors),scores});
+        const links={};
+        // Un indice par destinataire et action, seulement pour les réponses observées.
+        for(let id=0;id<16;id++){
+          const r=item.links?.[id];
+          if(!Array.isArray(r)||r.length!==2+2*contextCount||!r.every(Number.isFinite))continue;
+          links[id]=r.map((v,k)=>k===0||k>=2+contextCount?clamp(v,0,1e9):clamp(v,-1,1));
+        }
+        this.words.push({pair:item.pair.slice(),count:n(item.count),errors:n(item.errors),scores,links});
       }
     }
     lookup(minds,turn){
@@ -7054,10 +7067,50 @@
       const index=this.words.findIndex(w=>w.count>=3&&w.pair.every((a,i)=>a===minds[i].packet.action));
       return index<0?null:{code:'D'+(index+1),word:this.words[index]};
     }
-    observe(pair,rewards,previous){
+    // [essais, avantage récent, 24 poids, 24 masses d’activité].
+    forecast(word,i,k,activity){
+      const base=word.scores[i][k], row=word.links[i*8+k];
+      if(!row)return {base,local:base,used:base};
+      let local=base;
+      for(let j=0;j<contextCount;j++){
+        if(!activity[j])continue;
+        const mass=row[2+contextCount+j];
+        local+=activity[j]*Math.min(1,mass/3)*(row[j+2]-base);
+      }
+      // Pendant le rodage ou en cas d’erreurs répétées, garder le bilan général.
+      const mix=row[0]<4?0:clamp(row[1]*12,0,.85);
+      return {base,local,used:base+mix*(local-base)};
+    }
+    adjust(word,i,k,activity,target){
+      if(!activity.some(v=>v>0))return;
+      const f=this.forecast(word,i,k,activity);
+      const row=word.links[8*i+k]??=Array(2+2*contextCount).fill(0);
+      const advantage=Math.abs(target-f.base)-Math.abs(target-f.local);
+      const b=this.checks[i];
+      if(row[0]>=4 && b.n<1e9){
+        b.n++;
+        b.base+=Math.abs(target-f.base);
+        b.used+=Math.abs(target-f.used);
+      }
+      row[0]=Math.min(1e9,row[0]+1);
+      const rate=advantage < -.12 ? .25 : .12;
+      row[1]=clamp(row[1]+rate*(advantage-row[1]),-1,1);
+      activity.forEach((v,j)=>{
+        if(!v)return;
+        const m=2+contextCount+j;
+        row[m]=Math.min(1e9,row[m]+v);
+        row[2+j]+=v/Math.min(6,row[m])*(target-row[2+j]);
+      });
+    }
+    diagnostics(names){
+      return this.checks.map((b,i)=>names[i]+' · '+(b.n?
+        b.n+' prévisions · erreur moyenne '+(b.used/b.n).toFixed(3).replace('.',',')+
+        ' (sans contexte '+(b.base/b.n).toFixed(3).replace('.',',')+')':'Observation des réponses en cours')).join('\n');
+    }
+    observe(pair,rewards,previous,jobs){
       let entry=this.words.find(w=>w.pair.every((a,i)=>pair[i]===a));
       if(!entry){
-        entry={pair:pair.slice(),count:0,errors:0,scores:[0,1].map(()=>islandActions.map(()=>0))};
+        entry={pair:pair.slice(),count:0,errors:0,links:{},scores:[0,1].map(()=>islandActions.map(()=>0))};
         this.words.push(entry);
       }
       entry.count=Math.min(1e9,entry.count+1);
@@ -7068,6 +7121,8 @@
       pair.forEach((a,i)=>{
         const k=islandActions.indexOf(a);
         const target=.5*rewards[i]+.5*Math.min(...rewards);
+        if(jobs?.[i].sign===previous.code && jobs?.[i]?.activity)
+          this.adjust(word,i,k,jobs[i].activity,target);
         word.scores[i][k]+=.3*(target-word.scores[i][k]);
       });
     }
@@ -7362,7 +7417,7 @@
         (r?.samples.length?'\nErreur absolue récente · '+fmt(r.error)+' · '+
           (r.cautious?'prudence · influence réduite à 20 %':r.samples.length<5?'en observation':'influence ajustée'):'');
     }
-    predict(options,x,packet=null) {
+    predict(options,x,packet=null,context=null) {
       // Une trame de douze pas. Les urgences et tâches imposées ignorent le canal.
       const source=packet && options.length>1 ? islandActions.indexOf(packet.action) : -1;
       const strength=source<0?0:packet.reward*(.5+.5*packet.bits.toString(2).replace(/0/g,'').length/12);
@@ -7411,6 +7466,10 @@
           for(const task of options){
             const j=islandActions.indexOf(task.action);
             inputs[j]+=this.estimate(task.action,activity)*.14;
+            if(context && options.length>1){
+              const f=context.language.forecast(context.word,context.i,j,activity);
+              inputs[j]+=clamp(.09*(f.used-f.base),-.06,.06);
+            }
             if(options.length>1)inputs[j]+=this.futureDrive(task.action,activity);
           }
         }
@@ -8698,7 +8757,8 @@
           task.drive+=.09*sign.word.scores[i][islandActions.indexOf(task.action)];
         }
         jobs[i]=this.minds[i].predict(options,[1,hungry,tired,+night,this.ripe/6,+!!this.project],
-          active && packet?.turn===this.turn ? packet : null);
+          active && packet?.turn===this.turn ? packet : null,
+          sign?{language:this.language,word:sign.word,i}:null);
         const job=jobs[i];
         if(sign)job.sign=sign.code;
         const selected=plans.find(p=>p.steps[0]===job.action);
@@ -8839,7 +8899,7 @@
       // Échange après les deux décisions, sans fuite du résultat futur.
       if(jobs.every(j=>j.site!==null && j.action!=='sleep')){
         const previous=this.language.lookup(this.minds,this.turn-1);
-        this.language.observe(jobs.map(j=>j.action),this.minds.map(m=>m.memory[m.memory.length-1].reward),previous);
+        this.language.observe(jobs.map(j=>j.action),this.minds.map(m=>m.memory[m.memory.length-1].reward),previous,jobs);
         for(let i=0;i<2;i++){
           const history=this.minds[1-i].memory;
           const own=this.minds[i].memory;

@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover">
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 64 64%27%3E%3Crect width=%2764%27 height=%2764%27 rx=%2714%27 fill=%27%230b0f14%27/%3E%3Crect x=%273%27 y=%273%27 width=%2758%27 height=%2758%27 rx=%2712%27 fill=%27none%27 stroke=%27%2338bdf8%27 stroke-width=%274%27/%3E%3Ctext x=%2732%27 y=%2741%27 font-family=%27monospace%27 font-size=%2724%27 font-weight=%27bold%27 fill=%27%2338bdf8%27 text-anchor=%27middle%27%3ENC%3C/text%3E%3C/svg%3E">
-<title>NeuroCore v1.51.0 — Banc d'auto-apprentissage SNN</title>
+<title>NeuroCore v1.52.0 — Banc d'auto-apprentissage SNN</title>
 <style>
   :root {
     --bg: #0b0f14;
@@ -1254,8 +1254,8 @@
       <div class="brand">
         <div class="brand-mark">NC</div>
         <div>
-          <h1>NeuroCore <span class="badge accent">SNN v1.51.0</span></h1>
-          <div class="brand-sub">SNN v1.51.0 · Vision et lexique partagé</div>
+          <h1>NeuroCore <span class="badge accent">SNN v1.52.0</span></h1>
+          <div class="brand-sub">SNN v1.52.0 · Dialogue en contexte</div>
         </div>
       </div>
       <div class="actions">
@@ -1444,6 +1444,10 @@
                 <strong>Lexique partagé</strong>
                 <div id="duoWords" style="white-space:pre-line;color:#81f5db;margin:8px 0"></div>
                 <small>Un signe D apparaît après trois tours avec la même paire de gestes. Le premier geste appartient au premier compagnon. Le retour des deux partenaires au tour suivant favorise ou freine leurs réponses futures. Les erreurs communes comptent les doubles bilans négatifs après un signe.</small>
+                <details><summary>Prévisions de GIZEMO et Nova</summary>
+                  <div id="duoForecast" style="white-space:pre-line;color:#81f5db;margin:8px 0"></div>
+                  <small>Chaque compagnon compare son bilan prévu au résultat obtenu après un signe. Après quatre essais pour la même réponse, la faim, la fatigue et le moment de la journée peuvent ajuster la prévision. Une erreur plus faible indique une prévision plus proche du résultat. La valeur entre parenthèses utilise le signe seul.</small>
+                </details>
                 <details><summary>Consulter les signes appris</summary><div id="duoList" style="white-space:pre-line"></div></details>
                 <small>De gauche à droite, 1 indique une impulsion du neurone choisi et 0 un silence. Le bilan va de −1 à +1. Au tour suivant, chaque compagnon peut tenir compte du signal si plusieurs actions sont possibles. Son propre bilan ajuste la connexion utilisée.</small>
               </details>
@@ -4760,6 +4764,7 @@ brain.importBrain(sauvegarde);</pre>
     const verbs={computer:'Ordinateur',walk:'Explore',gather:'Collecte',eat:'Va manger',harvest:'Va récolter',sleep:'Rentre dormir',study:'Va étudier',build:'Construit',off:'Au repos'};
     const signals=['Exploration','Repas','Repos','Récolte','Étude','Collecte','Construction','Ordinateur'];
     const names=[g.name,c.name];
+    $('duoForecast').textContent=w.language.diagnostics(names);
     $('duoWords').textContent=w.language.report(w.minds,w.turn,signals);
     const actions=['walk','eat','sleep','harvest','study','gather','build','computer'];
     $('duoList').textContent=w.language.words.map((word,k)=>{
