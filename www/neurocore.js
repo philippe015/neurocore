@@ -22,7 +22,7 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
 
-  const VERSION = '1.50.0';
+  const VERSION = '1.51.0';
   function round4(v) { return typeof v === 'number' && Number.isFinite(v) ? Math.round(v * 10000) / 10000 : 0; }
 
   function clamp(v, lo, hi) {
@@ -2025,6 +2025,7 @@
 
       this.clusterLabels = new Array(this.numClusters).fill('');
       this.clusterWins = new Array(this.numClusters).fill(0);
+      this.templates = Array(this.numClusters).fill(null);
       this.lastWinner = -1;
       this.lastGrid = null;
       this.patternsSeen = 0;
@@ -2034,6 +2035,18 @@
       this.net.resetActivity();
       const N = this.net.neurons.length;
       const spikeCounts = new Int32Array(this.numClusters);
+      // Mémoire visuelle sans étiquettes. Un motif nouveau peut recruter
+      // un groupe libre. Seule une ressemblance nette facilite le rappel.
+      const pixels=Array.from({length:this.inputCount},(_,k)=>clamp(Number(grid[k])||0,0,1));
+      const norm=Math.hypot(...pixels);
+      const similarity=this.templates.map(a=>a && norm ?
+        a.reduce((sum,v,k)=>sum+v*pixels[k],0)/(norm*Math.hypot(...a)||1):0);
+      const peak=Math.max(...similarity);
+      const best=similarity.indexOf(peak);
+      const free=this.clusterWins.findIndex((n,k)=>!n&&!this.clusterLabels[k]);
+      const recruit=learn && norm>0 && peak<.64 && free>=0 && this.templates.some(Boolean);
+      const focus=recruit?free:peak>=.64?best:-1;
+
 
       // Biais homéostatique de nouveauté en apprentissage : évite l'effondrement sur un seul cluster
       let meanWins = 0;
@@ -2059,6 +2072,12 @@
             } else if (this.clusterWins[c] === 0 && meanWins > 0) {
               ext[this.clusterIds[c]] += 0.06;
             }
+          }
+        }
+        if(focus>=0){
+          for(let c=0;c<this.numClusters;c++){
+            const gap=recruit?1:Math.min(1,4*(peak-similarity[c]));
+            ext[this.clusterIds[c]]+=c===focus ? .24 : -.50*gap;
           }
         }
         const fired = this.net.step(ext, { learn, structural: false });
@@ -2135,6 +2154,11 @@
       }
       this.net.captureTaggedSynapses(0.50);
 
+      const k=res.clusterId;
+      const old=this.templates[k];
+      const rate=old?1/Math.min(12,1+this.clusterWins[k]):1;
+      if(grid.some(v=>v>.05))this.templates[k]=Array.from({length:this.inputCount},(_,i)=>
+        (1-rate)*(old?.[i]||0)+rate*clamp(Number(grid[i])||0,0,1));
       this.clusterWins[res.clusterId]++;
       this.lastWinner = res.clusterId;
       this.lastGrid = Array.from(grid);
@@ -2189,6 +2213,8 @@
         }
       }
       if (reward < 0) {
+        if(this.templates[cid])this.templates[cid]=this.templates[cid].map((v,i)=>
+          v*(1-.5*clamp(this.lastGrid[i]||0,0,1)));
         // Élève le seuil homéostatique du neurone pénalisé pour laisser un autre cluster répondre
         this.net.neurons[nid].theta = Math.min(this.net.thetaMax, this.net.neurons[nid].theta + 0.35);
       }
@@ -2232,6 +2258,12 @@
         inhibId: this.inhibId,
         clusterLabels: this.clusterLabels.slice(),
         clusterWins: this.clusterWins.slice(),
+        templates: Object.fromEntries(this.templates.flatMap((a,i)=>{
+          if(!a)return [];
+          // Les grilles binaires tiennent dans 36 chiffres hexadécimaux.
+          const compact=a.every(v=>v===0||v===1) && a.length%4===0;
+          return [[i,compact?a.join('').replace(/.{4}/g,b=>parseInt(b,2).toString(16)):a.slice()]];
+        })),
         lastWinner: this.lastWinner,
         patternsSeen: this.patternsSeen,
         net: this.net.toJSON()
@@ -2250,6 +2282,12 @@
       pl.inhibId = data.inhibId;
       pl.clusterLabels = (data.clusterLabels || []).slice();
       pl.clusterWins = (data.clusterWins || []).slice();
+      pl.templates=pl.templates.map((_,i)=>{
+        const a=data.templates?.[i];
+        if(typeof a==='string'&&a.length*4===pl.inputCount&&/^[0-9a-f]+$/.test(a))
+          return Array.from(a.replace(/./g,d=>parseInt(d,16).toString(2).padStart(4,'0')),Number);
+        return Array.isArray(a)&&a.length===pl.inputCount&&a.every(v=>Number.isFinite(v)&&v>=0&&v<=1)?a.slice():null;
+      });
       pl.lastWinner = data.lastWinner !== undefined ? data.lastWinner : -1;
       pl.patternsSeen = data.patternsSeen || 0;
       return pl;
@@ -6993,6 +7031,57 @@
   // Quatre préférences de faim × trois de fatigue × jour/nuit.
   const contextCount=24;
   const sequenceActions=['walk','study','gather','harvest','build'];
+  // Un signe désigne une paire ordonnée de gestes simultanés.
+  // Sa signification est acquise dans l'ordre des rencontres du duo.
+  class PairLanguage {
+    constructor(data){
+      this.words=[];
+      const known=new Set();
+      for(const item of Array.isArray(data?.words)?data.words.slice(0,64):[]){
+        if(!Array.isArray(item?.pair)||item.pair.length!==2||
+           !item.pair.every(a=>islandActions.includes(a))||known.has(item.pair.join('/')))continue;
+        known.add(item.pair.join('/'));
+        const n=v=>Number.isInteger(v)?clamp(v,0,1e9):0;
+        const scores=[0,1].map(i=>islandActions.map((_,j)=>{
+          const v=item.scores?.[i]?.[j];
+          return Number.isFinite(v)?clamp(v,-1,1):0;
+        }));
+        this.words.push({pair:item.pair.slice(),count:n(item.count),errors:n(item.errors),scores});
+      }
+    }
+    lookup(minds,turn){
+      if(!minds.every(m=>m.packet?.turn===turn))return null;
+      const index=this.words.findIndex(w=>w.count>=3&&w.pair.every((a,i)=>a===minds[i].packet.action));
+      return index<0?null:{code:'D'+(index+1),word:this.words[index]};
+    }
+    observe(pair,rewards,previous){
+      let entry=this.words.find(w=>w.pair.every((a,i)=>pair[i]===a));
+      if(!entry){
+        entry={pair:pair.slice(),count:0,errors:0,scores:[0,1].map(()=>islandActions.map(()=>0))};
+        this.words.push(entry);
+      }
+      entry.count=Math.min(1e9,entry.count+1);
+      if(!previous)return;
+      // Une mauvaise issue pour les deux pénalise les deux réponses.
+      const word=previous.word;
+      if(rewards.every(r=>r<0))word.errors=Math.min(1e9,word.errors+1);
+      pair.forEach((a,i)=>{
+        const k=islandActions.indexOf(a);
+        const target=.5*rewards[i]+.5*Math.min(...rewards);
+        word.scores[i][k]+=.3*(target-word.scores[i][k]);
+      });
+    }
+    report(minds,turn,labels){
+      const sign=this.lookup(minds,turn);
+      const total=this.words.filter(w=>w.count>=3).length;
+      const errors=this.words.reduce((s,w)=>s+w.errors,0);
+      const title=total+' signes appris · '+errors+' erreurs communes';
+      if(!sign)return title;
+      const w=sign.word;
+      return title+'\n'+sign.code+' · '+w.pair.map(a=>labels[islandActions.indexOf(a)]).join(' + ')+
+        ' · '+w.count+' observations';
+    }
+  }
   class IslandMind {
     constructor(o={}) {
       const num=(v,a,b)=>Number.isFinite(v)?clamp(v,a,b):0;
@@ -7663,6 +7752,7 @@
       this.turn=int(o.turn);
       this.awayEnabled=o.awayEnabled!==false;
       this.awaySince=this.awayEnabled && Number.isSafeInteger(o.awaySince) && o.awaySince>0 ? o.awaySince : 0;
+      this.language=new PairLanguage(o.language);
       this.minds=[0,1].map(i=>new IslandMind(o.minds?.[i]));
       this.profiles=[0,1].map(i=>new IslandProfile(i,o.profiles?.[i]));
       this.wood=int(o.wood);
@@ -7907,6 +7997,7 @@
       if(!this.planning.done && !this.planning.active && !this.planning.changes)delete saved.planning;
       if(this.awayEnabled)delete saved.awayEnabled;
       if(!this.awaySince)delete saved.awaySince;
+      if(!this.language.words.length)delete saved.language;
       if(!this.turn)delete saved.minds;
       if(!this.profiles.some(p=>p.steps||p.events.length))delete saved.profiles;
       if(!this.library.length) delete saved.library;
@@ -8602,9 +8693,14 @@
         }
         const packet=this.minds[1-i].packet;
         const active=c.enabled && !g.sleeping && this.beds.every(b=>b===null) && !this.rail.tickets.some(Boolean);
+        const sign=active && options.length>1 ? this.language.lookup(this.minds,this.turn) : null;
+        if(sign)for(const task of options){
+          task.drive+=.09*sign.word.scores[i][islandActions.indexOf(task.action)];
+        }
         jobs[i]=this.minds[i].predict(options,[1,hungry,tired,+night,this.ripe/6,+!!this.project],
           active && packet?.turn===this.turn ? packet : null);
         const job=jobs[i];
+        if(sign)job.sign=sign.code;
         const selected=plans.find(p=>p.steps[0]===job.action);
         if(selected)job.routes=[selected,plans.find(p=>p!==selected)].map(p=>p.steps);
         job.turn=this.turn+1;
@@ -8628,6 +8724,7 @@
         }
         const chosen=options.find(t=>t.action===job.action);
         job.socialTrial=options.length>1 && Math.abs(chosen.advice.social)>.005;
+        if(job.sign)job.cause+=' · signe partagé '+job.sign;
         if(job.socialTrial)job.cause+=' · influence observée '+(chosen.advice.social>0?'+':'')+chosen.advice.social.toFixed(3);
         if(letter?.i===i && job.action==='computer'){
           job.letter=letter.m;
@@ -8741,6 +8838,8 @@
       }
       // Échange après les deux décisions, sans fuite du résultat futur.
       if(jobs.every(j=>j.site!==null && j.action!=='sleep')){
+        const previous=this.language.lookup(this.minds,this.turn-1);
+        this.language.observe(jobs.map(j=>j.action),this.minds.map(m=>m.memory[m.memory.length-1].reward),previous);
         for(let i=0;i<2;i++){
           const history=this.minds[1-i].memory;
           const own=this.minds[i].memory;
