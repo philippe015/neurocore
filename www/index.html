@@ -1189,7 +1189,7 @@
 #selfIdentity{color:#86f4d8;margin-top:8px}
 #islandMinds,#islandScience{border-left:3px solid #a78bfa;padding:3px 8px;margin:9px 0;font-size:13px;color:#c4b5fd;white-space:pre-line}
 #pcPanel{background:#101f36;color:#d9ebfc;border:1px solid #347283;border-radius:12px;padding:10px;margin:8px 0;overflow-wrap:anywhere}
-#islandPanel #mailOpen{width:100%;background:#123e4a;color:#98fff0;border-color:#308579}
+#islandPanel #mailOpen{box-sizing:border-box;width:100%;background:#123e4a;color:#98fff0;border-color:#308579}
 #mailBox{padding:10px;background:#09192b;border-radius:12px;margin:8px 0 16px;min-width:0}
 #mailList{max-height:36vh;overflow:auto;overscroll-behavior:contain;margin:10px 0}
 #mailList article{width:fit-content;max-width:92%;padding:8px 11px;margin:7px 0;border-radius:12px;background:#153e44;white-space:pre-wrap;overflow-wrap:anywhere}
@@ -1221,7 +1221,7 @@
 #islandPanel.isleFull .isleGrid{display:block;padding:0 0 24px;max-width:1080px;margin:auto}
 #islandPanel.isleFull #islandMap{width:min(100%,calc(125vh - 110px));width:min(100%,calc(125dvh - 110px));margin:0 auto 8px;border-radius:0}
 #islandPanel.isleFull .isleGrid>div+div,#islandPanel.isleFull .isleGrid>div:first-child> :not(#islandMap){margin-inline:10px}
-#islandPanel.isleFull #islandBar{width:calc(100% - 20px)}
+#islandPanel.isleFull #islandBar,#islandPanel.isleFull #mailOpen{width:calc(100% - 20px)}
 #islandPanel.isleFull #islandStock{text-align:center;padding:4px 0}
 #islandPanel.isleFull :is(#pcPanel,#islandSelect){scroll-margin-top:62px}
 @media(max-width:410px){#islandPanel .isleHeader button{font-size:13px;padding:5px 6px}#islandTitle{font-size:13px}}
