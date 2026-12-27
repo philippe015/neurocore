@@ -133,6 +133,7 @@
       return names[i]+' → '+names[1-i]+' · A'+symbol+' · '+short[symbol]+' · '+bits+' · Bilan '+fmt(packet.reward);
     }).join('\n');
     const lex=w.language;
+    $('labForecast').textContent=lex.diagnostics(names);
     const examples=lex.words.map((item,i)=>item.count<3?'':'D'+(i+1)+' · '+
       item.pair.map(a=>short[actions.indexOf(a)]).join(' + ')).filter(Boolean);
     $('labWords').textContent=lex.report(w.minds,w.turn,short)+
@@ -176,11 +177,13 @@
     run();autoTimer=setInterval(()=>run(),5000);
   };
   document.addEventListener('visibilitychange',()=>{if(document.hidden)pause();});
-  $('labLearn').onclick=()=>{
+  function advance(turns){
     pause();
-    for(let i=0;i<29;i++)engine.island.step(engine.gremlin,engine.companion);
+    for(let i=1;i<turns;i++)engine.island.step(engine.gremlin,engine.companion);
     run();
   };
+  $('labLearn').onclick=()=>advance(30);
+  $('labLong').onclick=()=>advance(300);
   const N=window.NeuroCore;
   const rng=new N.SeededRNG(12), palette=new Map();
   const buttons=Array.from(lab.querySelectorAll('[data-shape]'));

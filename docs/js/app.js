@@ -81,6 +81,7 @@
   });
 
   const versions = {
+    "v1.52.0": "Pour un même signe, GIZEMO et Nova peuvent choisir différemment selon leur faim, leur fatigue et le moment de la journée. Chacun mesure si ces indices améliorent ses prévisions.",
     "v1.51.0": "Les compagnons créent des signes pour leurs gestes répétés et apprennent de leurs résultats communs. Le réseau visuel mémorise des motifs pour reconnaître des variantes bruitées.",
     "v1.50.0": "GIZEMO et Nova échangent leurs décisions, leurs impulsions et le résultat obtenu. Chaque compagnon apprend à pondérer les signaux reçus selon ses propres résultats.",
     "v1.49.0": "GIZEMO et Nova choisissent eux-mêmes leur destination. Touchez une gare pour voir qui part, où et pourquoi. Les billets déjà réservés restent valables.",

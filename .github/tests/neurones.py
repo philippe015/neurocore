@@ -49,6 +49,9 @@ with sync_playwright() as pw:
     page.tap("#labLearn")
     assert page.inner_text("#labContext").startswith("Tour 31 ")
     assert "Exemples du duo" in page.inner_text("#labWords")
+    page.tap("#labLong")
+    assert page.inner_text("#labContext").startswith("Tour 331 ")
+    assert page.inner_text("#labForecast").count("erreur moyenne")==2
     page.tap('#nouveautes a[href="#vision151"]')
     assert page.locator("#vision151").evaluate("el=>el.open")
     page.tap('[data-shape="+"]')
