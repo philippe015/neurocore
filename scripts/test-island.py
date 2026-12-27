@@ -8,6 +8,13 @@ with sync_playwright() as pw:
  p.on('pageerror',lambda e: errors.append(str(e)))
  p.goto(pathlib.Path("www/index.html").resolve().as_uri())
  p.click('#openIsland')
+ p.click('#mailOpen')
+ assert p.is_visible('#mailBox')
+ p.fill('#mailText','Bonjour, qui es-tu ?')
+ p.press('#mailText','Enter')
+ assert p.locator('#mailList .mine').count()==1
+ assert p.input_value('#pcInput')==''
+ assert not p.is_checked('#pcAuto')
  assert p.is_checked('#islandAway')
  assert '/512' not in p.locator('#islandMinds').text_content() or 'Souvenirs' in p.locator('#islandMinds').text_content()
  p.evaluate("""() => {
@@ -17,6 +24,14 @@ with sync_playwright() as pw:
    window.dispatchEvent(new Event('pageshow'));
  }""")
  assert '6 tours' in p.locator('#islandReport').text_content()
+ assert p.locator('#mailList .nova').count()==1
+ assert p.locator('#mailList .gizemo').count()==1
+ assert 'Je suis Nova' in p.inner_text('#mailList')
+ p.select_option('#mailTo','2')
+ p.fill('#mailText','<img src=x> Raconte ton projet')
+ p.click('#mailSend')
+ assert p.locator('#mailList img').count()==0
+ p.click('#pcPanel summary')
  assert '/512' in p.locator('#islandMinds').text_content()
  p.evaluate("""() => {
    const now = Date.now.bind(Date);

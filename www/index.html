@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover">
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 64 64%27%3E%3Crect width=%2764%27 height=%2764%27 rx=%2714%27 fill=%27%230b0f14%27/%3E%3Crect x=%273%27 y=%273%27 width=%2758%27 height=%2758%27 rx=%2712%27 fill=%27none%27 stroke=%27%2338bdf8%27 stroke-width=%274%27/%3E%3Ctext x=%2732%27 y=%2741%27 font-family=%27monospace%27 font-size=%2724%27 font-weight=%27bold%27 fill=%27%2338bdf8%27 text-anchor=%27middle%27%3ENC%3C/text%3E%3C/svg%3E">
-<title>NeuroCore v1.36.0 — Banc d'auto-apprentissage SNN</title>
+<title>NeuroCore v1.37.0 — Banc d'auto-apprentissage SNN</title>
 <style>
   :root {
     --bg: #0b0f14;
@@ -1189,6 +1189,18 @@
 #selfIdentity{color:#86f4d8;margin-top:8px}
 #islandMinds,#islandScience{border-left:3px solid #a78bfa;padding:3px 8px;margin:9px 0;font-size:13px;color:#c4b5fd;white-space:pre-line}
 #pcPanel{background:#101f36;color:#d9ebfc;border:1px solid #347283;border-radius:12px;padding:10px;margin:8px 0;overflow-wrap:anywhere}
+#islandPanel #mailOpen{width:100%;background:#123e4a;color:#98fff0;border-color:#308579}
+#mailBox{padding:10px;background:#09192b;border-radius:12px;margin:8px 0 16px;min-width:0}
+#mailList{max-height:36vh;overflow:auto;overscroll-behavior:contain;margin:10px 0}
+#mailList article{width:fit-content;max-width:92%;padding:8px 11px;margin:7px 0;border-radius:12px;background:#153e44;white-space:pre-wrap;overflow-wrap:anywhere}
+#mailList .mine{background:#1f3861;margin-left:auto}
+#mailList .nova{background:#352958}
+#mailList small{display:block;color:#a3f6ec;font-size:12px;margin-bottom:4px}
+#mailList .nova small{color:#f0ccff}
+#mailList .waiting{font-size:13px;color:#ffdc93;margin:6px 0}
+#mailBox #mailText{background:#112740;color:#fff;border-radius:9px;border:1px solid #408695}
+#mailBox #mailSend{background:#116458;color:white}
+#mailInfo{font-size:13px;color:#a5e8ff}
 #pcPanel summary{font-weight:bold;min-height:28px}
 #pcPanel input[type=text],#pcPanel input[type=search]{box-sizing:border-box;width:100%;margin:9px 0;padding:10px;font-size:16px}
 #pcStatus,#pcPanel a{color:#7df3db}
@@ -1225,8 +1237,8 @@
       <div class="brand">
         <div class="brand-mark">NC</div>
         <div>
-          <h1>NeuroCore <span class="badge accent">SNN v1.36.0</span></h1>
-          <div class="brand-sub">SNN v1.36.0 · Vue sur le Village</div>
+          <h1>NeuroCore <span class="badge accent">SNN v1.37.0</span></h1>
+          <div class="brand-sub">SNN v1.37.0 · Messages de l’île</div>
         </div>
       </div>
       <div class="actions">
@@ -1328,6 +1340,7 @@
                 <button type="button" id="zoneNext" aria-label="Secteur suivant">▶</button>
               </div>
               <div id="zoneInfo"></div>
+              <button type="button" id="mailOpen" aria-controls="pcPanel">✉ Chat de l’île</button>
               <details id="legacyPanel" hidden>
                 <summary id="legacyTitle">Anciennes constructions</summary>
                 <p>Les anciens bâtiments extérieurs et leurs styles sont conservés dans cette sauvegarde. Vous pouvez les réactiver ou les archiver à nouveau. Aucun nouveau chantier ne sera lancé hors du Village.</p>
@@ -1345,6 +1358,16 @@
               <div id="islandSkills"></div>
               <details id="pcPanel">
                 <summary>💻 Ordinateur · <span id="pcCount">Internet</span></summary>
+                <section id="mailBox" aria-label="Chat de l’île">
+                  <strong>✉ Chat de l’île</strong>
+                  <div id="mailList" aria-label="Conversation"></div>
+                  <label>Écrire à <select id="mailTo"><option value="3">Tous les deux</option><option value="1">GIZEMO</option><option value="2">Nova</option></select></label>
+                  <input type="text" id="mailText" placeholder="Comment vas-tu ?" maxlength="400" aria-label="Message pour les compagnons" enterkeyhint="send">
+                  <div class="isleTop"><button type="button" id="mailSend">Envoyer</button><button type="button" id="mailClear">Effacer le chat</button></div>
+                  <p id="mailInfo" role="status"></p>
+                  <small>Réponses locales sur leur vie, leurs projets et leurs lectures. Essayez « Retiens que j’aime les étoiles », puis « Rappelle-moi ma note ». Les 60 derniers échanges sont conservés dans la sauvegarde. Le chat ne lance aucune recherche Internet.</small>
+                </section>
+                <strong>Recherche Internet</strong>
                 <p>Les sujets du village sont recherchés sur Wikipédia en français et, si possible, dans une référence externe. Vous pouvez aussi saisir une adresse Web publique. Les extraits sont à vérifier auprès des sources.</p>
                 <label><input id="pcAuto" type="checkbox"> Recherches autonomes sur Internet</label>
                 <p>Une recherche par minute au maximum tant que l’île est ouverte. Les sujets viennent du village ou de lectures publiques. Le journal personnel ne sert pas à formuler les recherches.</p>
@@ -4222,6 +4245,10 @@ brain.importBrain(sauvegarde);</pre>
     poly('#c4def5',278,241,322,241,329,249,271,249);
     line(280,245,320,245,'#466082',3);
     oval(324,229,2,2,terminalRequest?'#ffd36a':'#5eead4');
+    if(w.mail.some(m=>w.pendingMail(m))){
+      ctx.fillStyle='#ffdf88';ctx.fillRect(314,182,28,19);
+      line(314,182,328,193,'#522e25',2);line(328,193,342,182,'#522e25',2);
+    }
     }else{
       // Pas de terminal, de chemins ni de socles de chantier dans la nature.
       if(zone===2 || zone===4){
@@ -4353,6 +4380,7 @@ brain.importBrain(sauvegarde);</pre>
   }
   function scheduleComputer() {
     const w=engine.island;
+    if(w.mailReader(engine.gremlin,engine.companion))return;
     if(!$('pcAuto').checked || terminalRequest || islandPaused || document.hidden || Date.now()<terminalDue)return;
     for(const i of [nextReader,1-nextReader]){
       if(i?!engine.companion.enabled:engine.gremlin.sleeping)continue;
@@ -4381,7 +4409,7 @@ brain.importBrain(sauvegarde);</pre>
   };
   $('pcInput').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();$('pcSearch').click();}};
   $('pcStop').onclick=stopComputer;
-  $('pcPanel').ontoggle=()=>{if($('pcPanel').open)showLibrary();};
+  $('pcPanel').ontoggle=()=>{if($('pcPanel').open){showLibrary();showMail(true);}};
   $('pcFilter').oninput=showLibrary;
   document.addEventListener('visibilitychange',()=>{if(document.hidden)stopComputer();});
   let islandTime=0, islandProgress=0, islandSelected=0, islandOwner=null, islandPaused=false;
@@ -4428,7 +4456,62 @@ brain.importBrain(sauvegarde);</pre>
     $('selfStory').scrollTop=0;showSelf();
   };
   $('selfPanel').ontoggle=()=>{if($('selfPanel').open)showSelf();};
+  let displayedMail='';
+  function showMail(force=false){
+    const w=engine.island,g=engine.gremlin,c=engine.companion;
+    const names=[g.name,c.name],to=$('mailTo');
+    names.forEach((name,i)=>{if(to.options[i+1].textContent!==name)to.options[i+1].textContent=name;});
+    const count=w.mail.filter(m=>w.pendingMail(m)).length;
+    $('mailOpen').textContent='✉ Chat de l’île'+(count?' · '+count+' en attente':w.mail.length?' · Voir les réponses':'');
+    $('mailClear').disabled=!w.mail.length;
+    $('mailInfo').textContent=islandPaused?'Île en pause. Touchez Reprendre pour recevoir les réponses.':
+      count?'Message en attente. Ils viennent lire et répondre à tour de rôle. Gardez l’île ouverte.':
+      w.mail.length?'Tous les messages ont reçu une réponse.':'Envoyez un message à leur ordinateur.';
+    const key=JSON.stringify([w.mail,names,g.sleeping,c.enabled,w.beds]);
+    if(!force && key===displayedMail)return;
+    displayedMail=key;
+    const list=$('mailList'),bottom=force||list.scrollHeight-list.scrollTop-list.clientHeight<40,top=list.scrollTop;
+    list.replaceChildren();
+    function bubble(cls,title,body){
+      const el=document.createElement('article'),head=document.createElement('small');
+      head.textContent=title;el.className=cls;el.append(head,document.createTextNode(body));list.append(el);
+    }
+    for(const m of w.mail){
+      bubble('mine','Moi → '+(m.to===3?'les deux':names[m.to-1])+' · tour '+m.turn,m.text);
+      const ids=[0,1].filter(i=>m.to&(1<<i)).sort((a,b)=>(m.replies[a]?.turn??Infinity)-(m.replies[b]?.turn??Infinity));
+      for(const i of ids){
+        const r=m.replies[i];
+        if(r)bubble(i?'nova':'gizemo',names[i]+' · lu et répondu au tour '+r.turn,r.text);
+        else{
+          const line=document.createElement('div');line.className='waiting';
+          line.textContent=names[i]+' · '+(i&&!c.enabled?'désactivée, message conservé':w.beds[i]!==null||(!i&&g.sleeping)?'au repos':'à lire');
+          list.append(line);
+        }
+      }
+    }
+    list.scrollTop=bottom?list.scrollHeight:top;
+  }
+  $('mailOpen').onclick=()=>{
+    $('pcPanel').open=true;showMail(true);
+    $('pcPanel').scrollIntoView({block:'start'});
+  };
+  $('mailSend').onclick=()=>{
+    const w=engine.island,field=$('mailText');
+    if(!field.value.trim()){$('mailInfo').textContent='Écrivez un message avant l’envoi.';return;}
+    if(!w.sendMail(field.value,Number($('mailTo').value))){
+      $('mailInfo').textContent='Boîte pleine. Attendez une réponse avant de continuer.';return;
+    }
+    field.value='';scheduleAutoSave();showMail(true);
+  };
+  $('mailText').onkeydown=e=>{
+    if(e.key==='Enter'&&!e.isComposing){e.preventDefault();e.stopPropagation();$('mailSend').click();}
+  };
+  $('mailClear').onclick=()=>{
+    if(!window.confirm('Effacer tous les échanges, les notes du chat et les messages en attente ?'))return;
+    engine.island.mail=[];showMail(true);scheduleAutoSave();
+  };
   function refreshIsland() {
+    showMail();
     if($('selfPanel').open)showSelf();
     const w=engine.island;
     const plot=w.plots[islandSelected], p=w.project;

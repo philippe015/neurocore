@@ -3210,6 +3210,46 @@ test7().then(async () => {
     assert.deepStrictEqual(hidden.plots,m.plots);
     check('Archive réversible des 42 constructions, conservation du Village et annulation du chantier extérieur',true);
   }
+  {
+    const e=new NeuroCoreEngine({seed:1370}),w=e.island,g=e.gremlin,c=e.companion;
+    w.auto=false;
+    assert(w.sendMail('Bonjour, qui es-tu ?',3));
+    assert(!w.sendMail('   ',1) && !w.sendMail('x'.repeat(401),1) && !w.sendMail('x',4));
+    const before=JSON.stringify(w);
+    assert.deepStrictEqual(w.targets(g,c),[50,null]);
+    assert.strictEqual(JSON.stringify(w),before);
+    w.step(g,c);
+    assert(w.mail[0].replies[0].text.includes(g.name));assert.strictEqual(w.mail[0].replies[1],null);
+    const save=JSON.parse(e.exportBrain());e.importBrain(save);
+    const x=e.island;
+    x.step(e.gremlin,e.companion);
+    assert(x.mail[0].replies[1].text.includes(c.name));
+    assert.deepStrictEqual(x.mail[0].replies.map(r=>r.turn),[1,2]);
+    assert(!x.step(e.gremlin,e.companion));
+    check('Courrier au duo, lecture sur ordinateur et reprise sans doublon',true);
+    const y=new w.constructor({auto:false}),a=e.gremlin,d=e.companion;
+    d.enabled=false;a.sleeping=true;y.sendMail('Comment vas-tu ?',3);
+    assert(!y.step(a,d));a.sleeping=false;a.hunger=.97;y.food=1;
+    y.step(a,d);assert(!y.mail[0].replies[0]);
+    y.terminalUser=0;y.step(a,d);assert(!y.mail[0].replies[0]);y.terminalUser=null;
+    y.step(a,d);assert(y.mail[0].replies[0]);assert(!y.mail[0].replies[1]);
+    d.enabled=true;y.step(a,d);assert(y.mail[0].replies[1]);
+    check('Sommeil, repas, recherche Web et désactivation laissent le courrier en attente',true);
+    const z=new w.constructor({auto:false});
+    z.sendMail('Retiens que ma couleur est indigo',2);z.step(a,d);
+    z.sendMail('Rappelle-moi ma note',3);z.step(a,d);z.step(a,d);
+    assert(!z.mail[1].replies[0].text.includes('indigo'));
+    assert(z.mail[1].replies[1].text.includes('indigo'));
+    assert(!z.mail[0].replies[0]);
+    check('Notes et réponses séparées par destinataire',true);
+    const box=new w.constructor({auto:false});
+    for(let i=0;i<60;i++)assert(box.sendMail('Bonjour '+i,1));
+    assert(!box.sendMail('trop',1));
+    box.step(a,d);assert(box.sendMail('suite',1));assert.strictEqual(box.mail.length,60);
+    assert.strictEqual(box.mail[0].text,'Bonjour 1');
+    assert.deepStrictEqual(new w.constructor({mail:[null,{to:4,text:'non'}]}).mail,[]);
+    check('Historique borné, conservation des messages en attente et anciennes sauvegardes',true);
+  }
   await test29();
   {
     const e=new NeuroCoreEngine(),g=e.gremlin,c=e.companion,w=e.island;
@@ -3675,7 +3715,7 @@ test7().then(async () => {
     check('Journal personnel : rappel, correction, limites, effacement et migration', true);
   }
   console.log('====================================================================');
-  console.log('  RÉSULTAT GLOBAL : ' + (allPassed ? 'TOUS LES BENCHMARKS RÉUSSIS (72/72)' : 'CERTAINS TESTS ONT ÉCHOUÉ'));
+  console.log('  RÉSULTAT GLOBAL : ' + (allPassed ? 'TOUS LES BENCHMARKS RÉUSSIS (76/76)' : 'CERTAINS TESTS ONT ÉCHOUÉ'));
   console.log('====================================================================');
   process.exit(allPassed ? 0 : 1);
 }).catch((e) => {

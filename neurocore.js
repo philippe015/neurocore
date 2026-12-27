@@ -22,7 +22,7 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
 
-  const VERSION = '1.36.0';
+  const VERSION = '1.37.0';
   function round4(v) { return typeof v === 'number' && Number.isFinite(v) ? Math.round(v * 10000) / 10000 : 0; }
 
   function clamp(v, lo, hi) {
@@ -7365,6 +7365,14 @@
       this.plots=Array.from({length:48},(_,i)=>readPlot(o.plots?.[i]));
       this.library=Array.isArray(o.library)?o.library.slice(0,200).filter(r=>r && typeof r.title==='string'&&typeof r.question==='string'&&typeof r.answer==='string'&&validatePublicUrl(r.url).ok)
         .map(r=>({...r,extra:r.extra&&typeof r.extra.answer==='string'&&validatePublicUrl(r.extra.url).ok?r.extra:null})):[];
+      this.mail=Array.isArray(o.mail)?o.mail.slice(-60).filter(m=>m && [1,2,3].includes(m.to) && typeof m.text==='string' && m.text.trim()).map(m=>({
+        text:m.text.trim().slice(0,400),to:m.to,turn:int(m.turn,this.turn),
+        replies:[0,1].map(i=>{
+          const r=m.replies?.[i];
+          return (m.to&(1<<i)) && typeof r?.text==='string' && r.text.trim()?
+            {text:r.text.slice(0,600),turn:int(r.turn,this.turn)}:null;
+        })
+      })):[];
       Object.defineProperty(this,'terminalUser',{value:null,writable:true});
       Object.defineProperty(this,'skipped',{value:new Set()});
       const readDesign=(p,d)=>{
@@ -7545,6 +7553,7 @@
     toJSON() {
       // Ne pas alourdir les anciennes sauvegardes avant la première visite.
       const saved={...this};
+      if(!this.mail.length)delete saved.mail;
       if(!this.reserve.some(Boolean))delete saved.reserve;
       if(!this.showLegacy)delete saved.showLegacy;
       if(!this.explored.some(Boolean))delete saved.explored;
@@ -7825,7 +7834,79 @@
       if(p.last)lines.push(p.last);
       return lines.join('\n');
     }
+    // Le courrier est local à cette île. Seul un tour à l’ordinateur produit une réponse.
+    sendMail(text,to){
+      if(typeof text!=='string'||!text.trim()||text.length>400||![1,2,3].includes(to))return false;
+      if(this.mail.length>=60){
+        const done=this.mail.findIndex(m=>!this.pendingMail(m));
+        if(done<0)return false;
+        this.mail.splice(done,1);
+      }
+      this.mail.push({text:text.trim(),to,turn:this.turn,replies:[null,null]});
+      return true;
+    }
+    pendingMail(m){
+      return m.to & ((m.replies[0]?0:1)|(m.replies[1]?0:2));
+    }
+    mailReader(g,c){
+      if(this.terminalUser!==null || !this.mail.length)return null;
+      const night=this.turn%36>=24,home=this.level('home');
+      for(const m of this.mail){
+        const pending=this.pendingMail(m);
+        for(const i of [0,1]){
+          if(!(pending&(1<<i)) || (i?!c.enabled:g.sleeping) || this.beds[i]!==null)continue;
+          if(home && (i?c:g).energy<=(night ? .73:i ? .29:.34))continue;
+          if(this.food && this.hunger(i,g)>=(i ? .58:.62))continue;
+          return {m,i};
+        }
+      }
+      return null;
+    }
+    mailAnswer(m,i,g,c){
+      const me=i?c:g,other=i?g:c,profile=this.profiles[i];
+      const norm=t=>t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[’']/g,' ');
+      let q=norm(m.text);
+      const prior=this.mail.slice(0,this.mail.indexOf(m)).reverse().filter(x=>x.replies[i]);
+      const memo=/^(?:retiens|souviens[- ]toi|note)\s*(?:que\s+|de\s+|:\s*)?(.+)/i;
+      if(/^(et toi|et vous|et maintenant|et sinon|encore)\s*[?!.]*$/.test(q)){
+        const last=prior.find(x=>!memo.test(x.text)&&!/^(et toi|et vous|et maintenant|et sinon|encore)\s*[?!.]*$/.test(norm(x.text)));
+        if(last)q=norm(last.text);
+      }
+      const remembered=prior.find(x=>memo.test(x.text));
+      const need=this.hunger(i,g),energy=me.energy;
+      const pct=x=>Math.round(100*x)+' %';
+      const intent=profile.plan(this,i,need,energy);
+      const goal='Je compte '+profile.verb(intent.action)+' pour la suite. Motif · '+intent.reason+'.';
+      const status=(need>.62?'Je devrais manger. ':energy<.4?'Je vais avoir besoin de repos. ':'')+
+        'Ma faim est à '+pct(need)+' et mon énergie à '+pct(energy)+'.';
+      const work=this.project?'Le chantier du terrain '+(this.project.site+1)+' concerne le bâtiment « '+this.recipes[this.project.kind][0]+' ». Il manque '+this.missing()[0]+' bois et '+this.missing()[1]+' cristal.':'Il n’y a pas de chantier en cours.';
+      const greet=/\b(bonjour|salut|coucou|bonsoir|hello)\b/.test(q)?(i?'Coucou ! ':'Salut ! '):'';
+      if(memo.test(m.text))return 'Je garde cette note dans notre conversation. Tu peux me demander « Rappelle-moi ma note ».';
+      if(/rappelle|souviens|ma note|retenu/.test(q))return remembered?'Tu m’as écrit « '+remembered.text.match(memo)[1]+' ».':profile.events[0]?'Mon dernier souvenir sur l’île · '+profile.events[0].text:'Je n’ai pas encore de note de toi.';
+      if(/dernier message|ai[- ]je dit|demande avant/.test(q))return prior.length?'Ton précédent message était « '+prior[0].text+' ».':'C’est notre premier échange ici.';
+      if(/conscien|ressens|sentiment/.test(q))return 'Je décris mon état numérique. Cela ne prouve pas que je ressens quelque chose. '+status;
+      if(/qui es|ton nom|presente.toi|existe/.test(q))return greet+'Je suis '+me.name+'. Je partage l’île avec '+other.name+'. Actions suivies · '+profile.steps+'.';
+      if(/chantier|construi|batiment|village|maison|bois|cristal/.test(q))return greet+work;
+      if(/explor|secteur|visite/.test(q)){
+        const places=['Village','Forêt','Lagune','Monts','Rivière','Dunes','Falaises','Aurore'].filter((_,k)=>this.explored[i]&(1<<k));
+        return places.length?'Mes visites enregistrées · '+places.join(', ')+'.':'Je commence à explorer l’île.';
+      }
+      if(/manger|provision|fruit|jardin|recolte/.test(q))return 'Ma faim est à '+pct(need)+'. Il reste '+this.food+' portions et '+this.ripe+' fruits mûrs.';
+      if(/comment|ca va|energie|fatigue|faim|dorm|repos/.test(q))return greet+status;
+      if(/pourquoi|objectif|projet|faire|fais|envie|veux/.test(q))return greet+goal;
+      if(/appris|lecture|etudie|recherche/.test(q)){
+        const article=this.library.find(x=>x.who===i);
+        return article?'J’ai lu « '+article.title+' ». '+String(article.answer).slice(0,210):'Je voudrais étudier « '+(this.researchPlan(i).topic||'la vie du village')+' ».';
+      }
+      if(/merci/.test(q))return i?'Avec plaisir ! À bientôt sur l’île.':'De rien ! Je retourne au village.';
+      if(greet)return greet+'C’est '+me.name+'. '+(i?goal:status);
+      const words=norm(m.text).match(/[a-z0-9]{4,}/g)||[];
+      const match=this.library.find(x=>x.who===i && words.some(t=>norm(x.title).includes(t)));
+      if(match)return 'Dans ma lecture « '+match.title+' » · '+String(match.answer).slice(0,230);
+      return i?'Je ne sais pas encore répondre à ça. Tu veux connaître mes explorations ou mes lectures ?':'Je ne suis pas sûr de comprendre. Demande-moi où en est le chantier ou ce que je compte faire.';
+    }
     decisions(g,c) {
+      const letter=this.mailReader(g,c);
       const [w,m]=this.cost;
       const wood=this.wood<w, gems=this.gems<m;
       const best=kind=>this.plots.reduce((a,p,i)=>p?.kind===kind && (a<0||p.level>this.plots[a].level)?i:a,-1);
@@ -7853,6 +7934,7 @@
         if(this.beds[i]!==null) add('sleep',this.beds[i],.6);
         else if(stock>0 && hungry>=(i ? .58:.62)) add('eat',garden>=0?garden:50,.8);
         else if(home>=0 && actor.energy<=(night ? .73:i ? .29:.34)) add('sleep',home,.75);
+        else if(letter?.i===i)add('computer',50,.78);
         else if(this.terminalUser===i && actor.energy>.35) add('computer',50,.65);
         else {
           if(stock>0 && hungry>.34)add('eat',garden>=0?garden:50,.15+.72*hungry);
@@ -7888,6 +7970,10 @@
         const chosen=options.find(t=>t.action===job.action);
         job.socialTrial=options.length>1 && Math.abs(chosen.advice.social)>.005;
         if(job.socialTrial)job.cause+=' · influence observée '+(chosen.advice.social>0?'+':'')+chosen.advice.social.toFixed(3);
+        if(letter?.i===i && job.action==='computer'){
+          job.letter=letter.m;
+          job.cause='message reçu sur l’ordinateur';
+        }
         if(job.action==='eat')stock--;
       }
       this.coordinate(jobs);
@@ -7968,7 +8054,11 @@
           this.food+=gain;this.ripe-=gain;
           notes.push(name+' récolte '+gain+' portions');
         } else if(action==='computer') {
-          notes.push(name+' consulte l’ordinateur');
+          if(jobs[i].letter){
+            const letter=jobs[i].letter;
+            letter.replies[i]={text:this.mailAnswer(letter,i,g,c).slice(0,600),turn:this.turn};
+            notes.push(name+' répond sur l’ordinateur');
+          }else notes.push(name+' consulte l’ordinateur');
         } else if(action==='study') {
           notes.push(name+' · '+this.study(i,d));
         } else if(action==='build') workers.push(name);
