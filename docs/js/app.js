@@ -81,6 +81,7 @@
   });
 
   const versions = {
+    "v1.54.0": "Gizmo et Nova apprennent à utiliser les repères de l’île. La distance, la nuit et les bâtiments qui masquent leur cible influencent leurs choix. Suivez leur regard en 3D et observez le signal associé à chaque décision.",
     "v1.53.1": "Regardez l’île à travers les yeux de Gizmo ou de Nova. Suivez leurs déplacements, montez à bord du train avec eux et consultez leurs décisions sans les diriger.",
     "v1.52.0": "Pour un même signe, GIZEMO et Nova peuvent choisir différemment selon leur faim, leur fatigue et le moment de la journée. Chacun mesure si ces indices améliorent ses prévisions.",
     "v1.51.0": "Les compagnons créent des signes pour leurs gestes répétés et apprennent de leurs résultats communs. Le réseau visuel mémorise des motifs pour reconnaître des variantes bruitées.",
