@@ -22,7 +22,7 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
 
-  const VERSION = '1.37.0';
+  const VERSION = '1.38.0';
   function round4(v) { return typeof v === 'number' && Number.isFinite(v) ? Math.round(v * 10000) / 10000 : 0; }
 
   function clamp(v, lo, hi) {
@@ -7370,7 +7370,9 @@
         replies:[0,1].map(i=>{
           const r=m.replies?.[i];
           return (m.to&(1<<i)) && typeof r?.text==='string' && r.text.trim()?
-            {text:r.text.slice(0,600),turn:int(r.turn,this.turn)}:null;
+            {text:r.text.slice(0,600),turn:int(r.turn,this.turn),
+              topic:typeof r.topic==='string'?r.topic.slice(0,16):'',
+              article:typeof r.article==='string'?r.article.slice(0,240):''}:null;
         })
       })):[];
       Object.defineProperty(this,'terminalUser',{value:null,writable:true});
@@ -7862,16 +7864,35 @@
       }
       return null;
     }
-    mailAnswer(m,i,g,c){
+    mailTopic(q){
+      if(/^(retiens\b|souviens[- ]toi\b|note\b)|rappelle|ma note|dernier message/.test(q))return 'note';
+      if(/\b(portail|porte web|promenade libre|surfer|naviguer)\b|(?:explor|promen|visit).*(?:web|internet)|(?:web|internet).*(?:explor|promen|visit)/.test(q))return 'portal';
+      if(/\b(lectures?|fiches?|lu)\b/.test(q) && !/recherch/.test(q))return 'reading';
+      if(/\b(internet|web|wikipedia|en ligne|moteur de recherche|site web)\b|recherch(?:e|er|ez) (?:sur|des informations|un article)/.test(q))return 'web';
+      if(/\b(lectures?|livres?|articles?|fiches?|lu|lisez|appris)\b/.test(q))return 'reading';
+      if(/observatoire|decouverte scientifique|etudes|technologie|irrigation|isolation|outils/.test(q))return 'science';
+      if(/explor|secteur|visite|foret|lagune/.test(q))return 'island';
+      if(/decouvert/.test(q))return 'ambiguous';
+      if(/chantier|construi|batiment|maison|bois|cristal|village/.test(q))return 'build';
+      if(/objectif|projet|que (?:fais|faites|veux|voulez|compte)|vas.tu faire|que faire|quelles intentions/.test(q))return 'goal';
+      if(/ca va|comment (?:vas|allez|te sens)|energie|fatigue|faim|dorm|repos/.test(q))return 'state';
+      if(/bonjour|bonsoir|coucou|salut|merci/.test(q))return 'social';
+      if(/recherche|etudie/.test(q))return 'reading';
+      return '';
+    }
+    mailAnswer(m,i,g,c,context={}){
       const me=i?c:g,other=i?g:c,profile=this.profiles[i];
-      const norm=t=>t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[’']/g,' ');
-      let q=norm(m.text);
+      const norm=t=>t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[’']/g,' ').replace(/\s+/g,' ').trim();
+      const q=norm(m.text);
       const prior=this.mail.slice(0,this.mail.indexOf(m)).reverse().filter(x=>x.replies[i]);
-      const memo=/^(?:retiens|souviens[- ]toi|note)\s*(?:que\s+|de\s+|:\s*)?(.+)/i;
-      if(/^(et toi|et vous|et maintenant|et sinon|encore)\s*[?!.]*$/.test(q)){
-        const last=prior.find(x=>!memo.test(x.text)&&!/^(et toi|et vous|et maintenant|et sinon|encore)\s*[?!.]*$/.test(norm(x.text)));
-        if(last)q=norm(last.text);
-      }
+      const memo=/^(?:retiens\b|souviens[- ]toi\b|note\b)\s*(?:que\s+|de\s+|:\s*)?(.+)/i;
+      const follow=/^(?:et (?:toi|vous|nova|gi[sz]e?mo(?:-snn)?|maintenant|sinon)|encore|oui|pourquoi|comment|explique|continue|dis.moi plus|et apres|et la suite|la suite|autre chose|une autre|la source|source|quel site|quel lien|c est fait|c est termine)\s*[?!.]*$/.test(q);
+      const last=prior.slice(0,6).find(x=>{
+        const topic=x.replies[i].topic||this.mailTopic(norm(x.text));
+        return topic && !['social','note'].includes(topic);
+      });
+      const previous=last?.replies[i];
+      const topic=context.topic=follow?(previous?.topic||this.mailTopic(norm(last?.text||''))):this.mailTopic(q);
       const remembered=prior.find(x=>memo.test(x.text));
       const need=this.hunger(i,g),energy=me.energy;
       const pct=x=>Math.round(100*x)+' %';
@@ -7886,23 +7907,46 @@
       if(/dernier message|ai[- ]je dit|demande avant/.test(q))return prior.length?'Ton précédent message était « '+prior[0].text+' ».':'C’est notre premier échange ici.';
       if(/conscien|ressens|sentiment/.test(q))return 'Je décris mon état numérique. Cela ne prouve pas que je ressens quelque chose. '+status;
       if(/qui es|ton nom|presente.toi|existe/.test(q))return greet+'Je suis '+me.name+'. Je partage l’île avec '+other.name+'. Actions suivies · '+profile.steps+'.';
-      if(/chantier|construi|batiment|village|maison|bois|cristal/.test(q))return greet+work;
-      if(/explor|secteur|visite/.test(q)){
+      if(topic==='portal')return i?
+        'Pour une promenade sur Internet, ouvre la Porte Web dans l’habitat. Ici, je peux lire une page publique si tu me choisis comme lectrice dans Recherche Internet.':
+        'La Porte Web existe déjà dans l’habitat. Ouvre « Porte Web », puis choisis « Promenade libre ». Ce message ne démarre pas la navigation.';
+      if(topic==='web')return i?
+        'Oui. Dans Recherche Internet, choisis mon nom, saisis un sujet ou une adresse publique et touche Rechercher. Tu pourras ensuite me demander « Qu’as-tu lu ? ».':
+        'Oui, l’ordinateur du Village permet de consulter Wikipédia et des pages publiques. Utilise Recherche Internet sous le chat. Je n’ai lancé aucune recherche avec ton message.';
+      if(topic==='ambiguous')return 'Pour préciser, tu parles des découvertes de l’observatoire, de nos lectures sur Internet ou des secteurs explorés ?';
+      if(topic==='science')return 'À l’observatoire, j’ai participé à '+this.visits[i]+' études. Niveaux du Village · irrigation '+this.tech[0]+', isolation '+this.tech[1]+', outils '+this.tech[2]+'.';
+      if(topic==='island'){
         const places=['Village','Forêt','Lagune','Monts','Rivière','Dunes','Falaises','Aurore'].filter((_,k)=>this.explored[i]&(1<<k));
         return places.length?'Mes visites enregistrées · '+places.join(', ')+'.':'Je commence à explorer l’île.';
       }
-      if(/manger|provision|fruit|jardin|recolte/.test(q))return 'Ma faim est à '+pct(need)+'. Il reste '+this.food+' portions et '+this.ripe+' fruits mûrs.';
-      if(/comment|ca va|energie|fatigue|faim|dorm|repos/.test(q))return greet+status;
-      if(/pourquoi|objectif|projet|faire|fais|envie|veux/.test(q))return greet+goal;
-      if(/appris|lecture|etudie|recherche/.test(q)){
-        const article=this.library.find(x=>x.who===i);
-        return article?'J’ai lu « '+article.title+' ». '+String(article.answer).slice(0,210):'Je voudrais étudier « '+(this.researchPlan(i).topic||'la vie du village')+' ».';
+      if(topic==='build')return greet+work;
+      if(topic==='goal'){
+        if(follow && /fait|termine/.test(q))return work;
+        if(follow && /pourquoi/.test(q))return 'Je me base sur mon objectif actuel · '+intent.reason+'. '+status;
+        return (i?'Mon objectif est de ':'Je compte ')+profile.verb(intent.action)+'. '+(intent.action==='build'?work:'Ma raison · '+intent.reason+'.');
       }
+      if(topic==='reading'){
+        const shelf=this.library.filter(x=>x.who===i);
+        if(!shelf.length)return 'Je n’ai pas encore de fiche personnelle. Je voudrais étudier « '+(this.researchPlan(i).topic||'la vie du village')+' ».';
+        const index=previous?.article?shelf.findIndex(x=>x.title===previous.article):-1;
+        const source=/\b(source|lien|quel site)\b/.test(q);
+        const another=/autre|encore|suivante|continue|la suite/.test(q);
+        const named=shelf.find(x=>norm(x.title).length>=4&&q.includes(norm(x.title)));
+        const article=named||shelf[another?(index+1)%shelf.length:follow&&index>=0?index:0];
+        context.article=article.title.slice(0,240);
+        if(source)return 'Ma source pour « '+article.title+' » · '+article.url;
+        if(another&&index>=0&&shelf.length===1)return 'Je n’ai qu’une lecture personnelle pour le moment · '+article.title+'.';
+        const excerpt=follow&&!another&&article.extra?.answer?article.extra.answer:article.answer;
+        return (i?'Ma lecture · « ':'J’ai lu « ')+article.title+' ». '+String(excerpt).slice(0,270)+'\nTu peux demander « La source ? » ou « Une autre ? ».';
+      }
+      if(/manger|provision|fruit|jardin|recolte/.test(q))return 'Ma faim est à '+pct(need)+'. Il reste '+this.food+' portions et '+this.ripe+' fruits mûrs.';
+      if(topic==='state')return greet+(i?'De mon côté, ma faim est à '+pct(need)+' et mon énergie à '+pct(energy)+'.':status);
+      if(follow)return 'Quel sujet veux-tu reprendre avec moi · le projet, les lectures ou les explorations ?';
       if(/merci/.test(q))return i?'Avec plaisir ! À bientôt sur l’île.':'De rien ! Je retourne au village.';
       if(greet)return greet+'C’est '+me.name+'. '+(i?goal:status);
       const words=norm(m.text).match(/[a-z0-9]{4,}/g)||[];
-      const match=this.library.find(x=>x.who===i && words.some(t=>norm(x.title).includes(t)));
-      if(match)return 'Dans ma lecture « '+match.title+' » · '+String(match.answer).slice(0,230);
+      const match=this.library.find(x=>x.who===i && words.some(t=>!['avec','pour','dans','vous','nous','comment','quels','quelle','quand','faire'].includes(t) && norm(x.title).includes(t)));
+      if(match){context.topic='reading';context.article=match.title.slice(0,240);return 'Dans ma lecture « '+match.title+' » · '+String(match.answer).slice(0,230);}
       return i?'Je ne sais pas encore répondre à ça. Tu veux connaître mes explorations ou mes lectures ?':'Je ne suis pas sûr de comprendre. Demande-moi où en est le chantier ou ce que je compte faire.';
     }
     decisions(g,c) {
@@ -8056,7 +8100,9 @@
         } else if(action==='computer') {
           if(jobs[i].letter){
             const letter=jobs[i].letter;
-            letter.replies[i]={text:this.mailAnswer(letter,i,g,c).slice(0,600),turn:this.turn};
+            const context={topic:'',article:''};
+            const text=this.mailAnswer(letter,i,g,c,context);
+            letter.replies[i]={text:text.slice(0,600),turn:this.turn,...context};
             notes.push(name+' répond sur l’ordinateur');
           }else notes.push(name+' consulte l’ordinateur');
         } else if(action==='study') {

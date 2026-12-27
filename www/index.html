@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover">
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 64 64%27%3E%3Crect width=%2764%27 height=%2764%27 rx=%2714%27 fill=%27%230b0f14%27/%3E%3Crect x=%273%27 y=%273%27 width=%2758%27 height=%2758%27 rx=%2712%27 fill=%27none%27 stroke=%27%2338bdf8%27 stroke-width=%274%27/%3E%3Ctext x=%2732%27 y=%2741%27 font-family=%27monospace%27 font-size=%2724%27 font-weight=%27bold%27 fill=%27%2338bdf8%27 text-anchor=%27middle%27%3ENC%3C/text%3E%3C/svg%3E">
-<title>NeuroCore v1.37.0 — Banc d'auto-apprentissage SNN</title>
+<title>NeuroCore v1.38.0 — Banc d'auto-apprentissage SNN</title>
 <style>
   :root {
     --bg: #0b0f14;
@@ -1197,6 +1197,8 @@
 #mailList .nova{background:#352958}
 #mailList small{display:block;color:#a3f6ec;font-size:12px;margin-bottom:4px}
 #mailList .nova small{color:#f0ccff}
+#mailList .followups{display:flex;flex-wrap:wrap;gap:5px;margin:5px 0 12px}
+#mailList .followups button{font-size:13px;padding:5px 9px;color:#a8f9ee}
 #mailList .waiting{font-size:13px;color:#ffdc93;margin:6px 0}
 #mailBox #mailText{background:#112740;color:#fff;border-radius:9px;border:1px solid #408695}
 #mailBox #mailSend{background:#116458;color:white}
@@ -1237,8 +1239,8 @@
       <div class="brand">
         <div class="brand-mark">NC</div>
         <div>
-          <h1>NeuroCore <span class="badge accent">SNN v1.37.0</span></h1>
-          <div class="brand-sub">SNN v1.37.0 · Messages de l’île</div>
+          <h1>NeuroCore <span class="badge accent">SNN v1.38.0</span></h1>
+          <div class="brand-sub">SNN v1.38.0 · Dialogue et contexte</div>
         </div>
       </div>
       <div class="actions">
@@ -1365,7 +1367,7 @@
                   <input type="text" id="mailText" placeholder="Comment vas-tu ?" maxlength="400" aria-label="Message pour les compagnons" enterkeyhint="send">
                   <div class="isleTop"><button type="button" id="mailSend">Envoyer</button><button type="button" id="mailClear">Effacer le chat</button></div>
                   <p id="mailInfo" role="status"></p>
-                  <small>Réponses locales sur leur vie, leurs projets et leurs lectures. Essayez « Retiens que j’aime les étoiles », puis « Rappelle-moi ma note ». Les 60 derniers échanges sont conservés dans la sauvegarde. Le chat ne lance aucune recherche Internet.</small>
+                  <small>Demandez « Qu’as-tu lu ? », puis « La source ? » ou « Une autre ? ». Chaque compagnon suit sa propre conversation. Les suggestions préparent votre réponse sans l’envoyer. Les 60 derniers échanges sont conservés dans la sauvegarde. Le chat ne lance aucune recherche Internet.</small>
                 </section>
                 <strong>Recherche Internet</strong>
                 <p>Les sujets du village sont recherchés sur Wikipédia en français et, si possible, dans une référence externe. Vous pouvez aussi saisir une adresse Web publique. Les extraits sont à vérifier auprès des sources.</p>
@@ -4481,7 +4483,27 @@ brain.importBrain(sauvegarde);</pre>
       const ids=[0,1].filter(i=>m.to&(1<<i)).sort((a,b)=>(m.replies[a]?.turn??Infinity)-(m.replies[b]?.turn??Infinity));
       for(const i of ids){
         const r=m.replies[i];
-        if(r)bubble(i?'nova':'gizemo',names[i]+' · lu et répondu au tour '+r.turn,r.text);
+        if(r){
+          bubble(i?'nova':'gizemo',names[i]+' · lu et répondu au tour '+r.turn,r.text);
+          if(m===w.mail[w.mail.length-1]){
+            const group=document.createElement('div');group.className='followups';
+            const button=(label,run)=>{
+              const btn=document.createElement('button');btn.type='button';btn.textContent=label;
+              btn.setAttribute('aria-label',label+' · '+names[i]);btn.onclick=run;group.append(btn);
+            };
+            const prompts={ambiguous:['Observatoire','Lectures','Secteurs'],reading:r.article?['La source ?','Une autre ?']:['Recherche Internet ?'],goal:['Pourquoi ?','Où en est le chantier ?'],island:['Exploration Internet ?']};
+            for(const label of prompts[r.topic]||[])button(label,()=>{
+              const field=$('mailText');
+              if(field.value.trim() && field.value!==label){$('mailInfo').textContent='Votre brouillon est conservé. Envoyez-le ou effacez-le avant de choisir une suggestion.';field.focus();return;}
+              field.value=label;to.value=String(i+1);field.focus();
+            });
+            if(r.topic==='web'||r.topic==='portal')button('Préparer une recherche',()=>{
+              $('pcReader').value=String(i);
+              $('pcInput').scrollIntoView({block:'center'});$('pcInput').focus();
+            });
+            if(group.childElementCount)list.append(group);
+          }
+        }
         else{
           const line=document.createElement('div');line.className='waiting';
           line.textContent=names[i]+' · '+(i&&!c.enabled?'désactivée, message conservé':w.beds[i]!==null||(!i&&g.sleeping)?'au repos':'à lire');

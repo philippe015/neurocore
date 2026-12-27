@@ -3250,6 +3250,44 @@ test7().then(async () => {
     assert.deepStrictEqual(new w.constructor({mail:[null,{to:4,text:'non'}]}).mail,[]);
     check('Historique borné, conservation des messages en attente et anciennes sauvegardes',true);
   }
+  {
+    const e=new NeuroCoreEngine({seed:1380}),g=e.gremlin,c=e.companion;
+    let w=e.island;w.auto=false;
+    const ask=(text,to=3)=>{
+      assert(w.sendMail(text,to));
+      const m=w.mail[w.mail.length-1];
+      for(let t=0;t<5&&w.pendingMail(m);t++)w.step(g,c);
+      assert(!w.pendingMail(m));return m.replies;
+    };
+    for(const r of ask('Savez-vous faire des recherches sur internet ?'))assert.match(r.text,/Recherche Internet/);
+    for(const q of ['Prévoir un portail pour se promener sur internet','Exploration internet','Et Nova ?']){
+      for(const r of ask(q))assert.match(r.text,/Porte Web/);
+    }
+    assert.strictEqual(w.library.length,0);
+    assert(ask('Quels secteurs avez-vous explorés ?').every(r=>r.topic==='island'));
+    check('Recherche, portail et exploration des secteurs distingués sans appel Internet',true);
+    assert(ask('Le découvert est-il effectué ?').every(r=>r.topic==='ambiguous'&&r.text.endsWith('?')));
+    assert(ask('Oui les lectures ?').every(r=>r.topic==='reading'));
+    assert(ask('Observatoire').every(r=>r.topic==='science'));
+    check('Demande de précision et reprise du sujet des découvertes',true);
+    w.library=['Informatique','Abattage','Architecture'].map((title,j)=>({who:j%2,title,answer:'Extrait '+j,question:'Sujet',url:'https://fr.wikipedia.org/wiki/'+title}));
+    const reading=ask('Qu’avez-vous lu ?');
+    assert.match(reading[0].text,/Informatique/);assert.match(reading[1].text,/Abattage/);
+    w=new w.constructor(JSON.parse(JSON.stringify(w)));
+    const sources=ask('La source ?');
+    assert.match(sources[0].text,/wiki\/Informatique/);assert.match(sources[1].text,/wiki\/Abattage/);
+    assert.match(ask('Une autre ?',1)[0].text,/Architecture/);
+    assert.match(ask('La source ?',1)[0].text,/wiki\/Architecture/);
+    check('Lecture et source propres au destinataire, même après recharge',true);
+    ask('Exploration Internet',2);
+    ask('Retiens que le code est indigo',1);
+    assert.match(ask('Et toi ?',2)[1].text,/Porte Web/);
+    const privateReply=ask('Rappelle-moi ma note',2)[1];
+    assert(!privateReply.text.includes('indigo'));
+    assert(ask('Votre projet ?').every(r=>r.topic==='goal'));
+    assert(ask('Comment ça va').every(r=>r.topic==='state'));
+    check('Relances privées, changement de sujet et conservation des notes',true);
+  }
   await test29();
   {
     const e=new NeuroCoreEngine(),g=e.gremlin,c=e.companion,w=e.island;
@@ -3715,7 +3753,7 @@ test7().then(async () => {
     check('Journal personnel : rappel, correction, limites, effacement et migration', true);
   }
   console.log('====================================================================');
-  console.log('  RÉSULTAT GLOBAL : ' + (allPassed ? 'TOUS LES BENCHMARKS RÉUSSIS (76/76)' : 'CERTAINS TESTS ONT ÉCHOUÉ'));
+  console.log('  RÉSULTAT GLOBAL : ' + (allPassed ? 'TOUS LES BENCHMARKS RÉUSSIS (80/80)' : 'CERTAINS TESTS ONT ÉCHOUÉ'));
   console.log('====================================================================');
   process.exit(allPassed ? 0 : 1);
 }).catch((e) => {

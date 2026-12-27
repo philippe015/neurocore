@@ -31,6 +31,8 @@ with sync_playwright() as pw:
  p.fill('#mailText','<img src=x> Raconte ton projet')
  p.click('#mailSend')
  assert p.locator('#mailList img').count()==0
+ p.fill('#mailText','Savez-vous faire des recherches sur internet ?')
+ p.click('#mailSend')
  p.click('#pcPanel summary')
  assert '/512' in p.locator('#islandMinds').text_content()
  p.evaluate("""() => {
@@ -40,6 +42,13 @@ with sync_playwright() as pw:
    window.dispatchEvent(new Event('pageshow'));
  }""")
  p.wait_for_function("document.querySelector('#islandReport').textContent.includes('1000 tours')")
+ assert 'Recherche Internet' in p.locator('#mailList').text_content()
+ p.click('#mailOpen')
+ p.locator('#mailList .followups button').last.click()
+ assert p.input_value('#pcReader')=='1'
+ assert p.input_value('#pcInput')==''
+ assert not p.is_checked('#pcAuto')
+ p.click('#pcPanel summary')
  assert 'Améliorer au niveau' in p.locator('#islandChoices button:visible').inner_text()
  assert 'maximum' not in p.locator('#islandProject').text_content()
  assert int(p.locator('#islandProject').text_content().split('niveau ')[-1])>3
