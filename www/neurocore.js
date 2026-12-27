@@ -22,7 +22,7 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
 
-  const VERSION = '1.42.0';
+  const VERSION = '1.43.0';
   function round4(v) { return typeof v === 'number' && Number.isFinite(v) ? Math.round(v * 10000) / 10000 : 0; }
 
   function clamp(v, lo, hi) {
@@ -8151,6 +8151,54 @@
       if(match){context.topic='reading';context.article=match.title.slice(0,240);return 'Dans ma lecture « '+match.title+' » · '+String(match.answer).slice(0,230);}
       return i?'Je ne sais pas encore répondre à ça. Tu veux connaître mes explorations ou mes lectures ?':'Je ne suis pas sûr de comprendre. Demande-moi où en est le chantier ou ce que je compte faire.';
     }
+    // Projection individuelle sur trois tours. Les choix du partenaire et les
+    // changements du village sont pris en compte à la décision suivante.
+    comparePlans(i,options,start){
+      const roots=options.filter(t=>sequenceActions.includes(t.action));
+      if(roots.length<2)return [];
+      const mind=this.minds[i],limit=i ? .58:.62;
+      const explore=(state,action,depth,site)=>{
+        const s={...state},night=(this.turn+depth)%36>=24;
+        const context=[1,s.hunger,1-s.energy,+night,s.ripe/6,+s.project];
+        const learned=mind.bias(action,context);
+        let score=0;
+        if(action==='sleep')return {steps:[action],score:.25};
+        s.energy=Math.max(0,s.energy-(action==='walk' ? .024:i ? .048:.055));
+        s.hunger=Math.min(1,s.hunger+(i ? .037:.045));
+        if(action==='eat'){
+          s.food--;s.hunger=Math.max(0,s.hunger-.64-this.mealBonus);
+          s.energy=Math.min(1,s.energy+.09);score=.45;
+        }else if(action==='harvest'){
+          const gain=Math.min(12-s.food,s.ripe);
+          score=(s.food===0 ? .48:.12)+.05*gain;
+          s.ripe-=gain;s.food+=gain;
+        }else if(action==='study'){
+          s.study=false;score=.48;
+        }else if(action==='gather'){
+          const key=site===48?'wood':site===49?'gems':s.wood>=s.gems?'wood':'gems';
+          const amount=Math.min(s[key],this.yieldFor(i,depth));
+          s[key]-=amount;score=.18+.07*Math.min(4,amount);
+        }else if(action==='build'){
+          score=.85;s.project=false;
+        }else score=.15;
+        score+=learned-.7*Math.max(0,s.hunger-.55)-.6*Math.max(0,.35-s.energy);
+        if(depth===2)return {steps:[action],score};
+        const nextNight=(this.turn+depth+1)%36>=24;
+        const next=[];
+        if(s.food && s.hunger>=limit)next.push('eat');
+        else if(s.home && s.energy<=(nextNight ? .73:i ? .29:.34))next.push('sleep');
+        else {
+          if(s.garden && s.ripe && s.food<10)next.push('harvest');
+          if(s.study && s.energy>.35 && this.turn+depth+1>=this.nextStudy[i])next.push('study');
+          if(s.food && s.hunger>.34)next.push('eat');
+          if(s.home && s.energy<.63)next.push('sleep');
+          next.push(s.project?(s.wood||s.gems?'gather':'build'):'walk');
+        }
+        const best=next.map(a=>explore(s,a,depth+1)).reduce((a,b)=>a.score>=b.score?a:b);
+        return {steps:[action,...best.steps],score:score+.78*best.score};
+      };
+      return roots.map(t=>explore(start,t.action,0,t.site)).sort((a,b)=>b.score-a.score);
+    }
     decisions(g,c) {
       const letter=this.mailReader(g,c);
       const [w,m]=this.cost;
@@ -8201,8 +8249,19 @@
           } else if(this.auto || this.plots.some(Boolean)) add('walk',(this.turn+i*3)%this.plots.length,.32);
         }
         if(!options.length)continue;
+        const [missingWood,missingGems]=this.missing();
+        const plans=this.comparePlans(i,options,{hunger:hungry,energy:actor.energy,food:stock,
+          ripe:this.ripe,garden:garden>=0,home:home>=0,study:tower>=0,
+          wood:missingWood,gems:missingGems,project:!!this.project});
+        // Le réseau arbitre. Aucun changement de courant pour les besoins vitaux.
+        if(plans.length){
+          const mean=plans.reduce((s,p)=>s+p.score,0)/plans.length;
+          for(const p of plans)options.find(t=>t.action===p.steps[0]).drive+=clamp(.22*(p.score-mean),-.09,.09);
+        }
         jobs[i]=this.minds[i].predict(options,[1,hungry,tired,+night,this.ripe/6,+!!this.project]);
         const job=jobs[i];
+        const selected=plans.find(p=>p.steps[0]===job.action);
+        if(selected)job.routes=[selected,plans.find(p=>p!==selected)].map(p=>p.steps);
         job.turn=this.turn+1;
         job.intent=intent;
         job.prediction=profile.predictResult(job.action,night,this.minds[i].estimate(job.action,job.activity));

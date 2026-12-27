@@ -3841,6 +3841,32 @@ test7().then(async () => {
       assert.strictEqual(JSON.stringify(trained),frozen);
       check('Anticipation · convergence, choix neuronal modifié et aperçu sans apprentissage',true);
     }
+    {
+      const sim=new NeuroCoreEngine(),w=sim.island,g=sim.gremlin,c=sim.companion;
+      const start={hunger:.6,energy:.95,food:0,ripe:2,garden:true,home:true,
+        study:true,wood:1,gems:0,project:true};
+      const roots=[{action:'harvest'},{action:'study'},{action:'gather',site:48}];
+      const before=JSON.stringify([w,start,roots]);
+      const routes=w.comparePlans(0,roots,start);
+      assert.strictEqual(routes.length,3);
+      assert.deepStrictEqual(routes.find(r=>r.steps[0]==='harvest').steps.slice(0,2),['harvest','eat']);
+      assert(routes.every(r=>r.steps.length<=3 && Number.isFinite(r.score)));
+      assert.strictEqual(JSON.stringify([w,start,roots]),before);
+      const safe=w.comparePlans(0,roots,{...start,hunger:.1,food:3,ripe:1});
+      assert.strictEqual(safe.find(r=>r.steps[0]==='gather').steps[1],'build');
+      assert.deepStrictEqual(w.comparePlans(0,[{action:'eat'}],start),[]);
+      check('Plans · récolte avant repas, collecte avant construction, simulation sans effet',true);
+      w.plots[0]={kind:'garden',level:1};w.plots[1]={kind:'home',level:1};
+      w.ripe=3;w.food=1;w.auto=true;c.enabled=false;g.energy=.95;g.hunger=.1;
+      const job=w.decisions(g,c)[0];
+      assert.strictEqual(job.routes[0][0],job.action);
+      assert.notStrictEqual(job.routes[1][0],job.action);
+      g.hunger=.95;
+      assert.strictEqual(w.decisions(g,c)[0].action,'eat');
+      g.hunger=.1;g.energy=.1;
+      assert.strictEqual(w.decisions(g,c)[0].action,'sleep');
+      check('Plans · réévaluation et priorité aux besoins vitaux',true);
+    }
     const episode=(action,reward,k)=>({action,reward,x:[1,0,0,0,0,0],trace:[[k,1]]});
     mind.memory=[episode('study',.9,0),episode('study',-.8,0),episode('walk',.7,12),
       episode('eat',.6,2),episode('build',.5,3),episode('computer',.01,4)];
