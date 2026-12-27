@@ -1,0 +1,31 @@
+name: Démonstration NeuroCore 1.51
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/demo/**'
+      - '.github/workflows/demo.yml'
+permissions:
+  contents: write
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - name: Préparer les outils
+        run: |
+          python3 -m venv "$RUNNER_TEMP/film"
+          "$RUNNER_TEMP/film/bin/pip" install -q playwright==1.51.0 imageio-ffmpeg
+          ln -s "$("$RUNNER_TEMP/film/bin/python" -c 'import imageio_ffmpeg;print(imageio_ffmpeg.get_ffmpeg_exe())')" "$RUNNER_TEMP/film/bin/ffmpeg"
+          echo "$RUNNER_TEMP/film/bin" >> "$GITHUB_PATH"
+          if ! command -v ffprobe; then sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg; fi
+      - name: Filmer le simulateur et vérifier le MP4
+        run: python -u .github/demo/render.py
+      - name: Enregistrer le film et son affiche
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add docs/media/Demo-NeuroCore-v1.51.0.mp4 docs/media/Demo-NeuroCore-v1.51.0.jpg
+          git diff --cached --quiet || git commit -m "Démonstration du simulateur NeuroCore v1.51.0 et affiche"
+          git push origin HEAD:main
