@@ -60,7 +60,7 @@ window.initTrailer=()=>{
       c.save();c.translate(x,y+6*Math.sin(3*t+i*2)-hop*Math.abs(Math.sin(t*5+i)));
       c.scale(scale,scale);c.rotate(.045*Math.sin(t*3+i));
       c.fillStyle='#05132499';c.beginPath();c.ellipse(0,38,42,6,0,0,tau);c.fill();
-      if(i)drawNova(c,{enabled:true,mood:'joueuse',name:'Nova'},-155,0,600,480,1.52,0,false,[0,0]);
+      if(i)drawNova(c,{enabled:true,film:true,mood:'joueuse',name:'Nova'},-155,0,600,480,1.52,0,false,[0,0]);
       else drawIslandGremlin(c,g.getState(),0,0,1.12,mint);
       c.restore();
     }
@@ -113,7 +113,7 @@ window.initTrailer=()=>{
       map(3,1.5+1.1*ease(p),172-53*ease(p),298,0);
       rect(0,140,600,430,'#06122a44');
       for(let i=0;i<3;i++){
-        const f=lim(d/1.5-i);if(f>0)star(138+282*f,386-160*Math.sin(Math.PI*f),14+6*Math.sin(t*4),i===1?violet:mint);
+        const f=lim(d/1.5-i);if(f>0&&f<1)star(138+282*f,386-160*Math.sin(Math.PI*f),14+6*Math.sin(t*4),i===1?violet:mint);
       }
       pair(456,1.58,161,t,9);
     }else if(j===4){

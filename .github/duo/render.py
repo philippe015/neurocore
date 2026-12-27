@@ -7,6 +7,8 @@ marker="  const villageView=$('villageView');"
 assert source.count(marker)==1
 source=source.replace(marker,Path('.github/duo/story.js').read_text()+'\n'+marker)
 source=source.replace('src="neurocore.js"','src="../docs/js/moteur-151.js"')
+# Le film affiche les deux noms au générique uniquement.
+source=source.replace("    const label=comp.name || 'Nova';","    if(comp.film){ctx.restore();return;}\n    const label=comp.name || 'Nova';")
 page=Path('www/capture.html')
 page.write_text(source)
 dest=Path('docs/media')
