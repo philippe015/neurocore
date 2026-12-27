@@ -3867,6 +3867,34 @@ test7().then(async () => {
       assert.strictEqual(w.decisions(g,c)[0].action,'sleep');
       check('Plans · réévaluation et priorité aux besoins vitaux',true);
     }
+    {
+      const Mind=mind.constructor,a=new Mind(),b=new Mind(),pair=['gather','build'];
+      const play=(who,turn,action,reward)=>{
+        const job=who.predict([{action,site:0,drive:.6}],[1,.2,.2,0,0,1]);
+        who.finish({...job,turn},{energy:1},reward,false);
+      };
+      for(let t=1;t<=6;t++){
+        play(a,t,pair[(t-1)%2],.5);
+        b.learnStrategies(a,t);
+        if(t<6)assert.strictEqual(b.tips.length,0);
+      }
+      assert(a.strategyBias(pair)>b.strategyBias(pair)&&b.strategyBias(pair)>0);
+      assert.strictEqual(b.strategies.length,0);
+      const third=new Mind();
+      third.learnStrategies(b,6);
+      assert.strictEqual(third.tips.length,0);
+      check('Stratégie · partage après trois succès, sans copie des expériences ni relais',true);
+      for(let t=7;t<=12;t++)play(b,t,pair[(t-1)%2],-.1);
+      assert.strictEqual(b.strategyBias(pair),-.35);
+      assert(a.strategyBias(pair)>0);
+      assert.deepStrictEqual(new Mind(JSON.parse(JSON.stringify(b))),b);
+      play(b,14,'walk',.5);
+      assert(!b.strategies.some(s=>s.key==='build/walk'));
+      play(b,15,'sleep',.5);play(b,16,'study',.5);
+      assert(!b.strategies.some(s=>s.key.includes('sleep')));
+      assert.strictEqual(new Mind({strategies:[{key:'bogus/build'}]}).strategies.length,0);
+      check('Stratégie · échecs personnels, sauvegarde, interruption et repos',true);
+    }
     const episode=(action,reward,k)=>({action,reward,x:[1,0,0,0,0,0],trace:[[k,1]]});
     mind.memory=[episode('study',.9,0),episode('study',-.8,0),episode('walk',.7,12),
       episode('eat',.6,2),episode('build',.5,3),episode('computer',.01,4)];

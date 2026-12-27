@@ -22,7 +22,7 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
 
-  const VERSION = '1.43.0';
+  const VERSION = '1.44.0';
   function round4(v) { return typeof v === 'number' && Number.isFinite(v) ? Math.round(v * 10000) / 10000 : 0; }
 
   function clamp(v, lo, hi) {
@@ -7046,6 +7046,20 @@
       const f=o?.lastForecast;
       this.lastForecast=sequenceActions.includes(f?.action)&&[2,3].includes(f.delay)?
         {action:f.action,delay:f.delay,expected:num(f.expected,-1,1),actual:num(f.actual,-1,1)}:null;
+      const valid=s=>{
+        if(typeof s?.key!=='string'||s.key.length>30)return false;
+        const parts=s.key.split('/');
+        return [2,3].includes(parts.length)&&parts.every((a,k)=>sequenceActions.includes(a)||
+          (a==='eat'&&k===parts.length-1));
+      };
+      this.strategies=Array.isArray(o?.strategies)?o.strategies.slice(-64).filter(valid).map(s=>({
+        key:s.key,tries:Math.floor(num(s.tries,0,1e9)),mean:num(s.mean,-1,1),
+        failures:Math.floor(num(s.failures,0,3)),wins:Math.floor(num(s.wins,0,3)),
+        turn:Math.floor(num(s.turn,0,Number.MAX_SAFE_INTEGER))})):[];
+      this.tips=Array.isArray(o?.tips)?o.tips.slice(-16).filter(valid).map(t=>({
+        key:t.key,mean:num(t.mean,0,1)})):[];
+      this.seriesTurn=Math.floor(num(o?.seriesTurn,0,Number.MAX_SAFE_INTEGER));
+      this.series=Math.floor(num(o?.series,0,Math.min(3,this.memory.length)));
       this.sleepUpdates=Math.floor(num(o?.sleepUpdates,0,1e12));
       const last=o?.lastSleep;
       this.lastSleep=islandActions.includes(last?.action)?{
@@ -7157,6 +7171,60 @@
       this.pending.push({turn,action:m.action,trace:m.trace,forecasts});
       if(this.pending.length>3)this.pending.shift();
     }
+    // Seules les actions exécutées alimentent les bilans. Une interruption
+    // clôt la série et les suggestions reçues ne sont jamais retransmises.
+    recordStrategy(turn,m){
+      if(!Number.isSafeInteger(turn)||turn<1||!sequenceActions.includes(m.action)&&m.action!=='eat'){
+        this.series=0;
+        this.seriesTurn=0;
+        return;
+      }
+      this.series=turn===this.seriesTurn+1?Math.min(3,this.series+1):1;
+      this.seriesTurn=turn;
+      for(let n=2;n<=this.series;n++){
+        const events=[...this.memory.slice(1-n),m];
+        if(events.length!==n||!sequenceActions.includes(events[0].action))continue;
+        const key=events.map(e=>e.action).join('/');
+        const value=events.reduce((sum,e)=>sum+e.reward,0)/n;
+        const old=this.strategies.find(s=>s.key===key);
+        const tries=Math.min(1e9,(old?.tries||0)+1);
+        const mean=tries===1?value:old.mean+.35*(value-old.mean);
+        const failures=value<.08?Math.min(3,(old?.failures||0)+1):0;
+        const wins=value>=.25?Math.min(3,(old?.wins||0)+1):0;
+        this.strategies=this.strategies.filter(s=>s!==old).slice(-63);
+        this.strategies.push({key,tries,mean,failures,wins,turn});
+      }
+      if(m.action==='eat')this.series=0;
+    }
+    learnStrategies(peer,turn){
+      for(const entry of peer.strategies.slice(-2)){
+        if(entry.turn!==turn)continue;
+        if(entry.failures===3)this.tips=this.tips.filter(t=>t.key!==entry.key);
+        if(entry.wins<3||entry.mean<.25)continue;
+        this.tips=this.tips.filter(t=>t.key!==entry.key).slice(-15);
+        this.tips.push({key:entry.key,mean:entry.mean});
+      }
+    }
+    strategyBias(steps){
+      const key=steps.join('/');
+      const own=this.strategies.find(s=>s.key===key);
+      if(own){
+        if(own.failures>=3)return -.35;
+        return clamp((own.mean-.18)*Math.min(1,own.tries/3),-.2,.2);
+      }
+      const tip=this.tips.find(t=>t.key===key);
+      return tip?Math.min(.07,tip.mean*.12):0;
+    }
+    strategySummary(verbs){
+      const describe=key=>key.split('/').map(a=>verbs[a]).join(' → ');
+      const best=this.strategies.filter(s=>s.tries>=3&&s.mean>=.25&&!s.failures)
+        .sort((a,b)=>b.mean-a.mean)[0];
+      const avoided=this.strategies.filter(s=>s.failures===3).length;
+      const tip=this.tips[this.tips.length-1];
+      return '\nStratégies testées · '+this.strategies.length+' · Délaissées · '+avoided+
+        (best?'\nSuite efficace · '+describe(best.key)+' ('+best.tries+' essais)':'')+
+        (tip?'\nConseil du partenaire · '+describe(tip.key):'');
+    }
     summary(verbs){
       const f=this.lastForecast;
       const r=f&&this.reliability[f.delay-2][sequenceActions.indexOf(f.action)];
@@ -7166,6 +7234,7 @@
       const trusted=this.lessons.filter(l=>l.trust>=.5).length;
       return 'Mémoire durable · '+this.lessons.filter(l=>l.landmark).length+'/16 souvenirs marquants'+
         '\nPréférence · '+favorite+' · Conseils confirmés dans '+trusted+' contexte(s)'+
+        this.strategySummary(verbs)+
         '\nPrévisions vérifiées à 2 ou 3 tours · '+this.forecasts+
         (f?'\n'+verbs[f.action]+' · '+f.delay+' tours après · score prévu '+fmt(f.expected)+' · obtenu '+fmt(f.actual):'')+
         (r?.samples.length?'\nErreur absolue récente · '+fmt(r.error)+' · '+
@@ -7294,6 +7363,7 @@
       const norm=job.activity.reduce((sum,v)=>sum+v*v,0)||1;
       job.activity.forEach((v,k)=>{row[k]=clamp(row[k]+.22*error*v/norm,-1,1);});
       this.reinforce(m,.035);
+      this.recordStrategy(job.turn,m);
       this.learnFuture(job.turn,m);
       this.learnResult(m);
       this.memory.push(m);
@@ -8157,10 +8227,11 @@
       const roots=options.filter(t=>sequenceActions.includes(t.action));
       if(roots.length<2)return [];
       const mind=this.minds[i],limit=i ? .58:.62;
-      const explore=(state,action,depth,site)=>{
+      const explore=(state,action,depth,site,prefix=[])=>{
         const s={...state},night=(this.turn+depth)%36>=24;
         const context=[1,s.hunger,1-s.energy,+night,s.ripe/6,+s.project];
         const learned=mind.bias(action,context);
+        const path=[...prefix,action];
         let score=0;
         if(action==='sleep')return {steps:[action],score:.25};
         s.energy=Math.max(0,s.energy-(action==='walk' ? .024:i ? .048:.055));
@@ -8182,6 +8253,7 @@
           score=.85;s.project=false;
         }else score=.15;
         score+=learned-.7*Math.max(0,s.hunger-.55)-.6*Math.max(0,.35-s.energy);
+        if(depth>0)score+=mind.strategyBias(path);
         if(depth===2)return {steps:[action],score};
         const nextNight=(this.turn+depth+1)%36>=24;
         const next=[];
@@ -8194,7 +8266,7 @@
           if(s.home && s.energy<.63)next.push('sleep');
           next.push(s.project?(s.wood||s.gems?'gather':'build'):'walk');
         }
-        const best=next.map(a=>explore(s,a,depth+1)).reduce((a,b)=>a.score>=b.score?a:b);
+        const best=next.map(a=>explore(s,a,depth+1,undefined,path)).reduce((a,b)=>a.score>=b.score?a:b);
         return {steps:[action,...best.steps],score:score+.78*best.score};
       };
       return roots.map(t=>explore(start,t.action,0,t.site)).sort((a,b)=>b.score-a.score);
@@ -8389,6 +8461,7 @@
       if(jobs.every(j=>j.site!==null && j.action!=='sleep')){
         for(let i=0;i<2;i++){
           const history=this.minds[1-i].memory;
+          this.minds[i].learnStrategies(this.minds[1-i],this.turn);
           this.minds[i].observePeer(history[history.length-1]);
           this.profiles[i].observe(this.turn,i?g.name:c.name,history[history.length-1]);
         }
