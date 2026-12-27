@@ -4,9 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#080c14">
-  <meta name="description" content="Découvrez NeuroCore v1.32.0 sur Android. Comparez les souvenirs de GIZEMO et Nova, explorez leur modèle de soi et téléchargez l’APK.">
-  <title>NeuroCore v1.32.0 — L’île de Nova sur Android</title>
-  <meta property="og:title" content="NeuroCore v1.32.0 · GIZEMO et Nova racontent le même tour">
+  <meta name="description" content="Découvrez NeuroCore v1.36.0 sur Android. Changez d’angle pour voir le Village derrière GIZEMO et Nova et téléchargez l’APK signé.">
+  <title>NeuroCore v1.36.0 — L’île de Nova sur Android</title>
+  <meta property="og:title" content="NeuroCore v1.36.0 · Vue sur le Village">
   <link rel="canonical" href="https://philippe015.github.io/neurocore/">
   <meta property="og:url" content="https://philippe015.github.io/neurocore/">
   <meta property="og:type" content="website">
@@ -22,6 +22,8 @@
     .nova-cost label{flex:1 1 130px;min-width:0;font-size:.92rem}
     .nova-cost select,.nova-cost input{display:block;box-sizing:border-box;width:100%;margin-top:5px;padding:10px;border:1px solid #477082;border-radius:10px;color:#edffff;background:#0b1925;font:16px system-ui}
     .nova-cost output{flex-basis:100%;color:#78f3da;font-weight:700;overflow-wrap:anywhere}
+    #westSide[aria-pressed="true"],#eastSide[aria-pressed="true"]{background:#74f5d6;color:#062438;border-color:#74f5d6}
+    #viewReadout{color:#a1f9e4;font-weight:600}
   </style>
   <link rel="stylesheet" href="css/neurones.css">
 </head>
@@ -58,20 +60,20 @@
     <section class="hero" id="haut">
       <div class="wrap hero-grid">
         <div>
-          <p class="kicker">NeuroCore v1.32.0 disponible · Android</p>
-          <h1>GIZEMO et Nova <span>racontent leur tour</span></h1>
-          <p class="lead">GIZEMO mange pendant que Nova ramasse du bois. Que retient chacun de cet instant ? Sur l’île de Nova, chaque compagnon distingue désormais ce qu’il fait de ce qu’il observe chez l’autre.</p>
+          <p class="kicker">NeuroCore v1.36.0 disponible · Android</p>
+          <h1>GIZEMO et Nova <span>avec vue sur le Village</span></h1>
+          <p class="lead">Les constructions de votre partie apparaissent dans l’habitat, derrière les deux compagnons. Touchez le paysage pour regarder le Village depuis l’est ou l’ouest, même en plein écran.</p>
           <div class="badges" aria-label="Caractéristiques principales">
-            <span class="badge">v1.32.0</span>
+            <span class="badge">v1.36.0</span>
             <span class="badge">Android 6.0+</span>
             <span class="badge">Apprentissage local</span>
             <span class="badge">Deux voix réglables</span>
             <span class="badge visit-counter" id="visit-counter" aria-live="polite" title="Compteur global sans cookie (une visite par session navigateur)">Visites…</span>
           </div>
           <div class="cta-row">
-            <a class="btn btn-primary" href="https://github.com/philippe015/neurocore/releases/download/android-v1.32.0/neurocore-v1.32.0-debug.apk">Télécharger l’APK v1.32.0</a>
+            <a class="btn btn-primary" href="https://github.com/philippe015/neurocore/releases/download/android-v1.36.0/neurocore-v1.36.0-debug.apk">Télécharger l’APK v1.36.0</a>
             <a class="btn btn-ghost" href="#cerveau">Stimuler les neurones</a>
-            <a class="btn btn-ghost" href="#nouveautes">Comparer leurs réponses</a>
+            <a class="btn btn-ghost" href="#nouveautes">Essayer les deux vues</a>
           </div>
           <p class="hero-note">4,39 Mo · Android 6.0 ou ultérieur · Sans compte GitHub</p>
         </div>
@@ -89,7 +91,32 @@
     <section class="section" id="nouveautes">
       <div class="wrap">
         <div class="section-head">
-          <p class="kicker">Nouveautés · v1.32.0</p>
+          <p class="kicker">Nouveautés · v1.36.0</p>
+          <h2>Le Village vu de deux côtés</h2>
+          <p>Touchez le paysage ou choisissez une vue. Repérez la coupole de l’observatoire pour voir comment les six terrains se présentent sous l’autre angle.</p>
+        </div>
+        <div class="grid-2" style="align-items:start">
+          <article class="card" style="min-width:0">
+            <button type="button" id="villageFlip" aria-label="Changer de côté dans l’aperçu du Village" style="display:block;width:100%;padding:0;border:0;border-radius:15px;overflow:hidden;background:#10273a;cursor:pointer">
+              <canvas id="villageCanvas" width="1280" height="720" style="display:block;width:100%;height:auto">GIZEMO et Nova devant les six constructions du Village.</canvas>
+            </button>
+            <div class="cta-row" style="margin-top:14px">
+              <button class="btn btn-ghost" type="button" id="westSide" aria-pressed="true">Ouest</button>
+              <button class="btn btn-ghost" type="button" id="eastSide" aria-pressed="false">Est</button>
+            </div>
+            <p id="viewReadout" role="status"></p>
+            <p class="muted">Cet exemple utilise les dessins de l’application. Il ne lit pas votre sauvegarde Android.</p>
+          </article>
+          <article class="card">
+            <h3>Retrouver votre village sur Android</h3>
+            <p>Dans <strong>Vue de l’habitat</strong>, choisissez <strong>Village · Ouest</strong>, <strong>Village · Est</strong> ou <strong>Habitat classique</strong>. L’application mémorise votre choix sur le téléphone.</p>
+            <p>Les refuges, jardins, ateliers et observatoires reprennent leurs styles et niveaux enregistrés. Un terrain libre reste sans bâtiment.</p>
+            <h3>Sept secteurs naturels à explorer</h3>
+            <p>GIZEMO et Nova construisent sur les six terrains du Village. Ils peuvent explorer les 42 autres terrains sans y lancer de chantier, même pendant une absence.</p>
+            <p>Vous aviez déjà des bâtiments ailleurs en v1.34.0 ? Retrouvez-les dans les archives sous la carte. Vous pouvez les réactiver avec leurs styles et leurs niveaux.</p>
+          </article>
+        </div>
+        <div class="section-head" style="margin-top:32px">
           <h2>Un même instant, deux points de vue</h2>
           <p>Dans cet exemple, il reste une portion pour deux. Changez de compagnon pour comparer les récits du même tour, puis interrogez chacun sur son état interne.</p>
         </div>
@@ -105,7 +132,7 @@
               </label>
             </div>
             <p id="selfResult" style="white-space:pre-line;line-height:1.55" role="status"></p>
-            <p class="muted">Démonstration locale du moteur v1.32.0. Elle ne lit pas votre sauvegarde Android.</p>
+            <p class="muted">Démonstration locale du moteur v1.36.0. Elle ne lit pas votre sauvegarde Android.</p>
           </article>
           <article class="card">
             <h3>Ce que le modèle de soi permet</h3>
@@ -134,7 +161,7 @@
               </label>
               <output id="teamRoles" for="teamStock" style="white-space:pre-line" aria-live="polite"></output>
             </div>
-            <p class="muted">Cet exemple utilise le moteur v1.32.0 dans votre navigateur. Votre partie Android reste indépendante.</p>
+            <p class="muted">Cet exemple utilise le moteur v1.36.0 dans votre navigateur. Votre partie Android reste indépendante.</p>
           </article>
           <article class="card">
             <h3>Retrouver leur plan dans l’application</h3>
@@ -195,7 +222,7 @@
             </div>
           </article>
           <article class="card"><h3>Quand les six terrains sont occupés</h3>
-            <p>Avec <strong>Projets auto</strong>, les compagnons améliorent d’abord les bâtiments les moins avancés. Si le jardin est au niveau 3 et les cinq autres bâtiments au niveau 4, ils choisissent le jardin.</p>
+            <p>Avec <strong>Projets du Village</strong>, les compagnons améliorent d’abord les bâtiments les moins avancés. Si le jardin est au niveau 3 et les cinq autres bâtiments au niveau 4, ils choisissent le jardin.</p>
             <p>Pour garder la main sur les chantiers, décochez cette option. Les niveaux acquis et les recherches en cours restent dans votre sauvegarde.</p>
           </article>
           <article class="card"><h3>Les recherches continuent à l’observatoire</h3>
@@ -215,7 +242,7 @@
             <p>À l’endormissement, il rejoue une expérience marquante. La sauvegarde du cerveau conserve les deux mémoires et les réglages appris.</p>
           </article>
           <article class="card"><h3>Un village à faire évoluer</h3>
-            <p>Choisissez un chantier parmi six terrains ou activez <strong>Projets auto</strong>. Le jardin donne des fruits, le refuge permet de dormir et l’atelier facilite la collecte de bois et de cristal.</p>
+            <p>Choisissez un chantier parmi six terrains ou activez <strong>Projets du Village</strong>. Le jardin donne des fruits, le refuge permet de dormir et l’atelier facilite la collecte de bois et de cristal.</p>
             <p>À l’observatoire, les compagnons étudient comment améliorer les cultures, le repos et la collecte.</p>
           </article>
           <article class="card"><h3>Un ordinateur sur l’île</h3>
@@ -260,7 +287,7 @@
         <div class="section-head">
           <p class="kicker">Architecture réelle</p>
           <h2>Comment réagissent GIZEMO et Nova ?</h2>
-          <p>Choisissez une situation ou touchez un neurone pour lui envoyer une impulsion. Les deux réseaux de l’île calculent leur réponse avec le moteur NeuroCore v1.32.0. Cette démonstration locale ne lit ni ne modifie votre partie Android.</p>
+          <p>Choisissez une situation ou touchez un neurone pour lui envoyer une impulsion. Les deux réseaux de l’île calculent leur réponse avec le moteur NeuroCore v1.36.0. Cette démonstration locale ne lit ni ne modifie votre partie Android.</p>
         </div>
         <div id="neuroLab">
           <div class="stimuli" role="group" aria-label="Situation à tester">
@@ -335,7 +362,7 @@
     <section class="section" id="capacites">
       <div class="wrap">
         <div class="section-head">
-          <p class="kicker">NeuroCore v1.32.0</p>
+          <p class="kicker">NeuroCore v1.36.0</p>
           <h2>Les grandes capacités</h2>
           <p>Les captures présentent les fonctions de NeuroCore au fil des versions. Certaines montrent une interface antérieure.</p>
         </div>
@@ -584,7 +611,7 @@
       <div class="wrap">
         <div class="section-head">
           <p class="kicker">Explorateur</p>
-          <h2>De v1.0 à v1.32.0</h2>
+          <h2>De v1.0 à v1.36.0</h2>
           <p>Choisissez une étape pour lire ce qui a réellement été ajouté.</p>
         </div>
         <div class="timeline card">
@@ -616,11 +643,15 @@
             <button type="button" role="tab" data-version="v1.29.0" aria-selected="false">v1.29.0</button>
             <button type="button" role="tab" data-version="v1.30.0" aria-selected="false">v1.30.0</button>
             <button type="button" role="tab" data-version="v1.31.0" aria-selected="false">v1.31.0</button>
-            <button type="button" role="tab" data-version="v1.32.0" aria-selected="true">v1.32.0</button>
+            <button type="button" role="tab" data-version="v1.32.0" aria-selected="false">v1.32.0</button>
+            <button type="button" role="tab" data-version="v1.33.0" aria-selected="false">v1.33.0</button>
+            <button type="button" role="tab" data-version="v1.34.0" aria-selected="false">v1.34.0</button>
+            <button type="button" role="tab" data-version="v1.35.0" aria-selected="false">v1.35.0</button>
+            <button type="button" role="tab" data-version="v1.36.0" aria-selected="true">v1.36.0</button>
           </div>
           <div class="timeline-panel" role="tabpanel">
-            <h3 data-timeline-title>v1.32.0</h3>
-            <p data-timeline-text>GIZEMO et Nova distinguent leurs propres actions de celles de leur compagnon. Ils utilisent les effets mesurés des repas et du repos pour choisir leurs objectifs. Ce modèle de soi ne démontre pas une conscience subjective.</p>
+            <h3 data-timeline-title>v1.36.0</h3>
+            <p data-timeline-text>Dans l’habitat, les constructions du Village apparaissent derrière GIZEMO et Nova. Touchez le paysage pour passer de l’ouest à l’est, même en plein écran. Le décor classique reste disponible.</p>
           </div>
         </div>
       </div>
@@ -631,8 +662,8 @@
         <div class="section-head">
           <p class="kicker">Qualité et transparence</p>
           <h2>Fiche technique et téléchargement</h2>
-          <p>NeuroCore v1.32.0 est disponible pour Android. Si vous avez déjà installé une version signée avec la même clé, ouvrez l’APK et choisissez « Mettre à jour ».</p>
-          <div class="cta-row"><a class="btn btn-primary" href="https://github.com/philippe015/neurocore/releases/download/android-v1.32.0/neurocore-v1.32.0-debug.apk">Télécharger l’APK · 4,39 Mo</a></div>
+          <p>NeuroCore v1.36.0 est disponible pour Android. Si vous avez déjà installé une version signée avec la même clé, ouvrez l’APK et choisissez « Mettre à jour ».</p>
+          <div class="cta-row"><a class="btn btn-primary" href="https://github.com/philippe015/neurocore/releases/download/android-v1.36.0/neurocore-v1.36.0-debug.apk">Télécharger l’APK · 4,39 Mo</a></div>
         </div>
 
         <div class="tech-grid">
@@ -645,7 +676,7 @@
           <article class="card tech-item">
             <dl>
               <dt>Version</dt>
-              <dd>versionName 1.32.0 · versionCode 40</dd>
+              <dd>versionName 1.36.0 · versionCode 44</dd>
             </dl>
           </article>
           <article class="card tech-item">
@@ -669,7 +700,7 @@
           <article class="card tech-item">
             <dl>
               <dt>Banc neuronal</dt>
-              <dd>node bench.js · 65/65</dd>
+              <dd>node bench.js · 72/72</dd>
             </dl>
           </article>
         </div>
@@ -678,7 +709,7 @@
           <article class="card">
             <h3>Vérifications automatisées</h3>
             <ul>
-              <li>65 tests réussis avec <code>node bench.js</code></li>
+              <li>72 tests réussis avec <code>node bench.js</code></li>
               <li>APK téléchargé après publication et comparé au fichier signé</li>
               <li><code>aapt</code> et <code>apksigner</code> OK en CI GitHub Actions</li>
             </ul>
@@ -694,12 +725,12 @@
         </article>
 
         <article class="card" style="margin-top: 16px;">
-          <h3>Liens de la version android-v1.32.0</h3>
+          <h3>Liens de la version android-v1.36.0</h3>
           <p class="muted">Téléchargement direct depuis GitHub, sans compte.</p>
           <div class="download-links">
-            <a href="https://github.com/philippe015/neurocore/releases/download/android-v1.32.0/neurocore-v1.32.0-debug.apk" rel="noopener noreferrer">Télécharger neurocore-v1.32.0-debug.apk <span aria-hidden="true">↗</span></a>
-            <a href="https://github.com/philippe015/neurocore/releases/tag/android-v1.32.0" rel="noopener noreferrer">Release android-v1.32.0 <span aria-hidden="true">↗</span></a>
-            <a href="https://github.com/philippe015/neurocore/releases/download/android-v1.32.0/neurocore-v1.32.0-debug.apk.sha256">Empreinte SHA-256 de l’APK ↗</a>
+            <a href="https://github.com/philippe015/neurocore/releases/download/android-v1.36.0/neurocore-v1.36.0-debug.apk" rel="noopener noreferrer">Télécharger neurocore-v1.36.0-debug.apk <span aria-hidden="true">↗</span></a>
+            <a href="https://github.com/philippe015/neurocore/releases/tag/android-v1.36.0" rel="noopener noreferrer">Release android-v1.36.0 <span aria-hidden="true">↗</span></a>
+            <a href="https://github.com/philippe015/neurocore/releases/download/android-v1.36.0/neurocore-v1.36.0-debug.apk.sha256">Empreinte SHA-256 de l’APK ↗</a>
             <a href="https://github.com/philippe015/neurocore" rel="noopener noreferrer">Dépôt GitHub philippe015/neurocore <span aria-hidden="true">↗</span></a>
           </div>
         </article>
@@ -709,7 +740,7 @@
 
   <footer class="site-footer">
     <div class="wrap">
-      <p>NeuroCore v1.32.0 — créé par Philou Cyberpunk.</p>
+      <p>NeuroCore v1.36.0 — créé par Philou Cyberpunk.</p>
       <p>Site de présentation. Aucun cookie, aucun formulaire d’envoi. Le compteur de visites utilise l’API publique Abacus (<a href="https://abacus.jasoncameron.dev" rel="noopener noreferrer">abacus.jasoncameron.dev</a>), sans cookie : une visite par session navigateur.</p>
     </div>
   </footer>
@@ -728,8 +759,9 @@
     </div>
   </dialog>
 
-  <script src="js/app.js?v=1320"></script>
-  <script defer src="js/moteur-132.js"></script>
+  <script defer src="js/village-136.js"></script>
+  <script src="js/app.js?v=1360"></script>
+  <script defer src="js/moteur-136.js"></script>
   <script defer src="js/neurones.js"></script>
 </body>
 </html>

@@ -113,6 +113,10 @@
     "v1.30.0": "GIZEMO et Nova comparent les collectes possibles sur deux tours. Après chaque chantier, ils ajustent leurs estimations de durée séparément pour le travail en solo et en duo.",
     "v1.31.0": "Chaque compagnon garde un bilan de ses six derniers chantiers. Une fois les six terrains occupés, ces bilans aident à départager les bâtiments de même niveau à améliorer.",
     "v1.32.0": "GIZEMO et Nova distinguent leurs propres actions de celles de leur compagnon. Ils utilisent les effets mesurés des repas et du repos pour choisir leurs objectifs. Ce modèle de soi ne démontre pas une conscience subjective.",
+    "v1.33.0": "GIZEMO et Nova comparent les prévisions du réseau neuronal à leurs expériences personnelles. Ils ajustent le poids des deux sources selon leurs erreurs de jour et de nuit.",
+    "v1.34.0": "La carte passe à huit secteurs de six terrains. On peut balayer le paysage et retrouver chaque compagnon grâce aux boutons de localisation.",
+    "v1.35.0": "Les constructions sont réservées au Village. Les bâtiments déjà présents dans les sept autres secteurs sont archivés et peuvent être réactivés sous la carte.",
+    "v1.36.0": "Dans l’habitat, les constructions du Village apparaissent derrière GIZEMO et Nova. Touchez le paysage pour passer de l’ouest à l’est, même en plein écran. Le décor classique reste disponible.",
   };
 
   const timelineNav = document.querySelector(".timeline-nav");
@@ -243,7 +247,7 @@ document.addEventListener('DOMContentLoaded', () => {
   function preview(){
     [w.wood,w.gems]=stock.value.split(',').map(Number);
     const roles=w.decisions(g,c).map((job,i)=>{
-      const task=job.action==='build'?'construit l’observatoire':job.site===6?'collecte du bois':'collecte du cristal';
+      const task=job.action==='build'?'construit l’observatoire':job.site===48?'collecte du bois':'collecte du cristal';
       return (i?'Nova':'GIZEMO')+' '+task+'.';
     });
     const turns=w.forecast(g,c).expected;
