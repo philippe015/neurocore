@@ -46,6 +46,10 @@ with sync_playwright() as pw:
     views.nth(1).tap()
     p.wait_for_function("document.getElementById('eyeTitle').textContent.includes('Train')")
     scene('RAIL')
+    p.click('#eyePeer')
+    p.wait_for_function("document.getElementById('eyePeer').getAttribute('aria-pressed')==='true'")
+    scene('PEER')
+    p.click('#eyeReset')
     p.evaluate("""()=>{const w=window.__neurocoreEngine.island;
       w.rail.tickets=[null,null];w.beds=[0,null];w.pos[0]=0;w.turn=28}""")
     p.wait_for_function("document.getElementById('eyeTitle').textContent.includes('Refuge')")

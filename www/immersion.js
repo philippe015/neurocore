@@ -130,7 +130,7 @@ window.createIslandView=function(root,sites,regions){
   }
   function terrain(zone,t,train){
     const earth=[0x54af85,0x268567,0x5abab3,0x768997,0x4a9f79,0xe7b976,0x86859f,0x438d93][zone];
-    box(0,-.3,0,120,.29,120,earth);
+    box(0,train?-.65:-.3,0,120,.29,120,earth);
     for(let j=0;j<26;j++){
       const a=tau*j/26,h=6+(j*17%13)+(zone===3?6:0),x=42*sin(a),z=42*cos(a);
       cone(x,0,z,12,h,j%2?0x465f88:0x6688a7,6);
@@ -142,16 +142,17 @@ window.createIslandView=function(root,sites,regions){
       if(zone===5)cone(x,0,z,4,1+j%4,0xf1b969);
       else pine(x,z,3+j%6);
     }
+    if(train)return;
     if(zone===2||zone===4)box(-14,.012,0,5,.019,33,0x379fce);
     for(let j=0;j<65;j++){
       const x=(j*37%43)-21,z=(j*j*13%37)-18;
       cone(x,0,z,.12,.12+j%3*.055,j%3?0x80cc70:0xffd177,4);
     }
-    if(train)return;
     box(0,0,0,31,.025,1.65,0xd1ae79);
     box(0,.008,0,1.65,.025,25,0xd1ae79);
     for(let j=0;j<6;j++){
       const [x,z]=place(j),p=w.plots[zone*6+j];
+      if(Math.hypot(observer.x-x,observer.z-z)<2.25)continue;
       if(p)house(x,z,p.kind,p.level);
       else if(w.project?.site===zone*6+j){
         box(x,0,z,3,.18,3,wood);
@@ -161,7 +162,7 @@ window.createIslandView=function(root,sites,regions){
       else box(x,0,z,2.6,.11,2.6,0x89c992);
     }
     for(let j=-1;j<=1;j++){pine(-15+j,1+j*.95,5-j);gem(15+j*.8,j===0?0:.05,1+j,3.1-Math.abs(j),j?0xb59dff:0x5bfaff)}
-    if(!zone){box(0,0,0,1.9,1.1,1,steel);box(0,1,0,1.6,1,.22,0x133757);box(0,1.14,-.13,1.38,.72,.08,0x63efff,-1)}
+    if(!zone && Math.hypot(observer.x,observer.z)>1.7){box(0,0,0,1.9,1.1,1,steel);box(0,1,0,1.6,1,.22,0x133757);box(0,1.14,-.13,1.38,.72,.08,0x63efff,-1)}
     if(w.rail.mines[zone]){
       cone(-14,0,-7,4,5,steel,8);box(-14,0,-4.3,2.6,2.55,1.8,0x181d32);
       for(const d of [-1,1])box(-14+d*1.36,0,-3.3,.26,2.8,.37,wood);
@@ -212,12 +213,13 @@ window.createIslandView=function(root,sites,regions){
         if(kind==='tower')gem(d*2.4,.7,2,1.6);
       }
     }
+    if(train)for(let j=-3;j<=3;j++)box(j,.003,0,.04,.008,9,0x5e302c);
     if(train)for(let i=0;i<18;i++)pine(((i*4+fraction*36*w.trainDirection()+72)%36)-18,i%2?10:-10,3+i%5);
     else if(mine)for(let j=-2;j<=2;j++)box(j*1.5,0,4,.35,3.5,.3,wood);
     else{box(0,0,3,2,.94,.95,wood);box(0,.94,3,2.2,.1,1.07,trim);gem(0,1.04,3,.7)}
     box(0,2.97,1,.65,.22,.65,amber,-1);
   }
-  let w,fraction;
+  let w,fraction,follow=false,observer;
   const place=id=>{const [x,y]=sites[id>=48?id-42:id%6];return [(x-300)/16,(246-y)/16]};
   function pose(i,job){
     const ticket=w.rail.tickets[i], here=w.zones[i],dest=job.site??w.pos[i];
@@ -251,7 +253,16 @@ window.createIslandView=function(root,sites,regions){
     last=performance.now();dirty=false;w=world;fraction=f;used=0;
     const i=who,j=1-i,me=i?c:g,peer=i?g:c,job=jobs[i],a=pose(i,job),b=pose(j,jobs[j]);
     const night=w.turn%36>=24,train=a.inside==='train';
-    const heading=a.angle+yaw,tilt=pitch-.105;
+    observer=a;
+    const together=(j===0||c.enabled)&&b.zone===a.zone&&a.inside===b.inside&&(!a.inside||train||a.dest===b.dest);
+    const button=$('eyePeer');
+    button.disabled=!together;
+    if(!together)follow=false;
+    const look='Regarder '+peer.name;
+    if(button.textContent!==look)button.textContent=look;
+    button.setAttribute('aria-pressed',String(follow));
+    const heading=follow?Math.atan2(b.x-a.x,b.z-a.z):a.angle+yaw;
+    const tilt=follow?Math.atan2(-.42,Math.max(1,Math.hypot(b.x-a.x,b.z-a.z))):pitch-.105;
     const bob=!a.inside&&job.site!==null&&job.site!==w.pos[i]&&f<.74?.045*sin(t*8):0;
     const y=1.42+bob;
     canvas.style.background=night?'linear-gradient(#080b29,#535388 55%,#253650)':'linear-gradient(#397ed6,#a8effb 46%,#ffefd1 66%)';
@@ -263,13 +274,13 @@ window.createIslandView=function(root,sites,regions){
     }
     if(!a.inside||train)terrain(a.zone,t,train);
     if(a.inside)room(a.inside,t);
-    const nearby=(j===0||c.enabled)&&b.zone===a.zone&&a.inside===b.inside&&(!a.inside||train||a.dest===b.dest);
+
     let focus='',nearest=Infinity;
     function notice(x,z,label){
       const dx=x-a.x,dz=z-a.z,dist=Math.hypot(dx,dz),cosine=(dx*sin(heading)+dz*cos(heading))/(dist||1);
       if(dist<22&&cosine>.88&&dist<nearest){focus=label;nearest=dist}
     }
-    if(nearby){
+    if(together){
       friend(b.x,b.z,j,t,Math.atan2(a.x-b.x,a.z-b.z),jobs[j]);
       notice(b.x,b.z,peer.name+' · '+verbs[jobs[j].action]);
     }
@@ -301,15 +312,16 @@ window.createIslandView=function(root,sites,regions){
     if(i>=0&&!program){
       try{setup()}catch(e){program=null;$('eyeError').hidden=false;return}
     }
-    who=i;dirty=true;drag=null;yaw=pitch=0;
+    follow=false;who=i;dirty=true;drag=null;yaw=pitch=0;
     buttons.forEach((b,k)=>b.setAttribute('aria-pressed',String(k===i+1)));
     root.classList.toggle('throughEyes',i>=0);wrap.hidden=i<0;
     $('eyeOptions').hidden=i<0;
   }
   buttons.forEach((b,k)=>b.onclick=()=>select(k-1));
-  $('eyeReset').onclick=()=>{yaw=pitch=0;dirty=true};
+  $('eyePeer').onclick=()=>{follow=!follow;dirty=true};
+  $('eyeReset').onclick=()=>{follow=false;yaw=pitch=0;dirty=true};
   $('eyeMind').onchange=()=>{$('eyeData').hidden=!$('eyeMind').checked;dirty=true};
-  canvas.onpointerdown=e=>{canvas.setPointerCapture(e.pointerId);drag=[e.clientX,e.clientY,yaw,pitch,e.pointerId]};
+  canvas.onpointerdown=e=>{follow=false;canvas.setPointerCapture(e.pointerId);drag=[e.clientX,e.clientY,yaw,pitch,e.pointerId]};
   canvas.onpointermove=e=>{
     if(!drag||drag[4]!==e.pointerId)return;
     yaw=drag[2]-(e.clientX-drag[0])*3.2/canvas.clientWidth;
@@ -318,7 +330,7 @@ window.createIslandView=function(root,sites,regions){
   canvas.onlostpointercapture=()=>drag=null;
   canvas.onkeydown=e=>{
     if(!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Home'].includes(e.key))return;
-    e.preventDefault();yaw+=e.key==='ArrowLeft'?-.2:e.key==='ArrowRight'?.2:0;
+    e.preventDefault();follow=false;yaw+=e.key==='ArrowLeft'?-.2:e.key==='ArrowRight'?.2:0;
     pitch=clamp(pitch+(e.key==='ArrowUp'?.12:e.key==='ArrowDown'?-.12:0),-.78,.84);
     if(e.key==='Home')yaw=pitch=0;dirty=true;
   };
