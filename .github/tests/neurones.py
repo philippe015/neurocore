@@ -38,6 +38,12 @@ with sync_playwright() as pw:
     page.tap("#labAuto")
     page.tap("#labReset")
     assert page.inner_text("#labContext").startswith("Tour 1 ")
+    page.tap("#labLearn")
+    assert page.inner_text("#labContext").startswith("Tour 31 ")
+    assert "Exemples du duo" in page.inner_text("#labWords")
+    page.tap("#vision151 summary")
+    page.tap('[data-shape="+"]')
+    assert "Réponse · Croix" in page.inner_text("#visionResult")
     for width in (320, 390, 920, 1440):
         page.set_viewport_size({"width":width,"height":800})
         assert lab.evaluate("el=>el.scrollWidth<=el.clientWidth+1"),width

@@ -132,9 +132,14 @@
       const symbol=actions.indexOf(packet.action);
       return names[i]+' → '+names[1-i]+' · A'+symbol+' · '+short[symbol]+' · '+bits+' · Bilan '+fmt(packet.reward);
     }).join('\n');
+    const lex=w.language;
+    const examples=lex.words.map((item,i)=>item.count<3?'':'D'+(i+1)+' · '+
+      item.pair.map(a=>short[actions.indexOf(a)]).join(' + ')).filter(Boolean);
+    $('labWords').textContent=lex.report(w.minds,w.turn,short)+
+      (examples.length?'\nExemples du duo\n'+examples.slice(-3).join('\n'):'');
     $('labReception').textContent=jobs.map((job,i)=>names[i]+' · '+
       (job.strength?'signal A'+job.source+' pris en compte':'choix sans signal')+
-      ' · '+w.minds[i].exchanges+' ajustements').join('\n');
+      (job.sign?' · '+job.sign:'')+' · '+w.minds[i].exchanges+' ajustements').join('\n');
     $('labResult').textContent=who<0&&frames.every(f=>!f.length)?'Le train suit les décisions déjà prises. Avancez pour retrouver les voyageurs à destination.':who<0?
       (scene==='choice'&&w.turn===1?'Essayez de toucher « Bâtir » chez GIZEMO. Comparez son choix avec et sans stimulation.':
         'Le cercle doré indique la décision. Touchez un neurone pour tester son influence.'):
@@ -171,5 +176,35 @@
     run();autoTimer=setInterval(()=>run(),5000);
   };
   document.addEventListener('visibilitychange',()=>{if(document.hidden)pause();});
+  $('labLearn').onclick=()=>{
+    pause();
+    for(let i=0;i<29;i++)engine.island.step(engine.gremlin,engine.companion);
+    run();
+  };
+  const N=window.NeuroCore;
+  const rng=new N.SeededRNG(12), palette=new Map();
+  const buttons=Array.from(lab.querySelectorAll('[data-shape]'));
+  let vision;
+  for(const button of buttons)button.onclick=()=>{
+    pause();
+    if(!vision){
+      vision=new N.PatternLearner({seed:2028});
+      for(let t=0;t<12;t++)for(const b of buttons){
+        const grid=N.generateShapeGrid(b.dataset.shape,rng,.08);
+        const result=vision.trainPattern(grid);
+        palette.set(result.clusterId,b.textContent);
+      }
+    }
+    const grid=N.generateShapeGrid(button.dataset.shape,rng,.10);
+    const ctx=$('visionGrid').getContext('2d');
+    grid.forEach((v,k)=>{
+      ctx.fillStyle=v?'#81f5db':'#102438';
+      ctx.fillRect(k%12*16,Math.floor(k/12)*16,15,15);
+    });
+    const r=vision.classify(grid);
+    const name=palette.get(r.clusterId)||'Inconnu';
+    $('visionResult').textContent='Dessin demandé · '+button.textContent+' — Réponse · '+name+
+      ' — Groupe '+(r.clusterId+1)+' · '+r.spikeCounts[r.clusterId]+' impulsions sur '+r.totalSpikes;
+  };
   reset('choice');
 })();
