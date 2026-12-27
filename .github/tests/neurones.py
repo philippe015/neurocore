@@ -11,7 +11,7 @@ with sync_playwright() as pw:
     page.goto(Path("docs/index.html").resolve().as_uri()+"#cerveau")
     movie=page.locator("#film > video")
     assert movie.get_attribute("playsinline") is not None
-    assert movie.locator("source").get_attribute("src").endswith("Demo-NeuroCore-v1.51.0.mp4")
+    assert movie.locator("source").get_attribute("src").endswith("NeuroCore-Cercle-v1.51.0.mp4")
     movie.evaluate("v=>{v.muted=true; return v.play()}")
     page.wait_for_function("document.querySelector('#film > video').currentTime > 0.1")
     assert movie.evaluate("v=>{v.pause();return Math.abs(v.duration-36)<0.1 && v.videoWidth===960}")
