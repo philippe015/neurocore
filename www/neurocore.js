@@ -22,7 +22,7 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
 
-  const VERSION = '1.32.0';
+  const VERSION = '1.33.0';
   function round4(v) { return typeof v === 'number' && Number.isFinite(v) ? Math.round(v * 10000) / 10000 : 0; }
 
   function clamp(v, lo, hi) {
@@ -7130,6 +7130,14 @@
         const value=x=>Number.isFinite(x)?clamp(x,-1,1):0;
         return {own:value(r?.own),seen:value(r?.seen),n:count(r?.n),peers:count(r?.peers)};
       });
+      // Comparaisons effectuées avant chaque résultat, séparées par action et période.
+      this.checks=Array.from({length:16},(_,k)=>{
+        const v=o.checks?.[k];
+        if(!count(v?.n)||![v.net,v.history,v.used].every(x=>Number.isFinite(x)&&x>=0&&x<=2))
+          return {n:0,net:0,history:0,used:0};
+        return {n:Math.min(count(v.n),this.outcomes[k].n),net:v.net,history:v.history,used:v.used};
+      });
+      this.lastCheck=clean(o.lastCheck);
       this.since=count(o.since);
       this.goal=islandActions.includes(o.goal)?o.goal:'';
       this.reason=clean(o.reason);
@@ -7220,10 +7228,49 @@
       if(!picks.length)offer('walk',.1,'découvrir les environs');
       return picks.sort((a,b)=>b.score-a.score)[0];
     }
+    historyWeight(k){
+      const r=this.checks[k];
+      // Laisser au réseau au moins un quart du poids pour réagir au contexte actuel.
+      if(r.n<4 || !this.outcomes[k].n)return 0;
+      return clamp((r.net-r.history-.02)*4,0,.75);
+    }
+    predictResult(action,night,raw){
+      const k=islandActions.indexOf(action)+(night?8:0);
+      const net=clamp(raw,-1,1), history=this.outcomes[k].n?this.outcomes[k].own:null;
+      const weight=this.historyWeight(k);
+      return {k,net,history,weight,expected:history===null?net:net+weight*(history-net)};
+    }
+    checkResult(turn,p,reward){
+      const {k,net,history,weight,expected}=p;
+      const name=this.verbs[k%8]+(k>=8?' de nuit':' de jour');
+      const fmt=x=>x.toFixed(2).replace('.',',');
+      this.lastCheck='Tour '+turn+' · '+name+'\nRéseau '+fmt(net)+' · mémoire '+(history===null?'sans précédent':fmt(history))+
+        '\nPrévision retenue '+fmt(expected)+' · résultat '+fmt(reward)+' · écart '+fmt(Math.abs(expected-reward))+
+        '\nPoids de la mémoire pour cet essai · '+Math.round(100*weight)+' %';
+      if(history===null)return;
+      const r=this.checks[k], rate=1/Math.min(++r.n,8);
+      for(const [key,value] of [['net',net],['history',history],['used',expected]])
+        r[key]+=rate*(Math.abs(value-reward)-r[key]);
+    }
+    reflection(){
+      const lines=[this.lastCheck||'Aucune prévision vérifiée depuis la mise à jour.',
+        'Bilan de −1 à +1. Un écart proche de zéro indique une prévision précise.',
+        'Après quatre comparaisons, ma mémoire peut compléter le réseau si son erreur récente est plus faible. Les besoins urgents gardent la priorité.'];
+      this.checks.forEach((r,k)=>{
+        if(!r.n)return;
+        const fmt=x=>x.toFixed(2).replace('.',',');
+        const status=r.n<4?'en observation':r.used<.20?'assez stable':'incertaine';
+        lines.push(this.verbs[k%8]+(k>=8?' · nuit':' · jour')+' · '+r.n+' comparaisons · prévision '+status+
+          '\nErreurs récentes · réseau '+fmt(r.net)+' · mémoire '+fmt(r.history)+' · combinaison '+fmt(r.used)+
+          '\nPoids de la mémoire au prochain essai · '+Math.round(100*this.historyWeight(k))+' %');
+      });
+      return lines.join('\n\n');
+    }
     record(turn,job,energy,hunger,reward,cooperation){
       this.registerSelf(turn,job,energy,hunger);
       const {intent,action,expected}=job,k=islandActions.indexOf(action);
       const outcome=this.outcomes[k+job.x[3]*8];
+      if(job.prediction)this.checkResult(turn,job.prediction,reward);
       outcome.own+=(reward-outcome.own)/Math.min(++outcome.n,8);
       if(job.socialTrial)this.trials++;
       if(intent.forecast)this.lastForecast='Tour '+turn+' · '+intent.reason+' · décision · '+this.verb(action)+'.';
@@ -7751,7 +7798,9 @@
         const profile=this.profiles[i],intent=profile.plan(this,i,hungry,actor.energy);
         const add=(action,site,drive)=>{
           const aligned=intent.action===action || (intent.action==='build'&&action==='gather');
-          const uncertainty=profile.errors[islandActions.indexOf(action)];
+          const index=islandActions.indexOf(action);
+          const checked=profile.checks[index+(night?8:0)];
+          const uncertainty=checked.n>=4?checked.used:profile.errors[index];
           const advice=profile.advice(action,night);
           const boost=aligned ? (intent.forecast ? .21 : .12) : 0;
           options.push({action,site,drive:drive+boost+advice.personal+advice.social-Math.min(.04,.04*uncertainty),aligned,advice});
@@ -7778,7 +7827,8 @@
         jobs[i]=this.minds[i].predict(options,[1,hungry,tired,+night,this.ripe/6,+!!this.project]);
         const job=jobs[i];
         job.intent=intent;
-        job.expected=this.minds[i].estimate(job.action,job.activity);
+        job.prediction=profile.predictResult(job.action,night,this.minds[i].estimate(job.action,job.activity));
+        job.expected=job.prediction.expected;
         job.cause=options.length===1?({
           eat:'faim prioritaire et portion disponible',sleep:this.beds[i]!==null?'repos au refuge':'énergie basse',
           gather:'matériaux manquants',build:'matériaux réunis',computer:'tour de lecture réservé',

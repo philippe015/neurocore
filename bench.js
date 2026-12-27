@@ -3133,6 +3133,49 @@ test7().then(async () => {
     assert.strictEqual(fresh.self.relief,.4);
     check('Pronostics personnels, effet sur les objectifs et exclusion des mesures tronquées',true);
   }
+  {
+    const e=new NeuroCoreEngine({seed:1330}),w=e.island,g=e.gremlin,c=e.companion;
+    const [a,b]=w.profiles;
+    const first=a.predictResult('eat',false,.8);
+    assert.strictEqual(first.history,null);
+    a.checkResult(1,first,.1);
+    assert.strictEqual(a.checks[1].n,0);
+    a.outcomes[1].own=.1;a.outcomes[1].n=6;
+    for(let i=0;i<4;i++){
+      const p=a.predictResult('eat',false,.8);
+      assert.strictEqual(p.weight,0);
+      a.checkResult(i+2,p,.1);
+    }
+    const p=a.predictResult('eat',false,.8);
+    assert.strictEqual(p.weight,.75);
+    assert(Math.abs(p.expected-.1)<Math.abs(p.net-.1));
+    assert.strictEqual(a.predictResult('eat',true,.8).weight,0);
+    assert.strictEqual(b.predictResult('eat',false,.8).weight,0);
+    check('Deux prévisions indépendantes, quatre comparaisons et séparation jour/nuit',true);
+    for(let i=0;i<16;i++)a.checkResult(6+i,a.predictResult('eat',false,.8),.8);
+    assert.strictEqual(a.historyWeight(1),0);
+    w.food=1;g.hunger=.98;w.novaHunger=.1;
+    const before=JSON.stringify(w.profiles);
+    assert.strictEqual(w.decisions(g,c)[0].action,'eat');
+    a.reflection();w.targets(g,c);
+    assert.strictEqual(JSON.stringify(w.profiles),before);
+    check('Retour au réseau après inversion des résultats, faim prioritaire et aperçu neutre',true);
+    const sim=new NeuroCoreEngine({seed:1331}),isle=sim.island;
+    for(let t=0;t<240;t++)isle.step(sim.gremlin,sim.companion);
+    const data=JSON.parse(JSON.stringify(isle));
+    const copy=new isle.constructor(data);
+    for(const profile of copy.profiles){
+      const original=isle.profiles[profile.id==='nova'?1:0];
+      assert.deepStrictEqual(profile.checks,original.checks);
+      assert.strictEqual(profile.reflection(),original.reflection());
+      assert(profile.checks.some(r=>r.n>0));
+      profile.checks.forEach((r,k)=>assert.strictEqual(r.n,Math.max(0,profile.outcomes[k].n-1)));
+    }
+    delete data.profiles[0].checks;delete data.profiles[0].lastCheck;
+    const old=new isle.constructor(data).profiles[0];
+    assert(old.checks.every(r=>!r.n));assert(old.steps>0);
+    check('Vérification après action uniquement, restauration et migration sans comparaison fictive',true);
+  }
   await test29();
   {
     const e=new NeuroCoreEngine(),g=e.gremlin,c=e.companion,w=e.island;
@@ -3591,7 +3634,7 @@ test7().then(async () => {
     check('Journal personnel : rappel, correction, limites, effacement et migration', true);
   }
   console.log('====================================================================');
-  console.log('  RÉSULTAT GLOBAL : ' + (allPassed ? 'TOUS LES BENCHMARKS RÉUSSIS (65/65)' : 'CERTAINS TESTS ONT ÉCHOUÉ'));
+  console.log('  RÉSULTAT GLOBAL : ' + (allPassed ? 'TOUS LES BENCHMARKS RÉUSSIS (68/68)' : 'CERTAINS TESTS ONT ÉCHOUÉ'));
   console.log('====================================================================');
   process.exit(allPassed ? 0 : 1);
 }).catch((e) => {
