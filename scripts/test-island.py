@@ -59,6 +59,24 @@ with sync_playwright() as pw:
  assert p.is_visible('#selfSearch')
  assert not p.is_checked('#pcAuto')
  p.click('#selfPanel summary')
+ assert p.locator('#islandSelect option').count()==48
+ p.select_option('#islandSelect','0')
+ p.click('#zonePrev')
+ assert p.input_value('#islandSelect')=='42'
+ p.click('#zoneNext')
+ assert p.input_value('#islandSelect')=='0'
+ p.click('#zoneName')
+ assert p.get_attribute('#zoneName','aria-pressed')=='true'
+ m=p.locator('#islandMap')
+ def tap(x,y):
+  r=m.bounding_box()
+  m.click(position={'x':r['width']*x/600,'y':r['height']*y/480})
+ tap(450,420)
+ assert p.input_value('#islandSelect')=='42'
+ tap(430,306)
+ assert p.input_value('#islandSelect')=='47'
+ assert 'Aurore' in p.inner_text('#zoneName')
+ p.select_option('#islandSelect','0')
  p.click('#islandFullscreen')
  for w,h in [(360,780),(844,390),(320,640),(1280,720)]:
   p.set_viewport_size(dict(width=w,height=h))

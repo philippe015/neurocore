@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover">
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 64 64%27%3E%3Crect width=%2764%27 height=%2764%27 rx=%2714%27 fill=%27%230b0f14%27/%3E%3Crect x=%273%27 y=%273%27 width=%2758%27 height=%2758%27 rx=%2712%27 fill=%27none%27 stroke=%27%2338bdf8%27 stroke-width=%274%27/%3E%3Ctext x=%2732%27 y=%2741%27 font-family=%27monospace%27 font-size=%2724%27 font-weight=%27bold%27 fill=%27%2338bdf8%27 text-anchor=%27middle%27%3ENC%3C/text%3E%3C/svg%3E">
-<title>NeuroCore v1.33.0 — Banc d'auto-apprentissage SNN</title>
+<title>NeuroCore v1.34.0 — Banc d'auto-apprentissage SNN</title>
 <style>
   :root {
     --bg: #0b0f14;
@@ -1172,7 +1172,11 @@
 #islandTitle{font-size:20px}
 #islandPanel button,#islandPanel select{cursor:pointer;min-height:40px;border-radius:10px;padding:7px 10px;background:#172b44;color:#e0f2fe;font:inherit;border:1px solid #305778;max-width:100%;width:auto}
 #islandPanel button[hidden]{display:none}
-#islandMap{width:100%;height:auto;display:block;border-radius:14px;margin:6px 0;cursor:pointer;touch-action:manipulation}
+#islandMap{width:100%;height:auto;display:block;border-radius:14px;margin:6px 0;cursor:pointer;touch-action:pan-y pinch-zoom}
+#islandPanel .mapNav{display:flex;flex-wrap:wrap;justify-content:center;gap:5px;margin-bottom:6px}
+#islandPanel .mapNav button{min-width:40px;padding:6px;font-size:14px}
+#islandPanel #zoneName{flex:1;min-width:100px}
+#islandPanel #zoneInfo{text-align:center;color:#99f6e4;font-size:13px;margin-bottom:8px}
 #islandMeals{margin:6px 0;color:#ffdf92;font-weight:600}
 #islandSkills{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
 #islandSkills div{border:1px solid #335072;border-radius:10px;padding:7px;white-space:pre-line;background:#11243d;color:#dcf7ff}
@@ -1220,8 +1224,8 @@
       <div class="brand">
         <div class="brand-mark">NC</div>
         <div>
-          <h1>NeuroCore <span class="badge accent">SNN v1.33.0</span></h1>
-          <div class="brand-sub">SNN v1.33.0 · Vérification des prévisions</div>
+          <h1>NeuroCore <span class="badge accent">SNN v1.34.0</span></h1>
+          <div class="brand-sub">SNN v1.34.0 · Île aux 48 terrains</div>
         </div>
       </div>
       <div class="actions">
@@ -1308,7 +1312,18 @@
           <div class="isleGrid">
             <div>
               <div id="islandStock"></div>
-              <canvas width="900" height="720" id="islandMap" aria-label="Île avec six terrains. Touchez un terrain ou utilisez le sélecteur."></canvas>
+              <canvas width="900" height="720" id="islandMap" aria-label="Île avec 48 terrains. Touchez un terrain ou utilisez le sélecteur."></canvas>
+              <div class="mapNav">
+                <button type="button" id="zonePrev" aria-label="Secteur précédent">◀</button>
+                <button type="button" id="zoneName" aria-label="Changer le niveau de zoom">Carte</button>
+                <button type="button" id="zoneNext" aria-label="Secteur suivant">▶</button>
+              </div>
+              <div id="zoneInfo"></div>
+              <div class="mapNav">
+                <button type="button" id="zoneG">GIZEMO</button>
+                <button type="button" id="zoneN">Nova</button>
+                <button type="button" id="zoneBuild">Chantier</button>
+              </div>
               <div id="islandMeals"></div>
               <label><input type="checkbox" id="islandAway" checked> Progression en veille</label>
               <div><small>Gardez l’île ouverte, sans pause. Au retour, les compagnons rattrapent jusqu’à 8 h d’absence, sans Internet ni voix. Fermer l’île arrête la progression.</small></div>
@@ -1370,7 +1385,7 @@
               <div id="islandLog" role="status"></div>
               <details><summary>Comment développer l’île ?</summary>
                 <p>Les compagnons agissent toutes les 5 secondes quand l’île est ouverte. Ils récoltent les matériaux manquants avant de construire. Fermer l’île suspend leur travail.</p>
-                <p>Touchez un terrain puis un projet pour le rendre prioritaire. Les matériaux sont dépensés à la fin. Décochez Projets auto pour choisir vous-même le projet suivant. Chaque bâtiment reste sur son terrain et peut toujours gagner un niveau. Une fois les six terrains occupés, les projets automatiques améliorent en priorité les bâtiments les moins avancés.</p>
+                <p>Les huit secteurs partagent les mêmes stocks. Touchez Carte pour voir les secteurs, puis touchez celui à explorer. Les lettres G et N indiquent la position des compagnons. Touchez un terrain puis un projet pour le rendre prioritaire. Les matériaux sont dépensés à la fin. Décochez Projets auto pour choisir vous-même le projet suivant. Chaque bâtiment reste sur son terrain et peut toujours gagner un niveau. Une fois les 48 terrains occupés, les projets automatiques améliorent en priorité les bâtiments les moins avancés.</p>
                 <p>Le jardin produit des fruits. Chacun peut les récolter et choisir de consommer une portion du stock commun. Quand la fatigue augmente, les compagnons rentrent au refuge. Ils se couchent plus tôt la nuit. Leurs besoins restent actifs en mode manuel.</p>
                 <p>À l’observatoire, ils étudient les épisodes de faim, la fatigue et les trajets de collecte. Les recherches continuent sans niveau maximal. Les compagnons privilégient les domaines les moins avancés. L’irrigation accélère la pousse puis améliore la valeur nutritive des fruits, l’isolation rend le sommeil plus réparateur et les outils augmentent la collecte de bois et de cristal. L’atelier augmente aussi les récoltes. Tous les 15 XP, chaque compagnon récolte une unité supplémentaire, jusqu’à trois bonus.</p>
               </details>
@@ -3940,6 +3955,9 @@ brain.importBrain(sauvegarde);</pre>
     paintGremlin(ctx,g,gx,gy,scale,moodColor,speed,breath,hop,cx,cy);
   }
   const sites=[[182,188],[300,145],[418,188],[170,306],[300,350],[430,306],[74,246],[526,246],[300,246]];
+  const regions=['Village','Forêt','Lagune','Monts','Rivière','Dunes','Falaises','Aurore'];
+  const terrainColors=['#358678','#287456','#33979e','#526882','#337e92','#b68e59','#756789','#447869'];
+  let atlas=false;
   function islandArt(ctx,w,g,c,t,f,selected,drawPair) {
     const tau=Math.PI*2, sin=Math.sin;
     const poly=(color,...pts)=>{
@@ -3956,6 +3974,29 @@ brain.importBrain(sauvegarde);</pre>
     function label(str,x,y,col,size=16) {
       ctx.font='bold '+size+'px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';
       ctx.fillStyle=col;ctx.fillText(str,x,y,112);
+    }
+    const zone=Math.floor(selected/6),start=6*zone;
+    if(atlas){
+      const sea=ctx.createLinearGradient(0,0,600,480);
+      sea.addColorStop(0,'#112544');sea.addColorStop(1,'#064958');
+      ctx.fillStyle=sea;ctx.fillRect(0,0,600,480);
+      for(let j=0;j<8;j++){
+        const x=150+j%2*300,y=60+120*Math.floor(j/2);
+        const here=w.project && Math.floor(w.project.site/6)===j;
+        oval(x,y+5,139,55,'#071c34');
+        oval(x,y,139,54,here?'#ffcd76':zone===j?'#7ffff1':'#3e7494');
+        oval(x,y,135,51,'#102d44');
+        oval(x-84,y,41,31,terrainColors[j]);
+        for(let l=0;l<6;l++){
+          const site=j*6+l;
+          oval(x-105+21*(l%3),y-10+20*Math.floor(l/3),8,8,w.project?.site===site?'#ffc769':w.plots[site]?'#cefff3':'#183449');
+        }
+        label(regions[j],x+28,y-22,'#fff',21);
+        label((j*6+1)+' – '+(j*6+6),x+28,y+1,'#b0d7ef',18);
+        label(here?'Chantier':w.plots.slice(j*6,j*6+6).filter(Boolean).length+' / 6',x+28,y+25,here?'#ffcd76':'#72f2cc',17);
+        for(let a=0;a<2;a++)if(w.zones[a]===j && (!a||c.enabled))label(a?'N':'G',x+100,y-12+a*24,a?'#ffb8f4':'#76eeff',18);
+      }
+      return;
     }
     const phase=(w.turn%36)/36;
     const dark=phase>=0.65;
@@ -3985,7 +4026,16 @@ brain.importBrain(sauvegarde);</pre>
       line(x,y+5,u,v+5,'#37d8c6',4);
     }
     poly(dark?'#154154':'#20665f',...edge.flat());
-    poly(dark?'#205368':'#358678',...edge.flatMap(([x,y])=>[300+(x-300)*.94,240+(y-240)*.94]));
+    poly(terrainColors[zone],...edge.flatMap(([x,y])=>[300+(x-300)*.94,240+(y-240)*.94]));
+    if(dark)poly('#07163465',...edge.flat());
+    if(zone===2||zone===5)for(let i=0;i<3;i++)oval(300,387-i*4,87-i*6,16-i*2,['#edcf92','#80e6ce','#269cb5'][i]);
+    if(zone===4)for(let i=0;i<95;i++)oval(242+21*sin(i*.08),110+i*2.85,10,5,'#57dff2');
+    if(zone===3||zone===6)for(const x of [105,210,380,480]){
+      const y=x===105||x===480?172:122;
+      poly('#263653',x-36,y,x,y-83,x+40,y);poly('#859cbe',x,y-83,x+40,y,x+12,y-9);
+      poly('#ebfaff',x-11,y-58,x,y-83,x+12,y-58,x,y-63);
+    }
+    if(zone===7)for(let j=0;j<90;j++)line(4+j*6,12,4+j*6,50+20*sin(j*.15+t),'#68ffcd55',6);
     for(let i=0;i<290;i++){
       const x=300+sin(i*75)*((i*13)%265), y=247+Math.cos(i*75)*((i*17)%147);
       oval(x,y,2+i%4,1.3,i%3?'#07384844':'#a6efb659');
@@ -4006,6 +4056,7 @@ brain.importBrain(sauvegarde);</pre>
         poly('#86f5b477',x-a,b,x,b-h*.5,x-3,b-h*.09);
       }
     }
+    if(zone===1)for(let j=0;j<20;j++)pine(80+j*23,154-50*sin(j*.16),43+17*sin(j*4));
     for(const [x,y,h] of [[115,166,63],[149,145,46],[208,124,54],[244,116,41],[365,117,57],[455,153,79],[486,164,45],[100,330,38],[503,326,50],[374,389,39],[70,237,80],[46,252,58],[96,255,52]])pine(x,y,h);
     for(let i=0;i<3;i++){
       const x=497+i*26,y=250+Math.abs(i-1)*7,h=i===1?73:46;
@@ -4027,8 +4078,9 @@ brain.importBrain(sauvegarde);</pre>
     poly('#c4def5',278,241,322,241,329,249,271,249);
     line(280,245,320,245,'#466082',3);
     oval(324,229,2,2,terminalRequest?'#ffd36a':'#5eead4');
-    for(let i=0;i<6;i++) {
-      const [x,y]=sites[i],p=w.plots[i],active=w.project?.site===i;
+    label(regions[zone],300,29,'#fff',23);
+    for(let i=start;i<start+6;i++) {
+      const [x,y]=sites[i-start],p=w.plots[i],active=w.project?.site===i;
       ctx.save();ctx.translate(x,y);
       oval(0,4,50,24,'#0e3549aa');
       oval(0,0,49,23,i===selected?'#fff39c':active?'#51fff3':'#94d4ae');
@@ -4124,7 +4176,10 @@ brain.importBrain(sauvegarde);</pre>
     for(let i=0;i<20;i++)oval(300+sin(i*7+t*.15)*248,242+sin(i*8+t*.4)*131,2,2,'#feffac');
     const dest=w.targets(g,c);
     const points=w.pos.map((v,i)=>{
-      const a=sites[v],b=sites[dest[i]??v],r=dest[i]===null?0:Math.min(1,f*1.35);
+      const local=id=>sites[id>=48?id-42:id%6];
+      const from=w.zones[i],to=w.zoneFor(i,dest[i]),r=dest[i]===null?0:Math.min(1,f*1.35);
+      if(zone!==(r<.5?from:to))return null;
+      const a=from===zone?local(v):[300,442],b=to===zone?local(dest[i]??v):[300,442];
       const q=r*r*(3-2*r);
       return [a[0]+(b[0]-a[0])*q+(i?25:-25),a[1]+(b[1]-a[1])*q+19-10*sin(r*Math.PI)];
     });
@@ -4301,6 +4356,19 @@ brain.importBrain(sauvegarde);</pre>
     $('islandAway').checked=w.awayEnabled;
     $('islandPause').textContent=islandPaused?'Reprendre':'Pause';
     $('islandSelect').value=String(islandSelected);
+    const zone=Math.floor(islandSelected/6);
+    $('zoneName').textContent=atlas?'＋ '+regions[zone]:'− Carte · '+regions[zone]+' '+(zone+1)+'/8';
+    $('zoneName').setAttribute('aria-pressed',String(atlas));
+    $('zoneBuild').disabled=!p;
+    $('zoneN').disabled=!engine.companion.enabled;
+    const visited=i=>regions.filter((_,k)=>w.explored[i]&(1<<k)).length;
+    const visitors=['GIZEMO','Nova'].filter((_,i)=>w.explored[i]&(1<<zone));
+    $('zoneInfo').textContent=(atlas?'Touchez un secteur · ':'Balayez pour changer de secteur · ')+
+      w.plots.filter(Boolean).length+'/48 bâtis · Secteurs visités · GIZEMO '+visited(0)+'/8 · Nova '+visited(1)+'/8'+
+      (atlas?'':(visitors.length?' · Visité par · '+visitors.join(' et '):' · Secteur inexploré'));
+    $('zoneG').textContent='GIZEMO · '+(w.zones[0]+1);
+    $('zoneN').textContent='Nova · '+(w.zones[1]+1);
+    $('zoneBuild').textContent=p?'Chantier '+(p.site+1):'Pas de chantier';
     $('islandStock').textContent='Bois '+w.wood+'   ·   Cristal '+w.gems+'   ·   Jour '+(1+Math.floor(w.turn/36));
     const [a,b]=w.cost;
     $('islandGoal').textContent=p?w.recipes[p.kind][0]+' · Terrain '+(p.site+1)+' · '+a+' bois + '+b+' cristal':w.auto?'Exploration du village':'Choisissez un terrain et un projet.';
@@ -4319,7 +4387,7 @@ brain.importBrain(sauvegarde);</pre>
     $('islandMeals').textContent='Provisions '+w.food+'/12 · '+(w.level('garden')?'Fruits mûrs '+w.ripe+' · Pousse '+w.growth+'/'+w.harvestDelay:'Jardin à construire');
     $('islandSkills').replaceChildren(...jobs.map(({action,site},i)=>{
       const actor=i?c:g, box=document.createElement('div');
-      const status=i&&!c.enabled?'Inactif':w.beds[i]!==null?'Dort au refuge '+(w.beds[i]+1):verbs[action]+(site!==null&&site<6?' · '+(site+1):'');
+      const status=i&&!c.enabled?'Inactif':w.beds[i]!==null?'Dort au refuge '+(w.beds[i]+1):verbs[action]+(site!==null&&site<48?' · '+(site+1):'');
       box.textContent=actor.name+' · '+w.xp[i]+' XP\n'+status+'\nFaim '+Math.round(w.hunger(i,g)*100)+' % · Énergie '+Math.round(actor.energy*100)+' %';
       return box;
     }));
@@ -4349,20 +4417,53 @@ brain.importBrain(sauvegarde);</pre>
     refreshIsland();
     scheduleAutoSave();
   }
+  for(let i=6;i<48;i++)$('islandSelect').add(new Option('Terrain '+(i+1),String(i)));
+  function moveZone(delta){pickSite((Math.floor(islandSelected/6)+delta+8)%8*6);}
+  $('zoneNext').onclick=()=>moveZone(1);
+  $('zonePrev').onclick=()=>moveZone(-1);
+  $('zoneName').onclick=()=>{atlas=!atlas;refreshIsland();};
+  $('zoneBuild').onclick=()=>{if(engine.island.project)pickSite(engine.island.project.site);};
+  function locate(i){
+    const w=engine.island;
+    pickSite(w.pos[i]<48?w.pos[i]:w.zones[i]*6);
+  }
+  $('zoneG').onclick=()=>locate(0);
+  $('zoneN').onclick=()=>locate(1);
+  let pointerStart=null,ignoreClickUntil=0;
+  $('islandMap').onpointerdown=e=>{
+    ignoreClickUntil=0;
+    pointerStart=e.isPrimary?[e.clientX,e.clientY]:null;
+  };
+  $('islandMap').onpointercancel=()=>{pointerStart=null;};
+  $('islandMap').onpointerup=e=>{
+    if(!pointerStart)return;
+    const dx=e.clientX-pointerStart[0],dy=e.clientY-pointerStart[1];
+    pointerStart=null;
+    if(Math.abs(dx)>45 && Math.abs(dx)>1.5*Math.abs(dy)){
+      ignoreClickUntil=performance.now()+400;
+      moveZone(dx<0?1:-1);
+    }
+  };
   function pickSite(i) {
+    atlas=false;
     islandSelected=i;
     refreshIsland();
   }
   $('islandSelect').onchange=e=>pickSite(Number(e.target.value));
   $('islandMap').onclick=e=>{
+    if(performance.now()<ignoreClickUntil)return;
     const r=e.currentTarget.getBoundingClientRect();
     const x=(e.clientX-r.left)*600/r.width,y=(e.clientY-r.top)*480/r.height;
+    if(atlas){
+      const k=Math.min(7,Math.floor(y/120)*2+(x>=300?1:0));
+      pickSite(k*6);return;
+    }
     if(Math.abs(x-300)<49 && y>182 && y<269){
       $('pcPanel').open=true;showLibrary();$('pcPanel').scrollIntoView({block:'nearest'});return;
     }
     const i=sites.slice(0,6).findIndex(([u,v])=>Math.abs(u-x)<55 && y>=v-60 && y<=v+41);
     if(i>=0){
-      pickSite(i);
+      pickSite(Math.floor(islandSelected/6)*6+i);
       if($('islandPanel').classList.contains('isleFull'))$('islandSelect').scrollIntoView({block:'center'});
     }
   };
@@ -4432,6 +4533,7 @@ brain.importBrain(sauvegarde);</pre>
     showLibrary();
     if(islandOwner!==engine.island){islandProgress=0;islandOwner=engine.island;}
     engine.island.choose(engine.gremlin,engine.companion);
+    atlas=false;
     islandSelected=engine.island.project?.site??0;
     refreshIsland();
   };
@@ -4485,11 +4587,11 @@ brain.importBrain(sauvegarde);</pre>
     ctx.setTransform(cv.width/600,0,0,cv.height/480,0,0);
     $('islandBar').value=w.targets(g,c).every(x=>x===null)?0:islandProgress;
     islandArt(ctx,w,g,c,islandTime,islandProgress,islandSelected,(ctx,points)=>{
-      const [gx,gy]=points[0];
+      const [gx,gy]=points[0]||[300,246];
       const state=g.getState();
       ctx.save();
-      if(w.beds[0]===null) drawIslandGremlin(ctx,state,gx,gy,0.64,MOOD_COLORS[state.mood]||'#38bdf8');
-      if(c.enabled&&w.beds[1]===null)drawNova(ctx,c,gx,gy,600,480,0.92,0,false,points[1]);
+      if(points[0]&&w.beds[0]===null) drawIslandGremlin(ctx,state,gx,gy,0.64,MOOD_COLORS[state.mood]||'#38bdf8');
+      if(points[1]&&c.enabled&&w.beds[1]===null)drawNova(ctx,c,gx,gy,600,480,0.92,0,false,points[1]);
       ctx.restore();
     });
   }

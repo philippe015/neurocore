@@ -22,7 +22,7 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
 
-  const VERSION = '1.33.0';
+  const VERSION = '1.34.0';
   function round4(v) { return typeof v === 'number' && Number.isFinite(v) ? Math.round(v * 10000) / 10000 : 0; }
 
   function clamp(v, lo, hi) {
@@ -7345,8 +7345,17 @@
       this.wood=int(o.wood);
       this.gems=int(o.gems);
       this.xp=[0,1].map(i=>int(o.xp?.[i]));
-      this.pos=[0,1].map(i=>o.pos?.[i]===undefined?8:int(o.pos[i],8));
-      this.plots=Array.from({length:6},(_,i)=>{
+      // Les sauvegardes à six terrains réservaient 6, 7 et 8 aux services.
+      const legacy=o.mapSize!==48 && (o.plots?.length||0)<=6;
+      this.mapSize=48;
+      this.pos=[0,1].map(i=>{
+        const p=o.pos?.[i];
+        if(!Number.isInteger(p)||p<0||p>(legacy?8:50))return 50;
+        return legacy && p>=6?p+42:p;
+      });
+      this.zones=[0,1].map(i=>this.pos[i]<48?Math.floor(this.pos[i]/6):int(o.zones?.[i],7));
+      this.explored=[0,1].map(i=>int(o.explored?.[i],255));
+      this.plots=Array.from({length:48},(_,i)=>{
         const p=o.plots?.[i];
         return p && ['home','garden','mill','tower'].includes(p.kind) && int(p.level)
           ? {kind:p.kind,level:int(p.level)} : null;
@@ -7401,7 +7410,7 @@
     }
     level(kind) { return this.plots.reduce((n,p)=>n+(p && p.kind===kind?p.level:0),0); }
     plan(site,kind) {
-      if(!Number.isInteger(site)||site<0||site>=6||typeof kind!=='string'||!Object.prototype.hasOwnProperty.call(this.recipes,kind)) return false;
+      if(!Number.isInteger(site)||site<0||site>=this.plots.length||typeof kind!=='string'||!Object.prototype.hasOwnProperty.call(this.recipes,kind)) return false;
       const p=this.plots[site];
       if(p && p.kind!==kind) return false;
       if(this.planning && (site!==this.project?.site || kind!==this.project?.kind))this.planning.active=null;
@@ -7478,7 +7487,7 @@
         }
         lines.push('La faim peut coïncider avec une autre activité.');
       }else lines.push('Mon premier bilan sera disponible après un chantier terminé avec moi.');
-      lines.push(this.experience.reason || 'Quand les six terrains sont occupés, nos bilans départagent les bâtiments de niveau minimal en mode automatique.');
+      lines.push(this.experience.reason || 'Quand les 48 terrains sont occupés, nos bilans départagent les bâtiments de niveau minimal en mode automatique.');
       return lines.join('\n');
     }
     choose(g,c) {
@@ -7486,7 +7495,8 @@
       const site=this.plots.indexOf(null);
       if(site>=0) {
         const order=Math.max(g.hunger,this.novaHunger)>0.6?['garden','home','mill','tower']:['home','garden','mill','tower'];
-        this.plan(site,order.find(k=>!this.level(k)) || (g.hunger>0.4?'garden':'home'));
+        const start=site-site%6, local=this.plots.slice(start,start+6);
+        this.plan(site,order.find(k=>!local.some(p=>p?.kind===k)) || (g.hunger>0.4?'garden':'home'));
       } else {
         const min=Math.min(...this.plots.map(p=>p.level));
         const candidates=this.plots.map((p,i)=>i).filter(i=>this.plots[i].level===min);
@@ -7506,6 +7516,9 @@
     toJSON() {
       // Ne pas alourdir les anciennes sauvegardes avant la première visite.
       const saved={...this};
+      if(!this.explored.some(Boolean))delete saved.explored;
+      if(!this.zones.some(Boolean))delete saved.zones;
+      if(!this.plots.some(Boolean))delete saved.plots;
       if(!this.experience.recent.some(h=>h.length) && !this.experience.pending.some(r=>r[0]) && !this.experience.reason)delete saved.experience;
       if(!this.planning.done && !this.planning.active && !this.planning.changes)delete saved.planning;
       if(this.awayEnabled)delete saved.awayEnabled;
@@ -7744,16 +7757,16 @@
           const second=simulate(first,next,1);
           remaining=Math.min(remaining,second[0]+second[1]);
         }
-        const changes=ids.filter((i,k)=>jobs[i].site!==6+((mask>>k)&1)).length;
+        const changes=ids.filter((i,k)=>jobs[i].site!==48+((mask>>k)&1)).length;
         const score=[remaining,first[0]+first[1],Math.max(...first),+(ids.length===2 && (mask===0||mask===3)),changes];
         const diff=best?score.findIndex((v,i)=>v!==best[i]):-1;
         if(!best || (diff>=0 && score[diff]<best[diff])){best=score;choice=mask;}
       }
       ids.forEach((i,k)=>{
-        const job=jobs[i], site=6+((choice>>k)&1);
+        const job=jobs[i], site=48+((choice>>k)&1);
         job.redirected=job.site!==site;
         job.site=site;
-        if(job.redirected)job.cause+=' · plan sur deux tours, '+(site===6?'bois':'cristal');
+        if(job.redirected)job.cause+=' · plan sur deux tours, '+(site===48?'bois':'cristal');
       });
     }
     forecast(g,c){
@@ -7772,7 +7785,7 @@
           ' · il manque '+wood+' bois et '+gems+' cristal.');
         const labels={off:'indisponible',sleep:'repos',eat:'repas',harvest:'récolte',study:'étude',computer:'ordinateur',build:'construction',walk:'promenade'};
         const roles=this.decisions(g,c).map((j,i)=>(i?c:g).name+' → '+
-          (j.action==='gather'?(j.site===6?'bois':'cristal')+' (+'+this.yieldFor(i)+')':labels[j.action]));
+          (j.action==='gather'?(j.site===48?'bois':'cristal')+' (+'+this.yieldFor(i)+')':labels[j.action]));
         lines.push('2. Ce tour · '+roles.join(' · '));
         lines.push('3. Construire dès que les stocks suffisent. '+(estimate?
           'Durée restante estimée en tours · '+estimate.expected:'Chantier en pause.'));
@@ -7807,11 +7820,11 @@
         };
         const tired=1-actor.energy;
         if(this.beds[i]!==null) add('sleep',this.beds[i],.6);
-        else if(stock>0 && hungry>=(i ? .58:.62)) add('eat',garden>=0?garden:8,.8);
+        else if(stock>0 && hungry>=(i ? .58:.62)) add('eat',garden>=0?garden:50,.8);
         else if(home>=0 && actor.energy<=(night ? .73:i ? .29:.34)) add('sleep',home,.75);
-        else if(this.terminalUser===i && actor.energy>.35) add('computer',8,.65);
+        else if(this.terminalUser===i && actor.energy>.35) add('computer',50,.65);
         else {
-          if(stock>0 && hungry>.34)add('eat',garden>=0?garden:8,.15+.72*hungry);
+          if(stock>0 && hungry>.34)add('eat',garden>=0?garden:50,.15+.72*hungry);
           if(home>=0 && tired>.37)add('sleep',home,.14+.58*tired);
           if(garden>=0 && this.ripe>0 && this.food<10 && !jobs.some(j=>j.action==='harvest'))
             add('harvest',garden,.38+.32/(1+this.food)+.04*this.ripe);
@@ -7820,8 +7833,8 @@
             add('study',tower,.55+.11*actor.energy+Math.min(.5,.04*(this.turn-this.nextStudy[i])));
           if(this.project){
             if(!wood&&!gems)add('build',this.project.site,.78);
-            else add('gather',wood&&gems?(i?7:6):wood?6:7,.58+.1*actor.energy);
-          } else if(this.auto || this.plots.some(Boolean)) add('walk',(this.turn+i*3)%6,.32);
+            else add('gather',wood&&gems?(i?49:48):wood?48:49,.58+.1*actor.energy);
+          } else if(this.auto || this.plots.some(Boolean)) add('walk',(this.turn+i*3)%this.plots.length,.32);
         }
         if(!options.length)continue;
         jobs[i]=this.minds[i].predict(options,[1,hungry,tired,+night,this.ripe/6,+!!this.project]);
@@ -7843,6 +7856,11 @@
       }
       this.coordinate(jobs);
       return jobs;
+    }
+    zoneFor(i,site){
+      if(site===null || site===50)return this.zones[i];
+      if(site>=48)return this.project?Math.floor(this.project.site/6):this.zones[i];
+      return Math.floor(site/6);
     }
     targets(g,c) { return this.decisions(g,c).map(j=>j.site); }
     study(i,site) {
@@ -7875,6 +7893,8 @@
       for(let i=0;i<2;i++) {
         const {site:d,action}=jobs[i];
         if(d===null) continue;
+        this.zones[i]=this.zoneFor(i,d);
+        this.explored[i]|=1<<this.zones[i];
         this.pos[i]=d;
         const actor=i?c:g, name=actor.name;
         let hunger=this.hunger(i,g);
@@ -7918,10 +7938,10 @@
         else if(action==='gather') {
           this.observed[2]++;
           const amount=this.yieldFor(i);
-          const key=d===6?'wood':'gems';
+          const key=d===48?'wood':'gems';
           const gain=Math.min(Number.MAX_SAFE_INTEGER-this[key],amount);
           this[key]+=gain;
-          notes.push(name+' +'+gain+(d===6?' bois':' cristal'));
+          notes.push(name+' +'+gain+(d===48?' bois':' cristal'));
         }
         const gained=Math.max(0,this.wood+this.gems+this.food-resources);
         const progress=action==='study' ? .48 : action==='build' ? .65 : Math.min(.7,gained*.32);

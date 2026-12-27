@@ -3033,7 +3033,7 @@ test7().then(async () => {
     const e=new NeuroCoreEngine({seed:1300}), w=e.island,g=e.gremlin,c=e.companion;
     w.auto=false;w.plan(0,'tower');w.wood=2;w.xp[0]=45;
     const before=JSON.stringify(w);
-    assert.deepStrictEqual(w.targets(g,c),[7,6]);
+    assert.deepStrictEqual(w.targets(g,c),[49,48]);
     assert.match(w.teamReport(g,c),/cristal/);
     assert.strictEqual(JSON.stringify(w),before);
     w.step(g,c);
@@ -3070,7 +3070,7 @@ test7().then(async () => {
     assert(w.priorities(0)[2].score>0);
     assert.strictEqual(w.experience.recent[1].length,0);
     check('Bilan individuel des collectes, reprise et annulation sans faux souvenir',true);
-    w.plots=['home','mill','tower','garden','garden','home'].map(kind=>({kind,level:1}));
+    w.plots=Array.from({length:48},(_,i)=>({kind:['home','mill','tower','garden','garden','home'][i%6],level:i<6?1:3}));
     w.auto=true;w.choose(g,c);
     assert.strictEqual(w.project.kind,'mill');
     assert.match(w.experienceReport(0),/À niveau égal/);
@@ -3175,6 +3175,31 @@ test7().then(async () => {
     const old=new isle.constructor(data).profiles[0];
     assert(old.checks.every(r=>!r.n));assert(old.steps>0);
     check('Vérification après action uniquement, restauration et migration sans comparaison fictive',true);
+  }
+  {
+    const e=new NeuroCoreEngine({seed:1340}),Island=e.island.constructor;
+    const plots=Array.from({length:6},(_,i)=>({kind:'home',level:i+1}));
+    const w=new Island({plots,pos:[6,8],beds:[5,null],project:{site:3,kind:'home'},wood:42});
+    assert.deepStrictEqual(w.pos,[48,50]);assert.strictEqual(w.plots.length,48);
+    assert.deepStrictEqual(w.plots.slice(0,6),plots);
+    assert.strictEqual(w.beds[0],5);assert.strictEqual(w.project.site,3);assert.strictEqual(w.wood,42);
+    assert.deepStrictEqual(new Island({pos:[7,1]}).pos,[49,1]);
+    check('Migration des six terrains, services, stocks, lit et projet',true);
+    const x=e.island;x.auto=false;x.wood=x.gems=100;
+    for(const id of [6,7,8,47]){
+      assert(x.plan(id,'home'));x.step(e.gremlin,e.companion);
+      assert.strictEqual(x.plots[id].level,1);
+      const copy=new Island(JSON.parse(JSON.stringify(x)));
+      assert.deepStrictEqual(copy.pos,[id,id]);assert.deepStrictEqual(copy.explored,x.explored);
+    }
+    assert(x.plan(47,'home'));x.step(e.gremlin,e.companion);
+    assert.strictEqual(x.plots[47].level,2);assert(x.recycle(47));
+    check('Construction sur les terrains 7 à 9 et 48, sauvegarde, amélioration et démontage',true);
+    const y=new Island({auto:false});y.plan(47,'tower');e.companion.enabled=false;
+    y.targets(e.gremlin,e.companion);assert.deepStrictEqual(y.explored,[0,0]);
+    y.step(e.gremlin,e.companion);assert.deepStrictEqual(y.explored,[128,0]);
+    assert.deepStrictEqual(new Island(JSON.parse(JSON.stringify(y))).zones,[7,0]);
+    check('Exploration individuelle persistante sans visite fictive pendant un aperçu',true);
   }
   await test29();
   {
@@ -3348,10 +3373,15 @@ test7().then(async () => {
     const e=new NeuroCoreEngine(),w=e.island;
     w.leaveIslandRunning(1);
     assert.strictEqual(w.resumeIsland(e.gremlin,e.companion,28800001).turns,5760);
+    assert.strictEqual(w.plots.length,48);
+    assert(w.plots.every(p=>p && p.level>=20));
+    assert.deepStrictEqual(w.explored,[255,255]);
+    w.leaveIslandRunning(28800001);
+    assert.strictEqual(w.resumeIsland(e.gremlin,e.companion,57600001).turns,5760);
     assert(w.plots.every(p=>p && p.level>33));
     assert(w.tech.every(t=>t>3));
     assert(w.project && w.wood>=0 && w.gems>=0);
-    check('Huit heures automatiques au-delà des anciens plafonds de stocks et de niveaux',true);
+    check('Deux reprises de huit heures sur 48 terrains au-delà des anciens plafonds de stocks et de niveaux',true);
   }
   {
     const e=new NeuroCoreEngine(),w=e.island,g=e.gremlin,c=e.companion;
@@ -3508,7 +3538,7 @@ test7().then(async () => {
     const w=e.island;
     w.auto=false;
     assert(!step());
-    assert(!w.plan(6,'home') && !w.plan(1,'unknown'));
+    assert(!w.plan(48,'home') && !w.plan(1,'unknown'));
     assert(w.plan(2,'garden'));
     step();
     assert.deepStrictEqual([w.wood,w.gems],[1,1]);
@@ -3531,6 +3561,8 @@ test7().then(async () => {
       step();
       assert(e.island.wood>=0 && e.island.gems>=0);
     }
+    assert(e.island.plots.filter(Boolean).length>=30);
+    for(let i=180;i<850;i++)step();
     assert(e.island.plots.every(p=>p&&p.level>=3));
     assert.strictEqual(e.island.xp[1],0);
     assert(!e.island.plan(0,e.island.plots[0].kind==='home'?'garden':'home'));
@@ -3634,7 +3666,7 @@ test7().then(async () => {
     check('Journal personnel : rappel, correction, limites, effacement et migration', true);
   }
   console.log('====================================================================');
-  console.log('  RÉSULTAT GLOBAL : ' + (allPassed ? 'TOUS LES BENCHMARKS RÉUSSIS (68/68)' : 'CERTAINS TESTS ONT ÉCHOUÉ'));
+  console.log('  RÉSULTAT GLOBAL : ' + (allPassed ? 'TOUS LES BENCHMARKS RÉUSSIS (71/71)' : 'CERTAINS TESTS ONT ÉCHOUÉ'));
   console.log('====================================================================');
   process.exit(allPassed ? 0 : 1);
 }).catch((e) => {
