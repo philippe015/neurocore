@@ -180,6 +180,17 @@ with sync_playwright() as pw:
  assert p.is_disabled('#goG')
  p.click('#rideG')
  assert not p.is_disabled('#goG')
+ p.locator('#railLine button').nth(1).click()
+ p.click('#railPanel summary')
+ m.scroll_into_view_if_needed()
+ tap(490,375)
+ assert p.locator('#railPanel').evaluate('el=>el.open')
+ assert p.input_value('#trainFrom')=='1'
+ assert 'Quai de Forêt' in p.inner_text('#platformInfo')
+ p.select_option('#trainTo','2')
+ p.click('#rideG')
+ assert 'à pied vers Forêt' in p.inner_text('#trainState')
+ p.click('#rideG')
  assert p.locator('#islandPanel').evaluate('d=>d.scrollWidth<=d.clientWidth')
  assert not errors,errors
  print('OK')

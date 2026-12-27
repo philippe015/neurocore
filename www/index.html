@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover">
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 64 64%27%3E%3Crect width=%2764%27 height=%2764%27 rx=%2714%27 fill=%27%230b0f14%27/%3E%3Crect x=%273%27 y=%273%27 width=%2758%27 height=%2758%27 rx=%2712%27 fill=%27none%27 stroke=%27%2338bdf8%27 stroke-width=%274%27/%3E%3Ctext x=%2732%27 y=%2741%27 font-family=%27monospace%27 font-size=%2724%27 font-weight=%27bold%27 fill=%27%2338bdf8%27 text-anchor=%27middle%27%3ENC%3C/text%3E%3C/svg%3E">
-<title>NeuroCore v1.47.0 — Banc d'auto-apprentissage SNN</title>
+<title>NeuroCore v1.48.0 — Banc d'auto-apprentissage SNN</title>
 <style>
   :root {
     --bg: #0b0f14;
@@ -1237,7 +1237,8 @@
 #railPanel button:disabled{opacity:.62}
 #passengerBox{border:1px solid #48768b;background:#0b1d30;margin:10px 0;padding:10px;border-radius:12px}
 #passengerBox label{color:#b0f4ee}
-#trainTo{width:100%;margin:6px 0}
+#platformInfo{font-size:13px;color:#ffda94;margin-bottom:8px}
+#trainFrom,#trainTo{width:100%;margin:6px 0}
 #trainState{white-space:pre-line;font-size:13px;line-height:1.6;margin-bottom:8px}
 #islandPanel #passengerBox button{background:#155752;flex:1 1 112px}
 #railPanel small{display:block;line-height:1.5;color:#abc6de}
@@ -1253,8 +1254,8 @@
       <div class="brand">
         <div class="brand-mark">NC</div>
         <div>
-          <h1>NeuroCore <span class="badge accent">SNN v1.47.0</span></h1>
-          <div class="brand-sub">SNN v1.47.0 · Train de voyageurs</div>
+          <h1>NeuroCore <span class="badge accent">SNN v1.48.0</span></h1>
+          <div class="brand-sub">SNN v1.48.0 · Gares et billetterie</div>
         </div>
       </div>
       <div class="actions">
@@ -1363,6 +1364,9 @@
                 <div class="mapNav"><button id="goG" type="button"></button><button id="goN" type="button"></button></div>
                 <div id="railLine" aria-label="Gares, du Village à Aurore"></div>
                 <div id="passengerBox">
+                  <label for="trainFrom">Gare de départ</label>
+                  <select id="trainFrom"><option value="-1">Gare du compagnon</option></select>
+                  <div id="platformInfo"></div>
                   <label for="trainTo">🚂 Gare d’arrivée</label>
                   <select id="trainTo"></select>
                   <div id="trainState" aria-live="polite"></div>
@@ -1371,7 +1375,7 @@
                 </div>
                 <div id="railReport" aria-live="polite"></div>
                 <div class="mapNav"><button id="digMine" type="button"></button><button id="extendRail" type="button"></button></div>
-                <small>La ligne avance jusqu’à la mine la plus éloignée. Chaque tronçon coûte 4 fers et prend 3 tours après livraison. Hors du Village, ouvrez votre première mine gratuitement. Tous les 3 tours, elle produit 1 lot par niveau. Un lot livré vaut 1 fer et 1 cristal. À pied, un compagnon ramène jusqu’à 6 lots. Le train dessert automatiquement les gares reliées.</small>
+                <small>Touchez une gare sur la carte pour prendre un billet. La ligne avance jusqu’à la mine la plus éloignée. Chaque tronçon coûte 4 fers et prend 3 tours après livraison. Hors du Village, ouvrez votre première mine gratuitement. Tous les 3 tours, elle produit 1 lot par niveau. Un lot livré vaut 1 fer et 1 cristal. À pied, un compagnon ramène jusqu’à 6 lots. Le train dessert automatiquement les gares reliées.</small>
               </details>
 
               <button type="button" id="mailOpen" aria-controls="pcPanel">✉ Chat de l’île</button>
@@ -4329,6 +4333,35 @@ brain.importBrain(sauvegarde);</pre>
       label('Mine '+rail.mines[zone],0,26,'#fff',16);ctx.restore();
     }
     if(rail.end&&zone<=rail.end){
+      // Le quai et la billetterie occupent la bordure libre de la carte.
+      ctx.save();
+      const roof=['#bb573d','#23886d','#207aa8','#8061ad','#318989','#c37a27','#546996','#985797'][zone];
+      const rect=(x,y,b,h,c)=>{ctx.fillStyle=c;ctx.fillRect(x,y,b,h);};
+      oval(477,425,119,12,'#071b31aa');
+      rect(153,413,432,17,'#374359');rect(153,410,432,11,'#a4b6bb');
+      for(let u=156;u<582;u+=19)rect(u,418,13,3,'#ffda6d');
+      rect(418,364,149,47,'#e9c594');rect(558,364,15,47,'#9e6c51');
+      rect(418,401,149,10,'#aa7159');
+      for(const u of [428,530]){
+        rect(u,373,24,23,'#283d53');rect(u+3,376,18,17,dark?'#ffe49b':'#99e3ee');
+        rect(u+11,374,2,21,'#38536a');rect(u,383,24,2,'#38536a');
+      }
+      rect(473,370,33,41,'#402e36');rect(477,373,25,38,'#186675');
+      rect(480,377,19,16,'#ffd884');oval(497,401,2,2,'#ffcf67');
+      poly('#322e45',406,369,425,346,555,346,582,369);
+      poly(roof,406,364,425,344,556,344,582,364);
+      line(410,364,578,364,'#ffcb80',3);
+      rect(432,346,115,18,'#0a2239');
+      label('GARE · '+regions[zone].toUpperCase(),489,355,'#fff7ce',14);
+      oval(551,337,15,15,'#142d45');oval(551,337,12,12,'#fff4cd');
+      line(551,337,551,329,'#173249');line(551,337,557,340,'#173249');
+      for(const u of [171,396]){
+        line(u,411,u,368,'#163247',4);
+        oval(u,367,12,12,'#ffcf6644');oval(u,367,5,6,'#ffe699');
+      }
+      rect(412,454,168,24,'#092c41');
+      label('Billets  ›',496,466,'#8dffeb',18);
+      ctx.restore();
       for(let x=12;x<600;x+=17)line(x,435,x,453,'#855538',7);
       for(const y of [439,449])line(0,y,600,y,'#c3cedb',4);
       const dir=w.trainDirection();
@@ -4357,6 +4390,10 @@ brain.importBrain(sauvegarde);</pre>
     }
     const dest=w.targets(g,c);
     const points=w.pos.map((v,i)=>{
+      if(rail.tickets[i]?.from!==undefined){
+        if(zone!==rail.tickets[i].from)return null;
+        return [(i?365:235),445-59*f];
+      }
       if(rail.tickets[i])return zone===w.zones[i]&&!w.boarding(i)?[i?365:235,386]:null;
       const local=id=>sites[id>=48?id-42:id%6];
       const from=w.zones[i],to=w.zoneFor(i,dest[i]),r=dest[i]===null?0:Math.min(1,f*1.35);
@@ -4613,7 +4650,22 @@ brain.importBrain(sauvegarde);</pre>
     $('railLine').appendChild(btn);
     return btn;
   });
+  const departure=$('trainFrom');
+  regions.forEach((name,k)=>departure.add(new Option(name,String(k))));
   const arrival=$('trainTo');
+  function openStation(z){
+    const w=engine.island;
+    if(!w.rail.end||z>w.rail.end)return;
+    departure.value=String(z);
+    if(Number(arrival.value)===z||Number(arrival.value)>w.rail.end)arrival.value=z?'0':'1';
+    $('railPanel').open=true;
+    renderPassengers(w);
+    $('passengerBox').scrollIntoView({block:'center'});
+  }
+  departure.onchange=()=>{
+    if(departure.value===arrival.value)arrival.value=departure.value==='0'?'1':'0';
+    renderPassengers(engine.island);
+  };
   regions.forEach((name,k)=>arrival.add(new Option(name,String(k))));
   function arrivalEstimate(w,i){
     const r=w.rail,t=r.tickets[i];
@@ -4631,19 +4683,26 @@ brain.importBrain(sauvegarde);</pre>
   }
   function renderPassengers(w){
     const r=w.rail;
-    Array.from(arrival.options).forEach((o,k)=>{o.disabled=k>r.end;});
-    if(Number(arrival.value)>r.end)arrival.value='0';
+    for(const o of departure.options)o.disabled=Number(o.value)>r.end;
+    if(Number(departure.value)>r.end)departure.value='-1';
+    const origin=Number(departure.value);
+    departure.disabled=!r.end;
+    $('platformInfo').textContent=!r.end?'':origin<0?'Départ depuis la carte actuelle de chaque compagnon.':
+      'Quai de '+regions[origin]+(r.station===origin?' · Train en gare':' · Train à '+regions[r.station]);
+    Array.from(arrival.options).forEach((o,k)=>{o.disabled=k>r.end||k===origin;});
+    if(Number(arrival.value)>r.end||Number(arrival.value)===origin)arrival.value=origin===0?'1':'0';
     const to=Number(arrival.value);
     const states=[engine.gremlin,engine.companion].map((a,i)=>{
-      const btn=$(i?'rideN':'rideG'),ticket=r.tickets[i],from=w.zones[i];
+      const btn=$(i?'rideN':'rideG'),ticket=r.tickets[i],from=origin<0?w.zones[i]:origin;
       const reason=i&&!a.enabled?'désactivée':w.beds[i]!==null?'au repos':
         r.bags[i]||r.dest[i]!==null?'expédition en cours':from>r.end?'rejoindre une gare à pied':
         from===to?'déjà sur cette carte':'';
       btn.disabled=ticket?ticket.onboard:!r.end||!!reason;
       btn.textContent=ticket?(ticket.onboard?'À bord · ':'Annuler · ')+a.name:'Embarquer '+a.name;
-      const state=ticket?(ticket.onboard?'à bord':w.boarding(i)?'départ imminent':'à quai')+' → '+regions[ticket.to]+arrivalEstimate(w,i):
-        reason;
-      return a.name+' · '+regions[from]+(state?' · '+state:'');
+      const state=ticket?.from!==undefined?'à pied vers '+regions[ticket.from]+' puis train → '+regions[ticket.to]:
+        ticket?(ticket.onboard?'à bord':w.boarding(i)?'départ imminent':'à quai')+' → '+regions[ticket.to]+arrivalEstimate(w,i):
+        reason||(from!==w.zones[i]?'à pied vers '+regions[from]+' puis train':'');
+      return a.name+' · '+regions[w.zones[i]]+(state?' · '+state:'');
     });
     $('trainState').textContent=r.end?states.join('\n'):'Construisez la première liaison pour voyager.';
     arrival.disabled=!r.end;
@@ -4652,8 +4711,8 @@ brain.importBrain(sauvegarde);</pre>
   ['rideG','rideN'].forEach((id,i)=>$(id).onclick=()=>{
     const w=engine.island;
     if(w.rail.tickets[i])w.cancelTrain(i);
-    else if(w.reserveTrain(i,Number(arrival.value))&&$('rideFollow').checked){
-      atlas=false;islandSelected=w.zones[i]*6;
+    else if(w.reserveTrain(i,Number(arrival.value),Number(departure.value)<0?w.zones[i]:Number(departure.value))&&$('rideFollow').checked){
+      atlas=false;islandSelected=(w.rail.tickets[i].from??w.zones[i])*6;
     }
     worldChange();
   });
@@ -4749,7 +4808,7 @@ brain.importBrain(sauvegarde);</pre>
     $('islandSkills').replaceChildren(...jobs.map(({action,site},i)=>{
       const actor=i?c:g, box=document.createElement('div');
       const ticket=w.rail.tickets[i];
-      const status=ticket?(ticket.onboard?'En train vers ':'Au quai pour ')+regions[ticket.to]:i&&!c.enabled?'Inactif':w.beds[i]!==null?'Dort au refuge '+(w.beds[i]+1):verbs[action]+(site!==null&&site<48?' · '+(site+1):'');
+      const status=ticket?.from!==undefined?'Vers la gare de '+regions[ticket.from]:ticket?(ticket.onboard?'En train vers ':'Au quai pour ')+regions[ticket.to]:i&&!c.enabled?'Inactif':w.beds[i]!==null?'Dort au refuge '+(w.beds[i]+1):verbs[action]+(site!==null&&site<48?' · '+(site+1):'');
       box.textContent=actor.name+' · '+w.xp[i]+' XP\n'+status+'\nFaim '+Math.round(w.hunger(i,g)*100)+' % · Énergie '+Math.round(actor.energy*100)+' %';
       return box;
     }));
@@ -4827,6 +4886,11 @@ brain.importBrain(sauvegarde);</pre>
     if(atlas){
       const k=Math.min(7,Math.floor(y/120)*2+(x>=300?1:0));
       pickSite(k*6);return;
+    }
+    const station=Math.floor(islandSelected/6);
+    if(engine.island.rail.end&&station<=engine.island.rail.end&&
+      ((x>=403&&y>=347)||(x>=530&&y>=320)||(x>=153&&y>=399))){
+      openStation(station);return;
     }
     if(islandSelected<6 && Math.abs(x-300)<49 && y>182 && y<269){
       $('pcPanel').open=true;showLibrary();$('pcPanel').scrollIntoView({block:'nearest'});return;

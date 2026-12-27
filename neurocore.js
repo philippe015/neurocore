@@ -22,7 +22,7 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
 
-  const VERSION = '1.47.0';
+  const VERSION = '1.48.0';
   function round4(v) { return typeof v === 'number' && Number.isFinite(v) ? Math.round(v * 10000) / 10000 : 0; }
 
   function clamp(v, lo, hi) {
@@ -7702,6 +7702,10 @@
       });
       this.rail.tickets=[0,1].map(i=>{
         const t=r.tickets?.[i];
+        if(Number.isInteger(t?.from)&&t.from>=0&&t.from<=end&&t.from!==this.zones[i]&&
+          Number.isInteger(t.to)&&t.to>=0&&t.to<=end&&t.to!==t.from&&
+          !t.onboard&&this.beds[i]===null&&!this.rail.bags[i]&&this.rail.dest[i]===null)
+          return {from:t.from,to:t.to,onboard:false};
         if(!Number.isInteger(t?.to)||t.to<0||t.to>end||t.to===this.zones[i]||
           this.zones[i]>end||this.beds[i]!==null||this.rail.bags[i]||this.rail.dest[i]!==null)return null;
         return {to:t.to,onboard:t.onboard===true&&this.zones[i]===this.rail.station};
@@ -8272,15 +8276,15 @@
     }
     boarding(i){
       const r=this.rail,t=r.tickets[i];
-      return !!t && (t.onboard || (r.station===this.zones[i] &&
+      return !!t && t.from===undefined && (t.onboard || (r.station===this.zones[i] &&
         Math.sign(t.to-r.station)===this.trainDirection()));
     }
-    reserveTrain(i,to){
+    reserveTrain(i,to,from=this.zones[i]){
       const r=this.rail;
       if(![0,1].includes(i)||!Number.isInteger(to)||to<0||to>r.end||
-        this.zones[i]>r.end||this.zones[i]===to||this.beds[i]!==null||
+        !Number.isInteger(from)||from<0||from>r.end||from===to||this.beds[i]!==null||
         r.dest[i]!==null||r.bags[i]||r.tickets[i])return false;
-      r.tickets[i]={to,onboard:false};
+      r.tickets[i]=from===this.zones[i]?{to,onboard:false}:{from,to,onboard:false};
       return true;
     }
     cancelTrain(i){
@@ -8345,8 +8349,17 @@
       if(r.station===r.end)r.dir=-1;
       r.station+=r.dir;
       riding.forEach((moving,i)=>{
-        if(!moving)return;
         const ticket=r.tickets[i];
+        if(ticket?.from!==undefined){
+          const from=ticket.from;
+          this.zones[i]=from;
+          this.pos[i]=from*6;
+          this.explored[i]|=1<<from;
+          delete ticket.from;
+          notes.push(actors[i].name+' rejoint la gare '+(from+1));
+          return;
+        }
+        if(!moving)return;
         if(!ticket.onboard)notes.push(actors[i].name+' monte dans le train');
         ticket.onboard=true;
         this.zones[i]=r.station;

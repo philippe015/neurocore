@@ -4023,6 +4023,23 @@ test7().then(async () => {
       }
       check('Train · 56 trajets entre les huit gares dans les deux sens',true);
     }
+    {
+      const e=new NeuroCoreEngine(),w=e.island;
+      w.auto=false;w.rail.end=3;w.zones[0]=7;w.pos[0]=42;
+      assert(!w.reserveTrain(0,2,4)&&!w.reserveTrain(0,2,2));
+      assert(w.reserveTrain(0,2,1)&&!w.boarding(0));
+      assert(w.cancelTrain(0)&&w.zones[0]===7);
+      assert(w.reserveTrain(0,2,1));
+      const copy=new NeuroCoreEngine();copy.importBrain(e.exportBrain());
+      for(const sim of [e,copy]){
+        const island=sim.island;
+        island.step(sim.gremlin,sim.companion);
+        assert(island.zones[0]===1&&island.boarding(0));
+        island.step(sim.gremlin,sim.companion);
+        assert(island.zones[0]===2&&!island.rail.tickets[0]);
+      }
+      check('Gare · accès à pied, billet sauvegardé, annulation et descente',true);
+    }
     const episode=(action,reward,k)=>({action,reward,x:[1,0,0,0,0,0],trace:[[k,1]]});
     mind.memory=[episode('study',.9,0),episode('study',-.8,0),episode('walk',.7,12),
       episode('eat',.6,2),episode('build',.5,3),episode('computer',.01,4)];
