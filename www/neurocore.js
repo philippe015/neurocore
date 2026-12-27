@@ -22,7 +22,7 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
 
-  const VERSION = '1.53.1';
+  const VERSION = '1.54.0';
   function round4(v) { return typeof v === 'number' && Number.isFinite(v) ? Math.round(v * 10000) / 10000 : 0; }
 
   function clamp(v, lo, hi) {
@@ -7137,6 +7137,22 @@
         ' · '+w.count+' observations';
     }
   }
+  // Géométrie de l’île en coordonnées de la carte. La simulation observe
+  // les alentours indépendamment du cadrage choisi par le spectateur.
+  const landmarks=[[182,188],[300,145],[418,188],[170,306],[300,350],[430,306],[74,246],[526,246],[300,246]];
+  const landmark=id=>landmarks[id>=48?id-42:id%6];
+  function blocked(plots,zone,ax,ay,bx,by,skip=-1){
+    const dx=bx-ax,dy=by-ay,len=dx*dx+dy*dy;
+    if(!len)return false;
+    for(let k=0;k<6;k++){
+      const id=zone*6+k,building=plots[id];
+      if(skip===id||!building||building.kind==='garden')continue;
+      const [x,y]=landmarks[k];
+      const t=((x-ax)*dx+(y-ay)*dy)/len;
+      if(t>0&&t<1&&Math.hypot(ax+t*dx-x,ay+t*dy-y)<23)return true;
+    }
+    return false;
+  }
   class IslandMind {
     constructor(o={}) {
       const num=(v,a,b)=>Number.isFinite(v)?clamp(v,a,b):0;
@@ -7145,6 +7161,7 @@
       // Une ligne par symbole reçu, une colonne par action possible.
       this.decoder=islandActions.map((_,j)=>islandActions.map((_,k)=>num(o?.decoder?.[j]?.[k],-.08,.08)));
       this.exchanges=num(o?.exchanges,0,1e9);
+      this.sight=Array.from({length:16},(_,k)=>num(o?.sight?.[k],-.045,.045));
       this.packet=null;
       const p=o?.packet;
       if(p && islandActions.includes(p.action) && Number.isSafeInteger(p.turn) && p.turn>0 &&
@@ -7552,6 +7569,10 @@
         const links=this.decoder[job.source], k=islandActions.indexOf(m.action);
         links[k]=clamp(links[k]+.04*job.strength*(error-job.strength*links[k]),-.08,.08);
         this.exchanges=Math.min(1e9,this.exchanges+1);
+      }
+      if(job.cue && job.cue.choice){
+        const {key,signal}=job.cue;
+        this.sight[key]=clamp(this.sight[key]+.15*signal*(.045*m.reward-this.sight[key]),-.045,.045);
       }
       const norm=job.activity.reduce((sum,v)=>sum+v*v,0)||1;
       job.activity.forEach((v,k)=>{row[k]=clamp(row[k]+.22*error*v/norm,-1,1);});
@@ -8656,6 +8677,23 @@
       };
       return roots.map(t=>explore(start,t.action,0,t.site)).sort((a,b)=>b.score-a.score);
     }
+    obstructed(zone,ax,az,bx,bz,skip){
+      return blocked(this.plots,zone,300+16*ax,246-16*az,300+16*bx,246-16*bz,skip);
+    }
+    perceive(i,task,night,choice){
+      const id=task.site,z=this.zones[i];
+      if(id===null||this.zoneFor(i,id)!==z||this.beds[i]!==null)return null;
+      const plot=this.plots[id];
+      const label=id===48?'Bois':id===49?'Cristal':id===50?'Ordinateur':
+        plot?this.recipes[plot.kind][0]:this.project?.site===id?'Chantier':
+        this.rail.mines[z]&&id===z*6?'Mine':null;
+      if(!label)return null;
+      const [x,y]=landmark(this.pos[i]),[u,v]=label==='Mine'?[85,352]:landmark(id);
+      const range=night?150:270,dist=Math.hypot(x-u,y-v);
+      if(dist>=range||blocked(this.plots,z,x,y,u,v,id))return null;
+      const signal=1-dist/range,key=islandActions.indexOf(task.action)+(night?8:0);
+      return {label,signal,key,choice,drive:choice?signal*(.012+this.minds[i].sight[key]):0};
+    }
     decisions(g,c) {
       const letter=this.mailReader(g,c);
       const [w,m]=this.cost;
@@ -8750,6 +8788,10 @@
           const mean=plans.reduce((s,p)=>s+p.score,0)/plans.length;
           for(const p of plans)options.find(t=>t.action===p.steps[0]).drive+=clamp(.22*(p.score-mean),-.09,.09);
         }
+        for(const task of options){
+          task.cue=this.perceive(i,task,night,options.length>1);
+          if(task.cue)task.drive+=task.cue.drive;
+        }
         const packet=this.minds[1-i].packet;
         const active=c.enabled && !g.sleeping && this.beds.every(b=>b===null) && !this.rail.tickets.some(Boolean);
         const sign=active && options.length>1 ? this.language.lookup(this.minds,this.turn) : null;
@@ -8760,6 +8802,7 @@
           active && packet?.turn===this.turn ? packet : null,
           sign?{language:this.language,word:sign.word,i}:null);
         const job=jobs[i];
+        job.cue=options.find(task=>task.action===job.action)?.cue;
         if(sign)job.sign=sign.code;
         const selected=plans.find(p=>p.steps[0]===job.action);
         if(selected)job.routes=[selected,plans.find(p=>p!==selected)].map(p=>p.steps);

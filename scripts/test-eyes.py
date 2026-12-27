@@ -27,6 +27,7 @@ with sync_playwright() as pw:
         assert p.evaluate("document.getElementById('eyeCanvas').getContext('webgl').getError()===0")
     def saved():
         return p.evaluate('JSON.stringify(window.__neurocoreEngine.island)')
+    assert p.locator('#eyeButtons').bounding_box()['y'] < p.locator('#islandMap').bounding_box()['y']
     before=saved()
     views.nth(1).tap()
     p.wait_for_function("document.getElementById('eyeTitle').textContent.includes('Village')")
@@ -34,6 +35,7 @@ with sync_playwright() as pw:
     scene('GIZ')
     p.check('#eyeMind')
     p.wait_for_function("document.getElementById('eyeData').textContent.includes('Faim')")
+    assert 'Repère au départ' in p.inner_text('#eyeData')
     p.locator('#eyeCanvas').press('ArrowRight')
     p.click('#eyeReset')
     views.nth(2).tap()
