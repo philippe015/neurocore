@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover">
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 64 64%27%3E%3Crect width=%2764%27 height=%2764%27 rx=%2714%27 fill=%27%230b0f14%27/%3E%3Crect x=%273%27 y=%273%27 width=%2758%27 height=%2758%27 rx=%2712%27 fill=%27none%27 stroke=%27%2338bdf8%27 stroke-width=%274%27/%3E%3Ctext x=%2732%27 y=%2741%27 font-family=%27monospace%27 font-size=%2724%27 font-weight=%27bold%27 fill=%27%2338bdf8%27 text-anchor=%27middle%27%3ENC%3C/text%3E%3C/svg%3E">
-<title>NeuroCore v1.46.1 — Banc d'auto-apprentissage SNN</title>
+<title>NeuroCore v1.47.0 — Banc d'auto-apprentissage SNN</title>
 <style>
   :root {
     --bg: #0b0f14;
@@ -1235,6 +1235,11 @@
 #railLine button.linked{background:#155752;color:#a4ffee}
 #railLine button[aria-pressed=true]{outline:2px solid #ffc576}
 #railPanel button:disabled{opacity:.62}
+#passengerBox{border:1px solid #48768b;background:#0b1d30;margin:10px 0;padding:10px;border-radius:12px}
+#passengerBox label{color:#b0f4ee}
+#trainTo{width:100%;margin:6px 0}
+#trainState{white-space:pre-line;font-size:13px;line-height:1.6;margin-bottom:8px}
+#islandPanel #passengerBox button{background:#155752;flex:1 1 112px}
 #railPanel small{display:block;line-height:1.5;color:#abc6de}
 #islandPanel input{width:auto;accent-color:#5eead4}
 @media(min-width:730px){#islandPanel{width:min(96vw,950px)}.isleGrid{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:16px}}
@@ -1248,8 +1253,8 @@
       <div class="brand">
         <div class="brand-mark">NC</div>
         <div>
-          <h1>NeuroCore <span class="badge accent">SNN v1.46.1</span></h1>
-          <div class="brand-sub">SNN v1.46.1 · Chemin de fer automatique</div>
+          <h1>NeuroCore <span class="badge accent">SNN v1.47.0</span></h1>
+          <div class="brand-sub">SNN v1.47.0 · Train de voyageurs</div>
         </div>
       </div>
       <div class="actions">
@@ -1357,6 +1362,13 @@
                 <div id="railPlace"></div>
                 <div class="mapNav"><button id="goG" type="button"></button><button id="goN" type="button"></button></div>
                 <div id="railLine" aria-label="Gares, du Village à Aurore"></div>
+                <div id="passengerBox">
+                  <label for="trainTo">🚂 Gare d’arrivée</label>
+                  <select id="trainTo"></select>
+                  <div id="trainState" aria-live="polite"></div>
+                  <div class="mapNav"><button type="button" id="rideG"></button><button type="button" id="rideN"></button></div>
+                  <label><input type="checkbox" id="rideFollow" checked> Suivre le trajet sur la carte</label>
+                </div>
                 <div id="railReport" aria-live="polite"></div>
                 <div class="mapNav"><button id="digMine" type="button"></button><button id="extendRail" type="button"></button></div>
                 <small>La ligne avance jusqu’à la mine la plus éloignée. Chaque tronçon coûte 4 fers et prend 3 tours après livraison. Hors du Village, ouvrez votre première mine gratuitement. Tous les 3 tours, elle produit 1 lot par niveau. Un lot livré vaut 1 fer et 1 cristal. À pied, un compagnon ramène jusqu’à 6 lots. Le train dessert automatiquement les gares reliées.</small>
@@ -4319,11 +4331,23 @@ brain.importBrain(sauvegarde);</pre>
     if(rail.end&&zone<=rail.end){
       for(let x=12;x<600;x+=17)line(x,435,x,453,'#855538',7);
       for(const y of [439,449])line(0,y,600,y,'#c3cedb',4);
-      const dir=!rail.station?1:rail.station===rail.end?-1:rail.dir;
+      const dir=w.trainDirection();
       const x=300+600*(rail.station-zone+dir*f);
       ctx.save();ctx.translate(x,438);ctx.scale(dir,1);
       ctx.fillStyle='#113753';ctx.fillRect(-95,-22,52,21);
       ctx.fillStyle='#43d6cc';ctx.fillRect(-94,-22,50,5);
+      if(w.boarding(0)||w.boarding(1)){
+        ctx.fillStyle='#172c49';ctx.fillRect(-98,-45,58,42);
+        ctx.fillStyle='#ffd391';ctx.fillRect(-100,-48,62,5);
+        for(const i of [0,1]){
+          const u=-82+i*26;
+          ctx.fillStyle='#538399';ctx.fillRect(u-10,-39,20,23);
+          if(!w.boarding(i))continue;
+          ctx.save();ctx.translate(u,-27);ctx.scale(dir,1);
+          oval(0,0,10,10,i?'#ffa6ea':'#70ffed');
+          label(i?'N':'G',0,0,'#0b1934',14);ctx.restore();
+        }
+      }
       ctx.fillStyle='#f99446';ctx.fillRect(-34,-26,69,24);ctx.fillRect(-31,-43,32,24);
       ctx.fillStyle='#143049';ctx.fillRect(-26,-39,20,15);ctx.fillRect(18,-40,9,16);
       ctx.fillRect(-37,-47,44,6);
@@ -4333,6 +4357,7 @@ brain.importBrain(sauvegarde);</pre>
     }
     const dest=w.targets(g,c);
     const points=w.pos.map((v,i)=>{
+      if(rail.tickets[i])return zone===w.zones[i]&&!w.boarding(i)?[i?365:235,386]:null;
       const local=id=>sites[id>=48?id-42:id%6];
       const from=w.zones[i],to=w.zoneFor(i,dest[i]),r=dest[i]===null?0:Math.min(1,f*1.35);
       if(zone!==(r<.5?from:to))return null;
@@ -4584,11 +4609,56 @@ brain.importBrain(sauvegarde);</pre>
     const btn=document.createElement('button');
     btn.type='button';btn.textContent=String(z+1);
     btn.title=name;btn.setAttribute('aria-label',name);
-    btn.onclick=()=>pickSite(6*z);
+    btn.onclick=()=>{if(z<=engine.island.rail.end)arrival.value=String(z);pickSite(6*z);};
     $('railLine').appendChild(btn);
     return btn;
   });
+  const arrival=$('trainTo');
+  regions.forEach((name,k)=>arrival.add(new Option(name,String(k))));
+  function arrivalEstimate(w,i){
+    const r=w.rail,t=r.tickets[i];
+    let on=t.onboard, station=r.station, dir=r.dir;
+    // Projection à ligne constante, en incluant le tronçon déjà en chantier.
+    for(let turns=1;turns<=21;turns++){
+      const end=r.end+Number(r.build>0&&turns>=r.build);
+      if(station===0)dir=1;
+      if(station===end)dir=-1;
+      if(station===w.zones[i]&&Math.sign(t.to-station)===dir)on=true;
+      station+=dir;
+      if(on&&station===t.to)return ' · ≈ '+turns+(turns===1?' tour':' tours');
+    }
+    return '';
+  }
+  function renderPassengers(w){
+    const r=w.rail;
+    Array.from(arrival.options).forEach((o,k)=>{o.disabled=k>r.end;});
+    if(Number(arrival.value)>r.end)arrival.value='0';
+    const to=Number(arrival.value);
+    const states=[engine.gremlin,engine.companion].map((a,i)=>{
+      const btn=$(i?'rideN':'rideG'),ticket=r.tickets[i],from=w.zones[i];
+      const reason=i&&!a.enabled?'désactivée':w.beds[i]!==null?'au repos':
+        r.bags[i]||r.dest[i]!==null?'expédition en cours':from>r.end?'rejoindre une gare à pied':
+        from===to?'déjà sur cette carte':'';
+      btn.disabled=ticket?ticket.onboard:!r.end||!!reason;
+      btn.textContent=ticket?(ticket.onboard?'À bord · ':'Annuler · ')+a.name:'Embarquer '+a.name;
+      const state=ticket?(ticket.onboard?'à bord':w.boarding(i)?'départ imminent':'à quai')+' → '+regions[ticket.to]+arrivalEstimate(w,i):
+        reason;
+      return a.name+' · '+regions[from]+(state?' · '+state:'');
+    });
+    $('trainState').textContent=r.end?states.join('\n'):'Construisez la première liaison pour voyager.';
+    arrival.disabled=!r.end;
+  }
+  arrival.onchange=()=>renderPassengers(engine.island);
+  ['rideG','rideN'].forEach((id,i)=>$(id).onclick=()=>{
+    const w=engine.island;
+    if(w.rail.tickets[i])w.cancelTrain(i);
+    else if(w.reserveTrain(i,Number(arrival.value))&&$('rideFollow').checked){
+      atlas=false;islandSelected=w.zones[i]*6;
+    }
+    worldChange();
+  });
   function renderRail(w,z){
+    renderPassengers(w);
     const r=w.rail;
     $('railAuto').checked=r.auto;
     const goal=w.railGoal;
@@ -4602,7 +4672,7 @@ brain.importBrain(sauvegarde);</pre>
     $('railPlace').textContent=regions[z]+' · terrain '+(islandSelected+1)+' · '+r.iron+' fer';
     [engine.gremlin,engine.companion].forEach((a,i)=>{
       const button=$(i?'goN':'goG');
-      button.disabled=!!(i&&!a.enabled)||!!r.bags[i];
+      button.disabled=!!(i&&!a.enabled)||!!r.bags[i]||!!r.tickets[i];
       button.textContent=r.bags[i]?a.name+' · retour '+r.bags[i]+' lots':
         r.dest[i]!==null?a.name+' → '+regions[Math.floor(r.dest[i]/6)]+' ×':'Envoyer '+a.name;
     });
@@ -4678,7 +4748,8 @@ brain.importBrain(sauvegarde);</pre>
     $('islandMeals').textContent='Provisions '+w.food+'/12 · '+(w.level('garden')?'Fruits mûrs '+w.ripe+' · Pousse '+w.growth+'/'+w.harvestDelay:'Jardin à construire');
     $('islandSkills').replaceChildren(...jobs.map(({action,site},i)=>{
       const actor=i?c:g, box=document.createElement('div');
-      const status=i&&!c.enabled?'Inactif':w.beds[i]!==null?'Dort au refuge '+(w.beds[i]+1):verbs[action]+(site!==null&&site<48?' · '+(site+1):'');
+      const ticket=w.rail.tickets[i];
+      const status=ticket?(ticket.onboard?'En train vers ':'Au quai pour ')+regions[ticket.to]:i&&!c.enabled?'Inactif':w.beds[i]!==null?'Dort au refuge '+(w.beds[i]+1):verbs[action]+(site!==null&&site<48?' · '+(site+1):'');
       box.textContent=actor.name+' · '+w.xp[i]+' XP\n'+status+'\nFaim '+Math.round(w.hunger(i,g)*100)+' % · Énergie '+Math.round(actor.energy*100)+' %';
       return box;
     }));
@@ -4876,7 +4947,14 @@ brain.importBrain(sauvegarde);</pre>
         islandProgress=0;
         const who=w.terminalUser;
         const use=who!==null && w.decisions(g,c)[who].action==='computer';
-        if(w.step(g,c)){w.choose(g,c);scheduleAutoSave();}
+        const riders=[0,1].filter(i=>w.boarding(i));
+        if(w.step(g,c)){
+          if(riders.length&&$('rideFollow').checked){
+            atlas=false;
+            islandSelected=w.rail.station*6;
+          }
+          w.choose(g,c);scheduleAutoSave();
+        }
         w.terminalUser=null;
         if(use && $('pcAuto').checked){
           terminalDue=Date.now()+60000;
@@ -4889,7 +4967,7 @@ brain.importBrain(sauvegarde);</pre>
     }
     const cv=$('islandMap'),ctx=cv.getContext('2d');
     ctx.setTransform(cv.width/600,0,0,cv.height/480,0,0);
-    $('islandBar').value=w.targets(g,c).every(x=>x===null)?0:islandProgress;
+    $('islandBar').value=!w.rail.tickets.some(Boolean)&&w.targets(g,c).every(x=>x===null)?0:islandProgress;
     islandArt(ctx,w,g,c,islandTime,islandProgress,islandSelected,(ctx,points)=>{
       const [gx,gy]=points[0]||[300,246];
       const state=g.getState();

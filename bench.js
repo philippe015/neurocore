@@ -3988,6 +3988,41 @@ test7().then(async () => {
       assert.strictEqual(far.island.rail.end,7);
       check('Rail automatique · Aurore reliée sans intervention en solo',true);
     }
+    {
+      const sim=new NeuroCoreEngine(),w=sim.island,g=sim.gremlin,c=sim.companion;
+      c.enabled=true;w.auto=false;
+      const r=w.rail;
+      r.end=4;r.station=0;r.stock[2]=5;
+      assert(!w.reserveTrain(0,0)&&!w.reserveTrain(0,5));
+      assert(w.reserveTrain(0,3)&&w.reserveTrain(1,2));
+      assert(!w.sendTo(1,15));
+      const step=()=>w.step(g,c);
+      step();
+      assert.deepStrictEqual(w.zones,[1,1]);
+      assert(!w.cancelTrain(0));
+      const copy=new NeuroCoreEngine();copy.importBrain(sim.exportBrain());
+      assert.deepStrictEqual(copy.island.rail,r);
+      step();copy.island.step(copy.gremlin,copy.companion);
+      assert.deepStrictEqual(copy.island.rail,r);
+      assert(!r.tickets[1]&&r.tickets[0].onboard&&r.cargo===5);
+      step();
+      assert.deepStrictEqual(w.zones,[3,2]);
+      assert(!r.tickets.some(Boolean));
+      assert(w.reserveTrain(0,0)&&w.cancelTrain(0)&&w.reserveTrain(0,0));
+      step();
+      assert(!r.tickets[0].onboard&&r.station===4&&w.zones[0]===3);
+      for(let t=0;t<4;t++)step();
+      assert(w.zones[0]===0&&r.iron===5&&r.cargo===0);
+      check('Train · deux voyageurs, descente distincte, sauvegarde, retour et fret',true);
+      for(let a=0;a<8;a++)for(let b=0;b<8;b++){
+        if(a===b)continue;
+        r.end=7;r.station=4;r.dir=-1;w.zones[0]=a;w.pos[0]=6*a;
+        assert(w.reserveTrain(0,b));
+        for(let t=0;t<21 && r.tickets[0];t++)step();
+        assert(!r.tickets[0]&&w.zones[0]===b&&w.pos[0]===6*b);
+      }
+      check('Train · 56 trajets entre les huit gares dans les deux sens',true);
+    }
     const episode=(action,reward,k)=>({action,reward,x:[1,0,0,0,0,0],trace:[[k,1]]});
     mind.memory=[episode('study',.9,0),episode('study',-.8,0),episode('walk',.7,12),
       episode('eat',.6,2),episode('build',.5,3),episode('computer',.01,4)];

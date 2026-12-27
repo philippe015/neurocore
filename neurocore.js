@@ -22,7 +22,7 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
 
-  const VERSION = '1.46.1';
+  const VERSION = '1.47.0';
   function round4(v) { return typeof v === 'number' && Number.isFinite(v) ? Math.round(v * 10000) / 10000 : 0; }
 
   function clamp(v, lo, hi) {
@@ -7700,6 +7700,12 @@
         const site=o.beds?.[i];
         return Number.isInteger(site)&&this.plots[site]?.kind==='home'?site:null;
       });
+      this.rail.tickets=[0,1].map(i=>{
+        const t=r.tickets?.[i];
+        if(!Number.isInteger(t?.to)||t.to<0||t.to>end||t.to===this.zones[i]||
+          this.zones[i]>end||this.beds[i]!==null||this.rail.bags[i]||this.rail.dest[i]!==null)return null;
+        return {to:t.to,onboard:t.onboard===true&&this.zones[i]===this.rail.station};
+      });
       const nums=(key,count,max)=>Array.from({length:count},(_,i)=>int(o[key]?.[i],max));
       this.tech=nums('tech',3);
       this.observed=nums('observed',3);
@@ -8161,7 +8167,7 @@
       for(const m of this.mail){
         const pending=this.pendingMail(m);
         for(const i of [0,1]){
-          if(!(pending&(1<<i)) || (i?!c.enabled:g.sleeping) || this.beds[i]!==null)continue;
+          if(this.rail.tickets[i] || !(pending&(1<<i)) || (i?!c.enabled:g.sleeping) || this.beds[i]!==null)continue;
           if(home && (i?c:g).energy<=(night ? .73:i ? .29:.34))continue;
           if(this.food && this.hunger(i,g)>=(i ? .58:.62))continue;
           return {m,i};
@@ -8257,8 +8263,34 @@
     // Projection individuelle sur trois tours. Les choix du partenaire et les
     // changements du village sont pris en compte à la décision suivante.
     // Réseau indépendant des parcelles du village et des archives.
+    // Un billet immobilise le voyageur au quai puis dans le wagon.
+    // Le fret garde son propre inventaire et son horaire.
+    trainDirection(){
+      const r=this.rail;
+      const end=r.end+Number(r.build===1);
+      return !r.station?1:r.station===end?-1:r.dir;
+    }
+    boarding(i){
+      const r=this.rail,t=r.tickets[i];
+      return !!t && (t.onboard || (r.station===this.zones[i] &&
+        Math.sign(t.to-r.station)===this.trainDirection()));
+    }
+    reserveTrain(i,to){
+      const r=this.rail;
+      if(![0,1].includes(i)||!Number.isInteger(to)||to<0||to>r.end||
+        this.zones[i]>r.end||this.zones[i]===to||this.beds[i]!==null||
+        r.dest[i]!==null||r.bags[i]||r.tickets[i])return false;
+      r.tickets[i]={to,onboard:false};
+      return true;
+    }
+    cancelTrain(i){
+      const t=this.rail.tickets[i];
+      if(!t||t.onboard)return false;
+      this.rail.tickets[i]=null;
+      return true;
+    }
     sendTo(i,site){
-      if(![0,1].includes(i)||!Number.isInteger(site)||site<0||site>=48)return false;
+      if(![0,1].includes(i)||this.rail.tickets[i]||!Number.isInteger(site)||site<0||site>=48)return false;
       this.rail.dest[i]=site;
       return true;
     }
@@ -8297,8 +8329,9 @@
       this.gems=Math.min(Number.MAX_SAFE_INTEGER,this.gems+amount);
       notes.push('Village · +'+amount+' fer et +'+amount+' cristal');
     }
-    advanceRail(notes){
+    advanceRail(notes,actors){
       const r=this.rail;
+      const riding=[0,1].map(i=>this.boarding(i));
       if(r.build && --r.build===0){
         r.end++;
         notes.push('Gare ouverte · secteur '+(r.end+1));
@@ -8311,6 +8344,19 @@
       if(!r.station)r.dir=1;
       if(r.station===r.end)r.dir=-1;
       r.station+=r.dir;
+      riding.forEach((moving,i)=>{
+        if(!moving)return;
+        const ticket=r.tickets[i];
+        if(!ticket.onboard)notes.push(actors[i].name+' monte dans le train');
+        ticket.onboard=true;
+        this.zones[i]=r.station;
+        this.pos[i]=r.station*6;
+        this.explored[i]|=1<<r.station;
+        if(r.station===ticket.to){
+          r.tickets[i]=null;
+          notes.push(actors[i].name+' descend · gare '+(r.station+1));
+        }
+      });
       if(!r.station){
         this.deliver(r.cargo,notes);
         r.cargo=0;
@@ -8397,7 +8443,7 @@
       const order=novaFirst?[1,0]:[0,1];
       for(const i of order) {
         const actor=i?c:g;
-        if(i?!c.enabled:g.sleeping) continue;
+        if(this.rail.tickets[i]||(i?!c.enabled:g.sleeping)) continue;
         const hungry=this.hunger(i,g);
         const options=[];
         const profile=this.profiles[i],intent=profile.plan(this,i,hungry,actor.energy);
@@ -8637,7 +8683,7 @@
         this.growth=0;
         this.ripe=Math.min(6,this.ripe+1+this.level('garden'));
       }
-      this.advanceRail(notes);
+      this.advanceRail(notes,[g,c]);
       if(!notes.length) notes.push('Promenade');
       this.log=[...notes.reverse(),...this.log].slice(0,8);
       return true;

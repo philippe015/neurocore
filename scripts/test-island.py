@@ -168,6 +168,18 @@ with sync_playwright() as pw:
  p.locator('#railLine button').nth(0).click()
  p.click('#extendRail')
  assert 'Pose des rails' in p.inner_text('#extendRail')
+ p.evaluate('''() => {
+   const w=window.__neurocoreEngine.island;
+   w.rail.end=2;w.rail.build=0;w.rail.dest[0]=null;
+   w.zones[0]=0;w.pos[0]=0;w.beds[0]=null;
+ }''')
+ p.locator('#railLine button').nth(1).click()
+ p.select_option('#trainTo','2')
+ p.click('#rideG')
+ assert 'Lagune' in p.inner_text('#trainState')
+ assert p.is_disabled('#goG')
+ p.click('#rideG')
+ assert not p.is_disabled('#goG')
  assert p.locator('#islandPanel').evaluate('d=>d.scrollWidth<=d.clientWidth')
  assert not errors,errors
  print('OK')
