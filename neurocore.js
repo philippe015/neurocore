@@ -22,7 +22,7 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
 
-  const VERSION = '1.48.0';
+  const VERSION = '1.49.0';
   function round4(v) { return typeof v === 'number' && Number.isFinite(v) ? Math.round(v * 10000) / 10000 : 0; }
 
   function clamp(v, lo, hi) {
@@ -7700,6 +7700,12 @@
         const site=o.beds?.[i];
         return Number.isInteger(site)&&this.plots[site]?.kind==='home'?site:null;
       });
+      this.rail.visits=[0,1].map(i=>Array.from({length:8},(_,z)=>int(r.visits?.[i]?.[z],1e9)));
+      this.rail.journeys=[0,1].map(i=>{
+        const j=r.journeys?.[i];
+        return j&&['explorer','chantier','mine','visite'].includes(j.reason)?
+          {from:int(j.from,end),to:int(j.to,end),reason:j.reason,turn:int(j.turn,this.turn)}:null;
+      });
       this.rail.tickets=[0,1].map(i=>{
         const t=r.tickets?.[i];
         if(Number.isInteger(t?.from)&&t.from>=0&&t.from<=end&&t.from!==this.zones[i]&&
@@ -8269,6 +8275,45 @@
     // Réseau indépendant des parcelles du village et des archives.
     // Un billet immobilise le voyageur au quai puis dans le wagon.
     // Le fret garde son propre inventaire et son horaire.
+    // Comparer l'intérêt d'un trajet aux activités disponibles. Cet aperçu
+    // n'écrit rien dans la sauvegarde, même quand la carte est redessinée.
+    trainChoice(i,hunger,energy,intent,options){
+      const r=this.rail,last=r.journeys[i],from=Math.min(this.zones[i],r.end);
+      if(!r.end||!options.length||hunger>.42||energy<.55||this.turn%36>=24||
+        (last&&this.turn-last.turn<12))return null;
+      const mind=this.minds[i],walk=islandActions.indexOf('walk');
+      const curiosity=last?Math.min(.42,(this.turn-last.turn)/180):.12;
+      const motivation=.62+curiosity+.25*energy-.4*hunger+.25*mind.taste[walk]+
+        (intent.action==='walk' ? .18:0);
+      let best=null,threshold=Math.max(.74,...options.filter(t=>t.action!=='walk').map(t=>t.drive));
+      for(let to=0;to<=r.end;to++){
+        if(to===from||to===this.zones[i])continue;
+        const direction=Math.sign(to-from);
+        const approach=from===this.zones[i]?1:2;
+        let station=r.station,dir=this.trainDirection(),wait=0;
+        while(wait<=3){
+          if(station===from&&dir===direction&&wait>=approach)break;
+          station+=dir;
+          if(station===0)dir=1;
+          if(station>=r.end+Number(r.build>0&&r.build<=wait+1))dir=-1;
+          wait++;
+        }
+        if(wait>3)continue;
+        const duration=wait+Math.abs(to-from);
+        if(this.turn%36+duration>24||hunger+.018*duration>.54)continue;
+        const fresh=!(this.explored[i]&(1<<to));
+        const home=to===0&&!!this.project;
+        const reason=fresh?'explorer':home?'chantier':r.mines[to]?'mine':'visite';
+        const interest=fresh ? .38:home ? .28:r.mines[to] ? .21:.12;
+        const score=motivation+interest-.044*duration-.04*wait-
+          (last?.to===to ? .16:0)-.025*Math.min(5,r.visits[i][to]);
+        if(score>threshold){
+          best={from,to,reason};
+          threshold=score;
+        }
+      }
+      return best;
+    }
     trainDirection(){
       const r=this.rail;
       const end=r.end+Number(r.build===1);
@@ -8366,6 +8411,8 @@
         this.pos[i]=r.station*6;
         this.explored[i]|=1<<r.station;
         if(r.station===ticket.to){
+          r.visits[i][r.station]=Math.min(1e9,r.visits[i][r.station]+1);
+          if(r.journeys[i])r.journeys[i].turn=this.turn;
           r.tickets[i]=null;
           notes.push(actors[i].name+' descend · gare '+(r.station+1));
         }
@@ -8516,6 +8563,11 @@
             if(!wood&&!gems)add('build',this.project.site,.78);
             else add('gather',wood&&gems?(i?49:48):wood?48:49,.58+.1*actor.energy);
           } else if(this.auto || this.plots.some(Boolean)) add('walk',(this.turn+i*3)%this.plots.length,.32);
+          const journey=this.trainChoice(i,hungry,actor.energy,intent,options);
+          if(journey){
+            jobs[i]={action:'off',site:null,journey};
+            continue;
+          }
         }
         if(!options.length)continue;
         const [missingWood,missingGems]=this.missing();
@@ -8697,6 +8749,13 @@
         this.ripe=Math.min(6,this.ripe+1+this.level('garden'));
       }
       this.advanceRail(notes,[g,c]);
+      jobs.forEach(({journey},i)=>{
+        if(journey&&this.reserveTrain(i,journey.to,journey.from)){
+          this.rail.journeys[i]={...journey,turn:this.turn};
+          notes.push((i?c:g).name+' choisit le train · gare '+(journey.to+1));
+        }
+      });
+
       if(!notes.length) notes.push('Promenade');
       this.log=[...notes.reverse(),...this.log].slice(0,8);
       return true;

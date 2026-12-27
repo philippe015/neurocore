@@ -4040,6 +4040,25 @@ test7().then(async () => {
       }
       check('Gare · accès à pied, billet sauvegardé, annulation et descente',true);
     }
+    {
+      const sim=new NeuroCoreEngine(),w=sim.island,g=sim.gremlin,c=sim.companion;
+      w.rail.end=3;w.rail.station=1;w.rail.dir=-1;w.rail.mines[3]=1;c.enabled=true;
+      const intent={action:'walk'},options=[{action:'walk',drive:.4}];
+      assert(w.trainChoice(0,.1,.95,intent,options));
+      assert(!w.trainChoice(0,.7,.95,intent,options));
+      assert(!w.trainChoice(0,.1,.3,intent,options));
+      assert(!w.trainChoice(0,.1,.95,intent,[{action:'study',drive:2}]));
+      const frozen=JSON.stringify(w);
+      w.decisions(g,c);w.targets(g,c);
+      assert.strictEqual(JSON.stringify(w),frozen);
+      check('Train · renoncement selon la faim, la fatigue et les priorités, aperçu neutre',true);
+      for(let t=0;t<300;t++)w.step(g,c);
+      assert(w.rail.visits.every(row=>row.some(Boolean)));
+      assert(w.rail.journeys.every(j=>j&&j.reason));
+      const restored=new NeuroCoreEngine();restored.importBrain(sim.exportBrain());
+      assert.deepStrictEqual(restored.island.rail,w.rail);
+      check('Train · deux compagnons autonomes sans réservation humaine et mémoire des trajets',true);
+    }
     const episode=(action,reward,k)=>({action,reward,x:[1,0,0,0,0,0],trace:[[k,1]]});
     mind.memory=[episode('study',.9,0),episode('study',-.8,0),episode('walk',.7,12),
       episode('eat',.6,2),episode('build',.5,3),episode('computer',.01,4)];
