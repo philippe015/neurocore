@@ -1,0 +1,34 @@
+'use strict';
+const assert=require('node:assert/strict');
+const {NeuroCoreEngine}=require('../neurocore.js');
+const e=new NeuroCoreEngine({seed:150}), w=e.island, g=e.gremlin, c=e.companion;
+c.enabled=true;
+const mind=w.minds[0], x=[1,.3,.2,0,0,0];
+const choices=['walk','study'].map(action=>({action,site:1,drive:.5}));
+const packet={action:'study',reward:1,bits:4095,turn:1};
+assert.equal(mind.predict(choices,x).action,'walk');
+assert.equal(mind.predict(choices,x,packet).action,'study');
+assert.equal(mind.predict(choices,x,{...packet,reward:-1}).action,'walk');
+assert.deepEqual(mind.predict(choices.slice(0,1),x,packet),mind.predict(choices.slice(0,1),x));
+for(let t=0;t<100;t++)w.step(g,c);
+const Island=w.constructor;
+const copy=new Island(JSON.parse(JSON.stringify(w)));
+for(const [i,m] of w.minds.entries()){
+  assert(m.exchanges>0 && m.packet && m.packet.bits<4096);
+  assert(m.decoder.flat().some(v=>v!==0));
+  assert.deepEqual(copy.minds[i].decoder,m.decoder);
+  assert.deepEqual(copy.minds[i].packet,m.packet);
+}
+const before=JSON.stringify(w);
+w.decisions(g,c);
+assert.equal(JSON.stringify(w),before);
+w.food=3;g.hunger=.95;w.beds=[null,null];w.rail.tickets=[null,null];
+w.minds[1].packet={...packet,turn:w.turn};
+const job=w.decisions(g,c)[0];
+assert.equal(job.action,'eat');
+assert.equal(job.source,-1);
+c.enabled=false;
+w.step(g,c);
+assert(w.minds[1].packet.turn<w.turn);
+assert.equal(new Island({minds:[{packet:{...packet,bits:4096}}]}).minds[0].packet,null);
+console.log('Dialogue neuronal validé');

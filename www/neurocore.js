@@ -22,7 +22,7 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
 
-  const VERSION = '1.49.0';
+  const VERSION = '1.50.0';
   function round4(v) { return typeof v === 'number' && Number.isFinite(v) ? Math.round(v * 10000) / 10000 : 0; }
 
   function clamp(v, lo, hi) {
@@ -6998,6 +6998,15 @@
       const num=(v,a,b)=>Number.isFinite(v)?clamp(v,a,b):0;
       const vector=(v,a,b)=>Array.from({length:6},(_,k)=>num(v?.[k],a,b));
       this.weights=islandActions.map((_,j)=>vector(o?.weights?.[j],-.13,.13));
+      // Une ligne par symbole reçu, une colonne par action possible.
+      this.decoder=islandActions.map((_,j)=>islandActions.map((_,k)=>num(o?.decoder?.[j]?.[k],-.08,.08)));
+      this.exchanges=num(o?.exchanges,0,1e9);
+      this.packet=null;
+      const p=o?.packet;
+      if(p && islandActions.includes(p.action) && Number.isSafeInteger(p.turn) && p.turn>0 &&
+         Number.isInteger(p.bits) && p.bits>=0 && p.bits<4096){
+        this.packet={turn:p.turn,action:p.action,bits:p.bits,reward:num(p.reward,-1,1)};
+      }
       this.contextWeights=islandActions.map((_,j)=>Array.from({length:contextCount},
         (_,k)=>num(o?.contextWeights?.[j]?.[k],-1,1)));
       this.state=Array.from({length:islandActions.length+contextCount},(_,j)=>{
@@ -7264,7 +7273,12 @@
         (r?.samples.length?'\nErreur absolue récente · '+fmt(r.error)+' · '+
           (r.cautious?'prudence · influence réduite à 20 %':r.samples.length<5?'en observation':'influence ajustée'):'');
     }
-    predict(options,x) {
+    predict(options,x,packet=null) {
+      // Une trame de douze pas. Les urgences et tâches imposées ignorent le canal.
+      const source=packet && options.length>1 ? islandActions.indexOf(packet.action) : -1;
+      const strength=source<0?0:packet.reward*(.5+.5*packet.bits.toString(2).replace(/0/g,'').length/12);
+      const patterns=islandActions.map(()=>0);
+
       const net=new SpikingNetwork({thetaPlus:.008,thetaMax:.32,refracAbs:1});
       const inputs=islandActions.map((action,j)=>{
         const id=net.addNeuron({group:'island',type:'E',homeostatic:true,vBase:1});
@@ -7285,7 +7299,8 @@
         }
         recall+=older;
         const learned=this.weights[j].reduce((s,w,k)=>s+w*x[k],0);
-        return task.drive+(options.length>1?this.bias(action,x):0)+clamp(learned+.018*recall,-.16,.19);
+        const social=source<0?0:strength*(this.decoder[source][j]+(source===j ? .035 : 0));
+        return task.drive+social+(options.length>1?this.bias(action,x):0)+clamp(learned+.018*recall,-.16,.19);
       });
       const offset=inputs.length;
       const activity=Array(contextCount).fill(0);
@@ -7311,6 +7326,7 @@
           }
         }
         for(const j of net.step(inputs,{learn:false,structural:false})){
+          if(j<offset)patterns[j]|=1<<t;
           if(j>=offset && t<4)activity[j-offset]++;
           votes[j]+=1+(12-t)/100;
           spikes++;
@@ -7321,7 +7337,7 @@
         return votes[j]+net.neurons[j].v/1000;
       };
       const {action,site}=options.reduce((a,b)=>score(b)>score(a)?b:a);
-      return {action,site,x,activity,spikes,state:net.neurons.map(n=>[n.sfa,n.theta,n.avgRate])};
+      return {action,site,x,activity,spikes,bits:patterns[islandActions.indexOf(action)],source,strength,state:net.neurons.map(n=>[n.sfa,n.theta,n.avgRate])};
     }
     // Traces compactes des impulsions réellement observées. Les anciennes
     // sauvegardes ne permettent pas de reconstruire une activité absente.
@@ -7384,6 +7400,11 @@
       // Corriger uniquement les connexions actives de l’action exécutée.
       const row=this.contextWeights[islandActions.indexOf(m.action)];
       const error=m.reward-this.estimate(m.action,job.activity);
+      if(job.source>=0 && job.strength){
+        const links=this.decoder[job.source], k=islandActions.indexOf(m.action);
+        links[k]=clamp(links[k]+.04*job.strength*(error-job.strength*links[k]),-.08,.08);
+        this.exchanges=Math.min(1e9,this.exchanges+1);
+      }
       const norm=job.activity.reduce((sum,v)=>sum+v*v,0)||1;
       job.activity.forEach((v,k)=>{row[k]=clamp(row[k]+.22*error*v/norm,-1,1);});
       this.reinforce(m,.035);
@@ -8579,7 +8600,10 @@
           const mean=plans.reduce((s,p)=>s+p.score,0)/plans.length;
           for(const p of plans)options.find(t=>t.action===p.steps[0]).drive+=clamp(.22*(p.score-mean),-.09,.09);
         }
-        jobs[i]=this.minds[i].predict(options,[1,hungry,tired,+night,this.ripe/6,+!!this.project]);
+        const packet=this.minds[1-i].packet;
+        const active=c.enabled && !g.sleeping && this.beds.every(b=>b===null) && !this.rail.tickets.some(Boolean);
+        jobs[i]=this.minds[i].predict(options,[1,hungry,tired,+night,this.ripe/6,+!!this.project],
+          active && packet?.turn===this.turn ? packet : null);
         const job=jobs[i];
         const selected=plans.find(p=>p.steps[0]===job.action);
         if(selected)job.routes=[selected,plans.find(p=>p!==selected)].map(p=>p.steps);
@@ -8719,6 +8743,8 @@
       if(jobs.every(j=>j.site!==null && j.action!=='sleep')){
         for(let i=0;i<2;i++){
           const history=this.minds[1-i].memory;
+          const own=this.minds[i].memory;
+          this.minds[i].packet={turn:this.turn,action:jobs[i].action,bits:jobs[i].bits,reward:own[own.length-1].reward};
           this.minds[i].learnStrategies(this.minds[1-i],this.turn);
           this.minds[i].observePeer(history[history.length-1]);
           this.profiles[i].observe(this.turn,i?g.name:c.name,history[history.length-1]);

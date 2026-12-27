@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover">
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 64 64%27%3E%3Crect width=%2764%27 height=%2764%27 rx=%2714%27 fill=%27%230b0f14%27/%3E%3Crect x=%273%27 y=%273%27 width=%2758%27 height=%2758%27 rx=%2712%27 fill=%27none%27 stroke=%27%2338bdf8%27 stroke-width=%274%27/%3E%3Ctext x=%2732%27 y=%2741%27 font-family=%27monospace%27 font-size=%2724%27 font-weight=%27bold%27 fill=%27%2338bdf8%27 text-anchor=%27middle%27%3ENC%3C/text%3E%3C/svg%3E">
-<title>NeuroCore v1.49.0 — Banc d'auto-apprentissage SNN</title>
+<title>NeuroCore v1.50.0 — Banc d'auto-apprentissage SNN</title>
 <style>
   :root {
     --bg: #0b0f14;
@@ -1187,7 +1187,7 @@
 #selfPanel select{width:100%;margin-top:8px}
 #selfStory{white-space:pre-line;overflow-wrap:anywhere;line-height:1.55;margin:10px 0;max-height:42vh;overflow:auto}
 #selfIdentity{color:#86f4d8;margin-top:8px}
-#islandMinds,#islandScience{border-left:3px solid #a78bfa;padding:3px 8px;margin:9px 0;font-size:13px;color:#c4b5fd;white-space:pre-line}
+#islandSignals,#islandMinds,#islandScience{border-left:3px solid #a78bfa;padding:3px 8px;margin:9px 0;font-size:13px;color:#c4b5fd;white-space:pre-line}
 #pcPanel{background:#101f36;color:#d9ebfc;border:1px solid #347283;border-radius:12px;padding:10px;margin:8px 0;overflow-wrap:anywhere}
 #islandPanel #mailOpen{box-sizing:border-box;width:100%;background:#123e4a;color:#98fff0;border-color:#308579}
 #mailBox{padding:10px;background:#09192b;border-radius:12px;margin:8px 0 16px;min-width:0}
@@ -1254,8 +1254,8 @@
       <div class="brand">
         <div class="brand-mark">NC</div>
         <div>
-          <h1>NeuroCore <span class="badge accent">SNN v1.49.0</span></h1>
-          <div class="brand-sub">SNN v1.49.0 · Voyages autonomes</div>
+          <h1>NeuroCore <span class="badge accent">SNN v1.50.0</span></h1>
+          <div class="brand-sub">SNN v1.50.0 · Dialogue neuronal</div>
         </div>
       </div>
       <div class="actions">
@@ -1364,7 +1364,7 @@
                 <div class="mapNav"><button id="goG" type="button"></button><button id="goN" type="button"></button></div>
                 <div id="railLine" aria-label="Gares, du Village à Aurore"></div>
                 <div id="passengerBox">
-                  <strong>🚂 Voyages autonomes</strong>
+                  <strong>🚂 Dialogue neuronal</strong>
                   <div id="platformInfo"></div>
                   <div id="trainState" aria-live="polite"></div>
                   <label><input type="checkbox" id="rideFollow" checked> Suivre le trajet sur la carte</label>
@@ -1439,6 +1439,10 @@
                 <small>Ces réponses décrivent les calculs et les événements de l’île. Les tours mesurent le temps du village. Le bilan est un signal d’apprentissage entre −1 et +1.</small>
               </details>
               <div id="islandScience"></div>
+              <details><summary>Dialogue neuronal · GIZEMO ↔ Nova</summary>
+                <div id="islandSignals"></div>
+                <small>De gauche à droite, 1 indique une impulsion du neurone choisi et 0 un silence. Le bilan va de −1 à +1. Au tour suivant, chaque compagnon peut tenir compte du signal si plusieurs actions sont possibles. Son propre bilan ajuste la connexion utilisée.</small>
+              </details>
               <details><summary>Activité neuronale de l’île</summary>
                 <div id="islandMinds"></div>
                 <small>Les 24 neurones de contexte distinguent la faim, la fatigue et le moment de la journée. Le résultat des actions ajuste leurs connexions aux 8 neurones de décision. Chaque impulsion coûte 0,012 point d’énergie. Le bilan renforce ou freine les choix futurs. Au refuge, un souvenir marquant est rejoué à l’endormissement.</small>
@@ -4750,6 +4754,17 @@ brain.importBrain(sauvegarde);</pre>
     $('islandGoal').textContent=p?w.recipes[p.kind][0]+' · Terrain '+(p.site+1)+' · '+a+' bois + '+b+' cristal':w.auto?'Exploration du village':'Choisissez un terrain du Village et un projet.';
     const g=engine.gremlin,c=engine.companion,jobs=w.decisions(g,c);
     const verbs={computer:'Ordinateur',walk:'Explore',gather:'Collecte',eat:'Va manger',harvest:'Va récolter',sleep:'Rentre dormir',study:'Va étudier',build:'Construit',off:'Au repos'};
+    const signals=['Exploration','Repas','Repos','Récolte','Étude','Collecte','Construction','Ordinateur'];
+    const names=[g.name,c.name];
+    $('islandSignals').textContent=w.minds.map((mind,i)=>{
+      const p=mind.packet;
+      if(!p)return names[i]+' · En attente d’un tour partagé';
+      const symbol=['walk','eat','sleep','harvest','study','gather','build','computer'].indexOf(p.action);
+      const code=p.bits.toString(2).padStart(12,'0').split('').reverse().join('');
+      return names[i]+' → '+names[1-i]+' · Tour '+p.turn+(p.turn===w.turn?'':' · ancien signal')+'\n'+
+        'A'+symbol+' · '+code+' · '+(p.reward>0?'+':'')+p.reward.toFixed(2)+'\n'+
+        signals[symbol]+' · '+mind.exchanges+' ajustements en réception';
+    }).join('\n\n');
     $('islandMinds').textContent=w.minds.map((mind,i)=>{
       const name=(i?c:g).name, last=mind.memory[mind.memory.length-1];
       const lang=i?c.sequence:engine.sequence;
