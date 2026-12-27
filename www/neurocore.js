@@ -22,7 +22,7 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
 
-  const VERSION = '1.44.0';
+  const VERSION = '1.45.0';
   function round4(v) { return typeof v === 'number' && Number.isFinite(v) ? Math.round(v * 10000) / 10000 : 0; }
 
   function clamp(v, lo, hi) {
@@ -8280,7 +8280,10 @@
       const night=this.turn%36>=24;
       const jobs=[{action:'off',site:null},{action:'off',site:null}];
       let stock=this.food;
-      const order=this.hunger(1,g)>this.hunger(0,g)?[1,0]:[0,1];
+      const limits=[.62,.58],rates=[.045,.037];
+      const urgent=i=>this.hunger(i,g)>=limits[i];
+      const novaFirst=urgent(1)!==urgent(0)?urgent(1):this.hunger(1,g)>this.hunger(0,g);
+      const order=novaFirst?[1,0]:[0,1];
       for(const i of order) {
         const actor=i?c:g;
         if(i?!c.enabled:g.sleeping) continue;
@@ -8293,15 +8296,33 @@
           const checked=profile.checks[index+(night?8:0)];
           const uncertainty=checked.n>=4?checked.used:profile.errors[index];
           const advice=profile.advice(action,night);
-          const boost=aligned ? (intent.forecast ? .21 : .12) : 0;
+          // Quand les trois tours du plan sont couverts, redonner du poids
+          // à une étude reportée, sans dépasser la priorité des urgences.
+          const studyMargin=action==='study' && turnsToMeal>3 && actor.energy-3*cost>reserve && stock>0
+            ? Math.min(.03,Math.max(0,this.turn-this.nextStudy[i])*.01):0;
+          const boost=(aligned ? (intent.forecast ? .21 : .12) : 0)+studyMargin;
           options.push({action,site,drive:drive+boost+advice.personal+advice.social-Math.min(.04,.04*uncertainty),aligned,advice});
         };
         const tired=1-actor.energy;
+        const turnsToMeal=(limits[i]-hungry)/rates[i];
+        const reserve=i ? .29:.34;
+        const cost=(i ? .048:.055)+this.minds[i].spikes*.00012;
+        let prevention='';
         if(this.beds[i]!==null) add('sleep',this.beds[i],.6);
         else if(stock>0 && hungry>=(i ? .58:.62)) add('eat',garden>=0?garden:50,.8);
         else if(home>=0 && actor.energy<=(night ? .73:i ? .29:.34)) add('sleep',home,.75);
         else if(letter?.i===i)add('computer',50,.78);
-        else if(this.terminalUser===i && actor.energy>.35) add('computer',50,.65);
+        else if(stock>0 && turnsToMeal<=1+1e-9){
+          add('eat',garden>=0?garden:50,.8);
+          prevention='repas avant le seuil de faim';
+        }else if(home>=0 && actor.energy-cost<=reserve){
+          add('sleep',home,.75);
+          prevention='repos avant épuisement de la réserve';
+        }else if(!stock && turnsToMeal<=2 && garden>=0 && this.ripe>0 &&
+                 !jobs.some(j=>j.action==='harvest')){
+          add('harvest',garden,.8);
+          prevention='récolte avant le prochain repas';
+        }else if(this.terminalUser===i && actor.energy>.35) add('computer',50,.65);
         else {
           if(stock>0 && hungry>.34)add('eat',garden>=0?garden:50,.15+.72*hungry);
           if(home>=0 && tired>.37)add('sleep',home,.14+.58*tired);
@@ -8345,6 +8366,10 @@
         }[job.action]):
           options.find(t=>t.action===job.action).aligned?'objectif · '+intent.reason:
           'choix du réseau parmi '+options.length+' possibilités';
+        if(prevention){
+          job.prevention=prevention;
+          job.cause=prevention;
+        }
         const chosen=options.find(t=>t.action===job.action);
         job.socialTrial=options.length>1 && Math.abs(chosen.advice.social)>.005;
         if(job.socialTrial)job.cause+=' · influence observée '+(chosen.advice.social>0?'+':'')+chosen.advice.social.toFixed(3);

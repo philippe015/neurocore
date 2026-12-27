@@ -3895,6 +3895,28 @@ test7().then(async () => {
       assert.strictEqual(new Mind({strategies:[{key:'bogus/build'}]}).strategies.length,0);
       check('Stratégie · échecs personnels, sauvegarde, interruption et repos',true);
     }
+    {
+      const sim=new NeuroCoreEngine(),w=sim.island,g=sim.gremlin,c=sim.companion;
+      w.plots[0]={kind:'garden',level:1};w.plots[1]={kind:'home',level:1};
+      w.auto=true;c.enabled=true;g.energy=c.energy=.94;
+      g.hunger=.60;w.novaHunger=.59;w.food=1;w.ripe=2;
+      const decide=()=>w.decisions(g,c);
+      const before=JSON.stringify(w),jobs=decide();
+      assert.strictEqual(jobs[1].action,'eat');
+      assert.strictEqual(jobs[0].action,'harvest');
+      assert(jobs[0].prevention);
+      assert.strictEqual(JSON.stringify(w),before);
+      w.food=2;w.novaHunger=.55;
+      assert(decide().every(j=>j.action==='eat' && j.prevention));
+      check('Prévention · dernière portion, récolte et seuils individuels',true);
+      g.hunger=w.novaHunger=.1;g.energy=.38;c.energy=.32;
+      assert(decide().every(j=>j.action==='sleep' && j.prevention));
+      w.plots[1]=null;
+      assert(decide().every(j=>j.action!=='sleep'));
+      w.food=0;w.ripe=0;g.hunger=.6;
+      assert(decide().every(j=>!['eat','harvest'].includes(j.action)));
+      check('Prévention · énergie, refuge absent et jardin vide',true);
+    }
     const episode=(action,reward,k)=>({action,reward,x:[1,0,0,0,0,0],trace:[[k,1]]});
     mind.memory=[episode('study',.9,0),episode('study',-.8,0),episode('walk',.7,12),
       episode('eat',.6,2),episode('build',.5,3),episode('computer',.01,4)];
