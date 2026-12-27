@@ -22,7 +22,7 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
 
-  const VERSION = '1.46.0';
+  const VERSION = '1.46.1';
   function round4(v) { return typeof v === 'number' && Number.isFinite(v) ? Math.round(v * 10000) / 10000 : 0; }
 
   function clamp(v, lo, hi) {
@@ -7634,7 +7634,7 @@
       const int=(v,max=Number.MAX_SAFE_INTEGER)=>Number.isInteger(v)?clamp(v,0,max):0;
       const r=o.rail||{},end=int(r.end,7);
       const slots=(k,max)=>Array.from({length:8},(_,z)=>z?int(r[k]?.[z],max):0);
-      this.rail={end,station:int(r.station,end),dir:r.dir===-1?-1:1,iron:int(r.iron,1e9),
+      this.rail={auto:r.auto!==false,end,station:int(r.station,end),dir:r.dir===-1?-1:1,iron:int(r.iron,1e9),
         build:end===7?0:int(r.build,3),cargo:int(r.cargo,512),mines:slots('mines',3),stock:slots('stock',24),
         bags:[0,1].map(i=>int(r.bags?.[i],6)),
         dest:[0,1].map(i=>Number.isInteger(r.dest?.[i])&&r.dest[i]>=0&&r.dest[i]<48?r.dest[i]:null)};
@@ -7858,7 +7858,7 @@
       // Ne pas alourdir les anciennes sauvegardes avant la première visite.
       const saved={...this};
       const rail=this.rail;
-      if(!rail.end&&!rail.build&&!rail.iron&&!rail.cargo&&!rail.mines.some(Boolean)&&
+      if(rail.auto&&!rail.end&&!rail.build&&!rail.iron&&!rail.cargo&&!rail.mines.some(Boolean)&&
         !rail.stock.some(Boolean)&&!rail.bags.some(Boolean)&&rail.dest.every(d=>d===null))delete saved.rail;
       if(!this.mail.length)delete saved.mail;
       if(!this.reserve.some(Boolean))delete saved.reserve;
@@ -8272,6 +8272,18 @@
       r.mines[z]++;
       return true;
     }
+    get railGoal(){
+      return Math.max(0,this.rail.mines.map(Boolean).lastIndexOf(true));
+    }
+    pickupZone(){
+      const r=this.rail;
+      if(!r.auto||r.end>=this.railGoal||r.iron>=4)return 0;
+      let best=0;
+      for(let z=r.end+1;z<8;z++){
+        if(r.mines[z]&&r.stock[z]>r.stock[best])best=z;
+      }
+      return r.stock[best]+r.iron>=4?best:0;
+    }
     layTrack(){
       const r=this.rail;
       if(r.end>=7||r.build||r.iron<4)return false;
@@ -8293,6 +8305,8 @@
       }
       if(this.turn%3===0)for(let z=1;z<8;z++)
         r.stock[z]=Math.min(24,r.stock[z]+r.mines[z]);
+      if(r.auto&&r.end<this.railGoal&&this.layTrack())
+        notes.push('Pose des rails · secteur '+(r.end+2)+' · 3 tours');
       if(!r.end)return;
       if(!r.station)r.dir=1;
       if(r.station===r.end)r.dir=-1;
@@ -8373,6 +8387,9 @@
       const garden=best('garden'), home=best('home'), tower=best('tower');
       const night=this.turn%36>=24;
       const jobs=[{action:'off',site:null},{action:'off',site:null}];
+      let pickup=this.pickupZone();
+      if(pickup && [0,1].some(k=>(k?c.enabled:!g.sleeping)&&
+        (this.rail.bags[k]||Math.floor((this.rail.dest[k]??-1)/6)===pickup)))pickup=0;
       let stock=this.food;
       const limits=[.62,.58],rates=[.045,.037];
       const urgent=i=>this.hunger(i,g)>=limits[i];
@@ -8401,7 +8418,7 @@
         const turnsToMeal=(limits[i]-hungry)/rates[i];
         const reserve=i ? .29:.34;
         const cost=(i ? .048:.055)+this.minds[i].spikes*.00012;
-        let prevention='';
+        let prevention='',haul=false;
         if(this.beds[i]!==null) add('sleep',this.beds[i],.6);
         else if(stock>0 && hungry>=(i ? .58:.62)) add('eat',garden>=0?garden:50,.8);
         else if(home>=0 && actor.energy<=(night ? .73:i ? .29:.34)) add('sleep',home,.75);
@@ -8418,6 +8435,10 @@
           prevention='récolte avant le prochain repas';
         }else if(this.rail.bags[i]||this.rail.dest[i]!==null){
           add('walk',this.rail.bags[i]?0:this.rail.dest[i],.85);
+        }else if(pickup){
+          add('walk',pickup*6,.85);
+          pickup=0;
+          haul=true;
         }else if(this.terminalUser===i && actor.energy>.35) add('computer',50,.65);
         else {
           if(stock>0 && hungry>.34)add('eat',garden>=0?garden:50,.15+.72*hungry);
@@ -8462,9 +8483,9 @@
         }[job.action]):
           options.find(t=>t.action===job.action).aligned?'objectif · '+intent.reason:
           'choix du réseau parmi '+options.length+' possibilités';
-        if(job.action==='walk'&&(this.rail.bags[i]||this.rail.dest[i]!==null)){
+        if(job.action==='walk'&&(haul||this.rail.bags[i]||this.rail.dest[i]!==null)){
           job.trip=true;
-          job.cause=this.rail.bags[i]?'livraison au Village':'destination demandée';
+          job.cause=haul?'collecte du fer pour les rails':this.rail.bags[i]?'livraison au Village':'destination demandée';
         }
         if(prevention){
           job.prevention=prevention;

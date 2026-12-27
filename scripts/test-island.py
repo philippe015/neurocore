@@ -157,7 +157,10 @@ with sync_playwright() as pw:
  p.click('#railPanel summary')
  assert p.locator('#railLine button').count()==8
  p.locator('#railLine button').nth(7).click()
+ assert p.is_checked('#railAuto')
+ p.uncheck('#railAuto')
  p.click('#digMine')
+ assert 'Mode manuel' in p.inner_text('#railReport')
  assert 'Mine niv. 1' in p.inner_text('#railReport')
  p.click('#goG')
  assert 'Aurore' in p.inner_text('#goG')

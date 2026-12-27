@@ -3927,6 +3927,7 @@ test7().then(async () => {
         assert.deepStrictEqual(w.pos,[site,47-site]);
       }
       assert.deepStrictEqual(w.explored,[255,255]);
+      w.rail.auto=false;
       assert(!w.sendTo(1,48)&&!w.dig(0)&&w.dig(1)&&!w.dig(2));
       for(let k=0;k<12;k++)step();
       assert.strictEqual(w.rail.stock[1],4);
@@ -3963,6 +3964,29 @@ test7().then(async () => {
       assert.strictEqual(a.review.wins,3);
       assert.deepStrictEqual(new mind.constructor(JSON.parse(JSON.stringify(a))),a);
       check('Autoévaluation · objectif après deux échecs et bilan de trois alternatives',true);
+    }
+    {
+      const sim=new NeuroCoreEngine(),w=sim.island;
+      w.auto=false;sim.companion.enabled=true;
+      const step=()=>{sim.gremlin.energy=sim.companion.energy=1;sim.gremlin.hunger=w.novaHunger=0;w.step(sim.gremlin,sim.companion);};
+      assert(w.dig(1));
+      for(let t=0;t<12;t++)step();
+      assert.strictEqual(w.rail.stock[1],4);
+      step();
+      assert.strictEqual(w.rail.bags.filter(Boolean).length,1);
+      step();
+      assert.strictEqual(w.rail.build,3);
+      assert.strictEqual(w.rail.iron,0);
+      step();step();step();
+      assert.strictEqual(w.rail.end,1);
+      for(let k=0;k<40;k++)step();
+      assert(w.rail.end===1 && w.rail.iron>=4 && !w.rail.build);
+      check('Rail automatique · collecte unique, coût, trois tours et arrêt à la mine',true);
+      const far=new NeuroCoreEngine();
+      far.island.dig(7);
+      for(let t=0;t<150;t++)far.island.step(far.gremlin,far.companion);
+      assert.strictEqual(far.island.rail.end,7);
+      check('Rail automatique · Aurore reliée sans intervention en solo',true);
     }
     const episode=(action,reward,k)=>({action,reward,x:[1,0,0,0,0,0],trace:[[k,1]]});
     mind.memory=[episode('study',.9,0),episode('study',-.8,0),episode('walk',.7,12),
