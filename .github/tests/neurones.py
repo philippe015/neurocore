@@ -38,14 +38,18 @@ with sync_playwright() as pw:
     page.tap("#labAuto")
     page.tap("#labReset")
     assert page.inner_text("#labContext").startswith("Tour 1 ")
+    page.tap('#nouveautes a[href="#lexique"]')
+    assert page.locator("#lexique").is_visible()
     page.tap("#labLearn")
     assert page.inner_text("#labContext").startswith("Tour 31 ")
     assert "Exemples du duo" in page.inner_text("#labWords")
-    page.tap("#vision151 summary")
+    page.tap('#nouveautes a[href="#vision151"]')
+    assert page.locator("#vision151").evaluate("el=>el.open")
     page.tap('[data-shape="+"]')
     assert "Réponse · Croix" in page.inner_text("#visionResult")
     for width in (320, 390, 920, 1440):
         page.set_viewport_size({"width":width,"height":800})
+        assert page.locator("#nouveautes").evaluate("el=>el.scrollWidth<=el.clientWidth+1"),width
         assert lab.evaluate("el=>el.scrollWidth<=el.clientWidth+1"),width
     assert not errors, errors
     print("OK · 64 neurones, 7 scènes, stimulation, relecture, mode auto et 4 largeurs")

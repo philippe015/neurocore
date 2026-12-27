@@ -4,9 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#080c14">
-  <meta name="description" content="Découvrez NeuroCore v1.51.0 sur Android. Observez le dialogue neuronal de GIZEMO et Nova et téléchargez l’APK.">
-  <title>NeuroCore v1.51.0 — Dialogue neuronal sur Android</title>
-  <meta property="og:title" content="NeuroCore v1.51.0 · GIZEMO et Nova échangent des signaux">
+  <meta name="description" content="Découvrez NeuroCore v1.51.0 sur Android. Testez le lexique partagé et la mémoire visuelle et téléchargez l’APK.">
+  <title>NeuroCore v1.51.0 — Lexique partagé et mémoire visuelle sur Android</title>
+  <meta property="og:title" content="NeuroCore v1.51.0 · GIZEMO et Nova apprennent des signes communs">
   <link rel="canonical" href="https://philippe015.github.io/neurocore/">
   <meta property="og:url" content="https://philippe015.github.io/neurocore/">
   <meta property="og:type" content="website">
@@ -18,6 +18,13 @@
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="css/styles.css?v=1200">
   <style>
+    #nouveautes,#lexique,#vision151,#voyages{scroll-margin-top:100px}
+    #nouveautes article{min-width:0;display:flex;flex-direction:column;align-items:flex-start}
+    #nouveautes article a{margin-top:auto}
+    .sample151{width:100%;display:flex;align-items:center;justify-content:center;gap:clamp(10px,4vw,40px);text-align:center;min-height:104px;background:#081525;border-radius:14px;color:#7debd9;font-weight:700}
+    .sample151 svg{width:min(30%,72px)}
+    .sample151 :last-child{color:#d0abff}
+    .sample151 b{color:#f0f7ff;font-size:.92rem}
     #film{width:min(100%,430px);margin:auto;scroll-margin-top:90px}
     #film video{display:block;width:100%;height:auto;aspect-ratio:4/5;border:1px solid #387773;border-radius:20px;background:#071126;box-shadow:0 16px 64px #0ad7ad12}
     #film figcaption{display:flex;justify-content:space-between;gap:7px;flex-wrap:wrap;margin:14px 0 8px;font-size:.93rem}
@@ -92,8 +99,8 @@
       <div class="wrap hero-grid">
         <div>
           <p class="kicker">NeuroCore v1.51.0 disponible · Android</p>
-          <h1>Les signes de <span>GIZEMO et Nova</span></h1>
-          <p class="lead">Les compagnons créent des signes pour leurs gestes répétés et apprennent de leurs résultats communs. Le réseau visuel mémorise des motifs pour reconnaître des variantes bruitées. Sur l’île, ouvrez « Dialogue neuronal » pour consulter leur lexique.</p>
+          <h1><span>NeuroCore</span> v1.51.0</h1>
+          <p class="lead">GIZEMO et Nova apprennent à reconnaître leurs gestes communs. Découvrez les signes qu’ils créent sur l’île et testez la mémoire visuelle du réseau sur quatre formes.</p>
           <div class="badges" aria-label="Caractéristiques principales">
             <span class="badge">v1.51.0</span>
             <span class="badge">Android 6.0+</span>
@@ -105,7 +112,7 @@
             <a class="btn btn-primary" href="https://github.com/philippe015/neurocore/releases/download/android-v1.51.0/neurocore-v1.51.0-debug.apk">Télécharger l’APK v1.51.0</a>
             <a class="btn btn-ghost" href="#film">▶ Voir le film · 36 s</a>
             <a class="btn btn-ghost" href="#cerveau">Stimuler les neurones</a>
-            <a class="btn btn-ghost" href="#nouveautes">Observer les voyages</a>
+            <a class="btn btn-ghost" href="#nouveautes">Les nouveautés de la v1.51.0</a>
           </div>
           <p class="hero-note">Android 6.0 ou ultérieur · Sans compte GitHub</p>
         </div>
@@ -132,6 +139,32 @@
       </div>
     </section>
     <section class="section" id="nouveautes">
+      <div class="wrap">
+        <div class="section-head">
+          <p class="kicker">Nouveautés · NeuroCore v1.51.0</p>
+          <h2>Deux expériences à essayer</h2>
+          <p>Les démonstrations fonctionnent dans votre navigateur et ne modifient pas votre partie Android.</p>
+        </div>
+        <div class="grid-2">
+          <article class="card">
+            <h3>Un lexique à deux</h3>
+            <div class="sample151" aria-label="Exemple de gestes simultanés"><span>GIZEMO<br><b>Collecte</b></span><span>+</span><span>Nova<br><b>Étude</b></span></div>
+            <p>Si GIZEMO collecte des matériaux pendant que Nova étudie, le duo peut associer un signe à ces deux gestes. Il faut trois observations de la même paire. Les résultats du tour suivant influencent leurs prochains choix.</p>
+            <p class="muted">Dans l’application, ouvrez Île de Nova → Dialogue neuronal → Lexique partagé.</p>
+            <a class="btn btn-ghost" href="#lexique">Observer les signes du duo</a>
+          </article>
+          <article class="card">
+            <h3>La mémoire visuelle</h3>
+            <div class="sample151" aria-hidden="true"><svg viewBox="0 0 72 72"><path fill="currentColor" d="M12 0h5v5h-5zM24 6h5v5h-5zM30 6h5v5h-5zM36 6h5v5h-5zM36 12h5v5h-5zM6 18h5v5h-5zM30 18h5v5h-5zM36 18h5v5h-5zM54 18h5v5h-5zM30 24h5v5h-5zM36 24h5v5h-5zM0 30h5v5h-5zM6 30h5v5h-5zM12 30h5v5h-5zM18 30h5v5h-5zM24 30h5v5h-5zM30 30h5v5h-5zM36 30h5v5h-5zM42 30h5v5h-5zM54 30h5v5h-5zM60 30h5v5h-5zM66 30h5v5h-5zM12 36h5v5h-5zM18 36h5v5h-5zM24 36h5v5h-5zM30 36h5v5h-5zM36 36h5v5h-5zM42 36h5v5h-5zM48 36h5v5h-5zM54 36h5v5h-5zM60 36h5v5h-5zM30 42h5v5h-5zM36 42h5v5h-5zM18 48h5v5h-5zM30 48h5v5h-5zM30 54h5v5h-5zM36 54h5v5h-5zM42 54h5v5h-5zM18 60h5v5h-5zM30 60h5v5h-5zM36 60h5v5h-5zM30 66h5v5h-5z"/></svg>→<svg viewBox="0 0 72 72"><path fill="currentColor" d="M30 6h5v5h-5zM36 6h5v5h-5zM30 12h5v5h-5zM36 12h5v5h-5zM30 18h5v5h-5zM36 18h5v5h-5zM30 24h5v5h-5zM36 24h5v5h-5zM6 30h5v5h-5zM12 30h5v5h-5zM18 30h5v5h-5zM24 30h5v5h-5zM30 30h5v5h-5zM36 30h5v5h-5zM42 30h5v5h-5zM48 30h5v5h-5zM54 30h5v5h-5zM60 30h5v5h-5zM6 36h5v5h-5zM12 36h5v5h-5zM18 36h5v5h-5zM24 36h5v5h-5zM30 36h5v5h-5zM36 36h5v5h-5zM42 36h5v5h-5zM48 36h5v5h-5zM54 36h5v5h-5zM60 36h5v5h-5zM30 42h5v5h-5zM36 42h5v5h-5zM30 48h5v5h-5zM36 48h5v5h-5zM30 54h5v5h-5zM36 54h5v5h-5zM30 60h5v5h-5zM36 60h5v5h-5z"/></svg></div>
+            <p>Le réseau apprend quatre formes sur une grille de 12 × 12 pixels. Choisissez une croix, un cercle, une diagonale ou un T. Le simulateur inverse environ 10 % des pixels, puis affiche la forme reconnue par le réseau.</p>
+            <p class="muted">200 dessins reconnus sur 200 lors du test automatisé limité à ces quatre formes.</p>
+            <a class="btn btn-ghost" href="#vision151">Tester les quatre formes</a>
+          </article>
+        </div>
+        <div class="cta-row"><a class="btn btn-primary" href="#telecharger">Installer la v1.51.0</a><a class="btn btn-ghost" href="#voyages">Observer les voyages</a></div>
+      </div>
+    </section>
+    <section class="section" id="voyages">
       <div class="wrap">
         <div class="section-head">
           <p class="kicker">Voyages autonomes · v1.49.0</p>
@@ -424,7 +457,7 @@
             <h3>Dialogue neuronal · Signaux émis</h3>
             <p id="labSignals" style="white-space:pre-line;color:#81f5db"></p>
             <p class="muted">Chaque code A désigne une action. Sur les douze pas, 1 indique une impulsion et 0 un silence. Avancez d’un tour pour voir qui utilise le signal.</p>
-            <h4>Lexique partagé</h4>
+            <h4 id="lexique">Lexique partagé</h4>
             <p id="labWords" style="white-space:pre-line;color:#81f5db"></p>
             <p>Chaque signe D associe un geste de GIZEMO à un geste de Nova après trois observations. Leurs résultats au tour suivant modifient les réponses qu’ils privilégient.</p>
             <div class="stimuli"><button id="labLearn">Avancer de 30 tours</button></div>
@@ -910,7 +943,7 @@
   </dialog>
 
   <script defer src="js/village-136.js"></script>
-  <script src="js/app.js?v=1510"></script>
+  <script src="js/app.js?v=1511"></script>
   <script defer src="js/moteur-151.js"></script>
   <script defer src="js/neurones.js?v=1510"></script>
   <script defer src="js/voyages-149.js"></script>

@@ -316,7 +316,7 @@ document.addEventListener('DOMContentLoaded', () => {
     island.plan(0,'tower');
     island.library=[
       [0,'Neurones LIF','Une impulsion est émise quand le potentiel atteint le seuil.','cerveau'],
-      [1,'Chat de l’île','Chaque compagnon consulte ses messages sur l’ordinateur du Village.','nouveautes'],
+      [1,'Chat de l’île','Chaque compagnon consulte ses messages sur l’ordinateur du Village.','chat'],
       [0,'Historique de NeuroCore','La version 1.37 a introduit le chat de l’île.','evolution'],
       [1,'Installation sur Android','NeuroCore fonctionne à partir d’Android 6.0.','telecharger']
     ].map(([who,title,answer,id])=>({who,title,answer,question:title,url:'https://philippe015.github.io/neurocore/#'+id}));
@@ -330,3 +330,12 @@ document.addEventListener('DOMContentLoaded', () => {
   byId('chatReset').onclick=restart;
   restart();
 });
+
+function openVisionDemo(){
+  if(location.hash==='#vision151')document.getElementById('vision151').open=true;
+}
+window.addEventListener('hashchange',openVisionDemo);
+document.querySelector('a[href="#vision151"]').addEventListener('click',()=>{
+  document.getElementById('vision151').open=true;
+});
+openVisionDemo();
