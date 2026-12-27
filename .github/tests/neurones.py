@@ -2,7 +2,7 @@ from pathlib import Path
 from playwright.sync_api import sync_playwright
 
 with sync_playwright() as pw:
-    browser = pw.chromium.launch(channel="chrome", args=["--no-sandbox"])
+    browser = pw.chromium.launch(channel="chrome", args=["--no-sandbox","--enable-unsafe-swiftshader","--use-angle=swiftshader"])
     page = browser.new_page(viewport={"width": 360, "height": 780}, has_touch=True)
     page.set_default_timeout(8000)
     errors = []
@@ -56,6 +56,22 @@ with sync_playwright() as pw:
     assert page.locator("#vision151").evaluate("el=>el.open")
     page.tap('[data-shape="+"]')
     assert "Réponse · Croix" in page.inner_text("#visionResult")
+    page.locator("#immersion").scroll_into_view_if_needed()
+    page.tap("#again153")
+    page.wait_for_function("document.getElementById('eyeTitle').textContent.includes('Village')")
+    page.tap('#eyeButtons button:last-child')
+    page.wait_for_function("document.getElementById('eyeTitle').textContent.includes('Nova')")
+    page.select_option("#scene153","train")
+    page.wait_for_function("document.getElementById('eyeTitle').textContent.includes('Train')")
+    page.tap("#eyePeer")
+    page.wait_for_function("document.getElementById('eyePeer').getAttribute('aria-pressed')==='true'")
+    page.tap("#eyeReset")
+    page.check("#eyeMind")
+    page.wait_for_function("document.getElementById('eyeData').textContent.includes('Faim')")
+    page.select_option("#scene153","home")
+    page.wait_for_function("document.getElementById('eyeTitle').textContent.includes('Refuge')")
+    page.select_option("#scene153","mine")
+    page.wait_for_function("document.getElementById('eyeTitle').textContent.includes('Mine')")
     for width in (320, 390, 920, 1440):
         page.set_viewport_size({"width":width,"height":800})
         assert page.locator("#nouveautes").evaluate("el=>el.scrollWidth<=el.clientWidth+1"),width
