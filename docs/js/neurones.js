@@ -125,6 +125,16 @@
         m.memory.length+' souvenirs · '+m.sleepUpdates+' corrections au repos'+(choice>=0?' · Bilan '+fmt(last.reward):'');
       if(job.action!==base[i].action)changes.push(names[i]+' passe de « '+showAction(base[i])+' » à « '+showAction(job)+' »');
     });
+    $('labSignals').textContent=w.minds.map((mind,i)=>{
+      const packet=mind.packet;
+      if(packet?.turn!==w.turn)return names[i]+' · Aucun envoi ce tour';
+      const bits=packet.bits.toString(2).padStart(12,'0').split('').reverse().join('');
+      const symbol=actions.indexOf(packet.action);
+      return names[i]+' → '+names[1-i]+' · A'+symbol+' · '+short[symbol]+' · '+bits+' · Bilan '+fmt(packet.reward);
+    }).join('\n');
+    $('labReception').textContent=jobs.map((job,i)=>names[i]+' · '+
+      (job.strength?'signal A'+job.source+' pris en compte':'choix sans signal')+
+      ' · '+w.minds[i].exchanges+' ajustements').join('\n');
     $('labResult').textContent=who<0&&frames.every(f=>!f.length)?'Le train suit les décisions déjà prises. Avancez pour retrouver les voyageurs à destination.':who<0?
       (scene==='choice'&&w.turn===1?'Essayez de toucher « Bâtir » chez GIZEMO. Comparez son choix avec et sans stimulation.':
         'Le cercle doré indique la décision. Touchez un neurone pour tester son influence.'):

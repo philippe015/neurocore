@@ -4,9 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#080c14">
-  <meta name="description" content="Découvrez NeuroCore v1.49.0 sur Android. Observez les voyages autonomes de GIZEMO et Nova sur huit cartes et téléchargez l’APK.">
-  <title>NeuroCore v1.49.0 — Voyages autonomes sur Android</title>
-  <meta property="og:title" content="NeuroCore v1.49.0 · GIZEMO et Nova choisissent leur destination">
+  <meta name="description" content="Découvrez NeuroCore v1.50.0 sur Android. Observez le dialogue neuronal de GIZEMO et Nova et téléchargez l’APK.">
+  <title>NeuroCore v1.50.0 — Dialogue neuronal sur Android</title>
+  <meta property="og:title" content="NeuroCore v1.50.0 · GIZEMO et Nova échangent des signaux">
   <link rel="canonical" href="https://philippe015.github.io/neurocore/">
   <meta property="og:url" content="https://philippe015.github.io/neurocore/">
   <meta property="og:type" content="website">
@@ -91,18 +91,18 @@
     <section class="hero" id="haut">
       <div class="wrap hero-grid">
         <div>
-          <p class="kicker">NeuroCore v1.49.0 disponible · Android</p>
-          <h1>Où iront <span>GIZEMO et Nova</span> ?</h1>
-          <p class="lead">Le train arrive en gare. Nova partira-t-elle explorer la Lagune ou restera-t-elle étudier au Village ? Chaque compagnon décide selon son énergie, ses préférences et le temps d’attente.</p>
+          <p class="kicker">NeuroCore v1.50.0 disponible · Android</p>
+          <h1>Comment <span>GIZEMO et Nova</span> communiquent-ils ?</h1>
+          <p class="lead">GIZEMO et Nova échangent leurs décisions, leurs impulsions et le résultat obtenu. Chaque compagnon apprend à pondérer les signaux reçus selon ses propres résultats. Ouvrez le dialogue neuronal sur l’île pour suivre leurs échanges.</p>
           <div class="badges" aria-label="Caractéristiques principales">
-            <span class="badge">v1.49.0</span>
+            <span class="badge">v1.50.0</span>
             <span class="badge">Android 6.0+</span>
             <span class="badge">Apprentissage local</span>
             <span class="badge">Deux voix réglables</span>
             <span class="badge visit-counter" id="visit-counter" aria-live="polite" title="Compteur global sans cookie (une visite par session navigateur)">Visites…</span>
           </div>
           <div class="cta-row">
-            <a class="btn btn-primary" href="https://github.com/philippe015/neurocore/releases/download/android-v1.49.0/neurocore-v1.49.0-debug.apk">Télécharger l’APK v1.49.0</a>
+            <a class="btn btn-primary" href="https://github.com/philippe015/neurocore/releases/download/android-v1.50.0/neurocore-v1.50.0-debug.apk">Télécharger l’APK v1.50.0</a>
             <a class="btn btn-ghost" href="#film">▶ Voir le film · 36 s</a>
             <a class="btn btn-ghost" href="#cerveau">Stimuler les neurones</a>
             <a class="btn btn-ghost" href="#nouveautes">Observer les voyages</a>
@@ -117,7 +117,7 @@
             <a href="media/NeuroCore-v1.49.0.mp4">Voir la vidéo MP4</a>
           </video>
           <figcaption>
-            <strong>Présentation · 36 s</strong>
+            <strong>Film v1.49.0 · 36 s</strong>
             <a href="media/NeuroCore-v1.49.0.mp4" download>Télécharger le MP4 ↓</a>
           </figcaption>
           <details id="film-text">
@@ -151,7 +151,7 @@
               <button type="button" class="btn btn-ghost" id="tick149">+ 1 tour</button>
               <button type="button" class="btn btn-ghost" id="reset149">Recommencer</button>
             </div>
-            <p class="muted">Simulation locale avec le moteur v1.49.0. Les huit gares sont déjà reliées dans cet exemple. Votre sauvegarde Android reste sur votre téléphone.</p>
+            <p class="muted">Simulation locale avec le moteur v1.50.0. Les huit gares sont déjà reliées dans cet exemple. Votre sauvegarde Android reste sur votre téléphone.</p>
           </article>
           <article class="card">
             <h3>Pourquoi prendre le train ?</h3>
@@ -240,7 +240,7 @@
               </label>
             </div>
             <p id="selfResult" style="white-space:pre-line;line-height:1.55" role="status"></p>
-            <p class="muted">Démonstration locale du moteur v1.49.0. Elle ne lit pas votre sauvegarde Android.</p>
+            <p class="muted">Démonstration locale du moteur v1.50.0. Elle ne lit pas votre sauvegarde Android.</p>
           </article>
           <article class="card">
             <h3>Ce que le modèle de soi permet</h3>
@@ -269,7 +269,7 @@
               </label>
               <output id="teamRoles" for="teamStock" style="white-space:pre-line" aria-live="polite"></output>
             </div>
-            <p class="muted">Cet exemple utilise le moteur v1.49.0 dans votre navigateur. Votre partie Android reste indépendante.</p>
+            <p class="muted">Cet exemple utilise le moteur v1.50.0 dans votre navigateur. Votre partie Android reste indépendante.</p>
           </article>
           <article class="card">
             <h3>Retrouver leur plan dans l’application</h3>
@@ -393,7 +393,7 @@
     <section class="section" id="cerveau">
       <div class="wrap">
         <div class="section-head">
-          <p class="kicker">Laboratoire neuronal · v1.49.0</p>
+          <p class="kicker">Laboratoire neuronal · v1.50.0</p>
           <h2>Une décision en 12 pas</h2>
           <p>Suivez les 32 neurones de chaque compagnon. Touchez un cercle pour stimuler le neurone au tour suivant, puis comparez la décision avec celle que le moteur aurait prise sans intervention.</p>
         </div>
@@ -419,6 +419,13 @@
             <input type="range" id="labPower" min="0" max="2.5" step="0.05" value="1.25">
             <label for="labFrame" id="labTime">Pas 1 / 12</label>
             <input id="labFrame" type="range" min="1" max="12" value="1">
+          </div>
+          <div class="card" style="margin:14px 0;overflow-wrap:anywhere">
+            <h3>Dialogue neuronal · Signaux émis</h3>
+            <p id="labSignals" style="white-space:pre-line;color:#81f5db"></p>
+            <p class="muted">Chaque code A désigne une action. Sur les douze pas, 1 indique une impulsion et 0 un silence. Avancez d’un tour pour voir qui utilise le signal.</p>
+            <h4>Réception du tour précédent</h4>
+            <p id="labReception" style="white-space:pre-line"></p>
           </div>
           <div id="labPair"></div>
           <p id="labResult" role="status"></p>
@@ -479,7 +486,7 @@
     <section class="section" id="capacites">
       <div class="wrap">
         <div class="section-head">
-          <p class="kicker">NeuroCore v1.49.0</p>
+          <p class="kicker">NeuroCore v1.50.0</p>
           <h2>Les grandes capacités</h2>
           <p>Les captures présentent les fonctions de NeuroCore au fil des versions. Certaines montrent une interface antérieure.</p>
         </div>
@@ -728,7 +735,7 @@
       <div class="wrap">
         <div class="section-head">
           <p class="kicker">Explorateur</p>
-          <h2>De v1.0 à v1.49.0</h2>
+          <h2>De v1.0 à v1.50.0</h2>
           <p>Choisissez une étape pour lire ce qui a réellement été ajouté.</p>
         </div>
         <div class="timeline card">
@@ -778,11 +785,12 @@
             <button type="button" role="tab" data-version="v1.46.1" aria-selected="false">v1.46.1</button>
             <button type="button" role="tab" data-version="v1.47.0" aria-selected="false">v1.47.0</button>
             <button type="button" role="tab" data-version="v1.48.0" aria-selected="false">v1.48.0</button>
-            <button type="button" role="tab" data-version="v1.49.0" aria-selected="true">v1.49.0</button>
+            <button type="button" role="tab" data-version="v1.49.0" aria-selected="false">v1.49.0</button>
+            <button type="button" role="tab" data-version="v1.50.0" aria-selected="true">v1.50.0</button>
           </div>
           <div class="timeline-panel" role="tabpanel">
-            <h3 data-timeline-title>v1.49.0</h3>
-            <p data-timeline-text>GIZEMO et Nova choisissent eux-mêmes leur destination. Touchez une gare pour voir qui part, où et pourquoi. Les billets déjà réservés restent valables.</p>
+            <h3 data-timeline-title>v1.50.0</h3>
+            <p data-timeline-text>GIZEMO et Nova échangent leurs décisions, leurs impulsions et le résultat obtenu. Chaque compagnon apprend à pondérer les signaux reçus selon ses propres résultats.</p>
           </div>
         </div>
       </div>
@@ -794,7 +802,7 @@
           <p class="kicker">Qualité et transparence</p>
           <h2>Fiche technique et téléchargement</h2>
           <p>Avant la mise à jour, exportez votre cerveau en JSON. Ouvrez l’APK Android et choisissez « Mettre à jour ». Les trajets en cours restent enregistrés.</p>
-          <div class="cta-row"><a class="btn btn-primary" href="https://github.com/philippe015/neurocore/releases/download/android-v1.49.0/neurocore-v1.49.0-debug.apk">Télécharger l’APK · v1.49.0</a></div>
+          <div class="cta-row"><a class="btn btn-primary" href="https://github.com/philippe015/neurocore/releases/download/android-v1.50.0/neurocore-v1.50.0-debug.apk">Télécharger l’APK · v1.50.0</a></div>
         </div>
 
         <div class="tech-grid">
@@ -807,7 +815,7 @@
           <article class="card tech-item">
             <dl>
               <dt>Version</dt>
-              <dd>versionName 1.49.0 · versionCode 57</dd>
+              <dd>versionName 1.50.0 · versionCode 58</dd>
             </dl>
           </article>
           <article class="card tech-item">
@@ -856,12 +864,12 @@
         </article>
 
         <article class="card" style="margin-top: 16px;">
-          <h3>Liens de la version android-v1.49.0</h3>
+          <h3>Liens de la version android-v1.50.0</h3>
           <p class="muted">Téléchargement direct depuis GitHub, sans compte.</p>
           <div class="download-links">
-            <a href="https://github.com/philippe015/neurocore/releases/download/android-v1.49.0/neurocore-v1.49.0-debug.apk" rel="noopener noreferrer">Télécharger neurocore-v1.49.0-debug.apk <span aria-hidden="true">↗</span></a>
-            <a href="https://github.com/philippe015/neurocore/releases/tag/android-v1.49.0" rel="noopener noreferrer">Release android-v1.49.0 <span aria-hidden="true">↗</span></a>
-            <a href="https://github.com/philippe015/neurocore/releases/download/android-v1.49.0/neurocore-v1.49.0-debug.apk.sha256">Empreinte SHA-256 de l’APK ↗</a>
+            <a href="https://github.com/philippe015/neurocore/releases/download/android-v1.50.0/neurocore-v1.50.0-debug.apk" rel="noopener noreferrer">Télécharger neurocore-v1.50.0-debug.apk <span aria-hidden="true">↗</span></a>
+            <a href="https://github.com/philippe015/neurocore/releases/tag/android-v1.50.0" rel="noopener noreferrer">Release android-v1.50.0 <span aria-hidden="true">↗</span></a>
+            <a href="https://github.com/philippe015/neurocore/releases/download/android-v1.50.0/neurocore-v1.50.0-debug.apk.sha256">Empreinte SHA-256 de l’APK ↗</a>
             <a href="https://github.com/philippe015/neurocore" rel="noopener noreferrer">Dépôt GitHub philippe015/neurocore <span aria-hidden="true">↗</span></a>
           </div>
         </article>
@@ -871,7 +879,7 @@
 
   <footer class="site-footer">
     <div class="wrap">
-      <p>NeuroCore v1.49.0 — créé par Philou Cyberpunk.</p>
+      <p>NeuroCore v1.50.0 — créé par Philou Cyberpunk.</p>
       <p>Site de présentation. Aucun cookie, aucun formulaire d’envoi. Le compteur de visites utilise l’API publique Abacus (<a href="https://abacus.jasoncameron.dev" rel="noopener noreferrer">abacus.jasoncameron.dev</a>), sans cookie : une visite par session navigateur.</p>
     </div>
   </footer>
@@ -891,9 +899,9 @@
   </dialog>
 
   <script defer src="js/village-136.js"></script>
-  <script src="js/app.js?v=1490"></script>
-  <script defer src="js/moteur-149.js?v=1492"></script>
-  <script defer src="js/neurones.js?v=1492"></script>
+  <script src="js/app.js?v=1500"></script>
+  <script defer src="js/moteur-150.js"></script>
+  <script defer src="js/neurones.js?v=1500"></script>
   <script defer src="js/voyages-149.js"></script>
 </body>
 </html>

@@ -81,6 +81,7 @@
   });
 
   const versions = {
+    "v1.50.0": "GIZEMO et Nova échangent leurs décisions, leurs impulsions et le résultat obtenu. Chaque compagnon apprend à pondérer les signaux reçus selon ses propres résultats.",
     "v1.49.0": "GIZEMO et Nova choisissent eux-mêmes leur destination. Touchez une gare pour voir qui part, où et pourquoi. Les billets déjà réservés restent valables.",
     "v1.48.0": "Les gares apparaissent sur les cartes reliées. Les voyageurs peuvent rejoindre leur quai à pied.",
     "v1.47.0": "Le train transporte les deux compagnons et le fret. Chaque voyageur descend à sa destination.",

@@ -12,12 +12,15 @@ with sync_playwright() as pw:
     assert not errors, errors
     lab = page.locator("#neuroLab")
     assert lab.locator(".band button").count() == 64
+    assert page.inner_text("#labSignals").count("→") == 2
+    assert page.inner_text("#labReception").count("sans signal") == 2
     giz = lab.locator("article").first
     assert giz.locator(".spark").count() > 0
     assert giz.locator(".spark").count() == sum(map(int,giz.locator(".band button span").all_text_contents()))
     giz.locator('[title$="Construit"]').tap()
     print(page.inner_text("#labResult"))
     assert "passe de" in page.inner_text("#labResult")
+    assert "signal A1 pris en compte" in page.inner_text("#labReception")
     before = page.inner_text("#labContext")
     page.tap("#labReplay")
     page.locator("#labFrame").press("Home")
@@ -26,6 +29,7 @@ with sync_playwright() as pw:
     for scene, expected in (("food","Mange"),("night","Dort"),("fruit","Récolte"),
                             ("build","Construit"),("pc","Lit"),("rail","Départ choisi")):
         page.tap('[data-scene="'+scene+'"]')
+        if scene=="night": assert "→" not in page.inner_text("#labSignals")
         assert expected in giz.locator("h3").inner_text(), scene
     page.tap("#labRun")
     page.tap('[data-scene="choice"]')
