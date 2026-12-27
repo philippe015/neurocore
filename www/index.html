@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover">
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 64 64%27%3E%3Crect width=%2764%27 height=%2764%27 rx=%2714%27 fill=%27%230b0f14%27/%3E%3Crect x=%273%27 y=%273%27 width=%2758%27 height=%2758%27 rx=%2712%27 fill=%27none%27 stroke=%27%2338bdf8%27 stroke-width=%274%27/%3E%3Ctext x=%2732%27 y=%2741%27 font-family=%27monospace%27 font-size=%2724%27 font-weight=%27bold%27 fill=%27%2338bdf8%27 text-anchor=%27middle%27%3ENC%3C/text%3E%3C/svg%3E">
-<title>NeuroCore v1.52.0 — Banc d'auto-apprentissage SNN</title>
+<title>NeuroCore v1.53.0 — Banc d'auto-apprentissage SNN</title>
 <style>
   :root {
     --bg: #0b0f14;
@@ -1174,6 +1174,18 @@
 #islandPanel button,#islandPanel select{cursor:pointer;min-height:40px;border-radius:10px;padding:7px 10px;background:#172b44;color:#e0f2fe;font:inherit;border:1px solid #305778;max-width:100%;width:auto}
 #islandPanel button[hidden]{display:none}
 #islandMap{width:100%;height:auto;display:block;border-radius:14px;margin:6px 0;cursor:pointer;touch-action:pan-y pinch-zoom}
+#islandPanel.throughEyes :is(#islandMap,#zoneInfo,#zoneControls){display:none}
+#eyeWrap{position:relative;overflow:hidden;border-radius:14px;margin:6px 0;background:#101b30}
+#eyeCanvas{display:block;width:100%;height:auto;touch-action:none;cursor:grab}
+#eyeTitle,#eyeAction{position:absolute;left:6px;right:6px;text-align:center;color:#fff;font:600 13px/1.4 system-ui;pointer-events:none;text-shadow:0 1px 3px #000;background:#061428bf;border-radius:9px;padding:5px}
+#eyeTitle{top:6px}#eyeAction{bottom:6px}
+#eyeButtons{display:flex;gap:5px;margin:8px 0}
+#eyeButtons button{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:6px}
+#eyeButtons button:disabled{opacity:.5}
+#eyeOptions{font-size:13px;color:#cbe5ef;margin:8px 0}
+#eyeOptions label{margin-right:8px}
+#eyeData{white-space:pre-line;color:#91f8de;padding:8px;background:#112537;border-radius:9px;margin-top:6px}
+#islandPanel.isleFull #eyeWrap{width:min(calc(100% - 20px),calc(142dvh - 235px));margin:0 auto}
 #islandPanel .mapNav{display:flex;flex-wrap:wrap;justify-content:center;gap:5px;margin-bottom:6px}
 #islandPanel .mapNav button{min-width:40px;padding:6px;font-size:14px}
 #islandPanel #zoneName{flex:1;min-width:100px}
@@ -1254,8 +1266,8 @@
       <div class="brand">
         <div class="brand-mark">NC</div>
         <div>
-          <h1>NeuroCore <span class="badge accent">SNN v1.52.0</span></h1>
-          <div class="brand-sub">SNN v1.52.0 · Dialogue en contexte</div>
+          <h1>NeuroCore <span class="badge accent">SNN v1.53.0</span></h1>
+          <div class="brand-sub">SNN v1.53.0 · Immersion sur l’île</div>
         </div>
       </div>
       <div class="actions">
@@ -1351,7 +1363,23 @@
             <div>
               <div id="islandStock"></div>
               <canvas width="900" height="720" id="islandMap" aria-label="Île avec 48 terrains. Touchez un terrain ou utilisez le sélecteur."></canvas>
-              <div class="mapNav">
+              <div id="eyeWrap" hidden>
+                <canvas id="eyeCanvas" width="800" height="560" tabindex="0" aria-label="Vue subjective en 3D. Glissez ou utilisez les flèches pour regarder autour de vous."></canvas>
+                <div id="eyeTitle"></div><div id="eyeAction"></div>
+              </div>
+              <div id="eyeButtons" role="group" aria-label="Point de vue sur l’île">
+                <button type="button" aria-pressed="true">Carte</button>
+                <button type="button" aria-pressed="false">Gizmo</button>
+                <button type="button" aria-pressed="false">Nova</button>
+              </div>
+              <small id="eyeError" hidden>Vue 3D indisponible sur cet appareil. La carte reste accessible.</small>
+              <div id="eyeOptions" hidden>
+                <label><input id="eyeMind" type="checkbox"> Vision neuronale</label>
+                <button type="button" id="eyeReset">Recentrer</button>
+                <div>Glissez pour regarder autour de vous. Les compagnons choisissent leurs déplacements.</div>
+                <div id="eyeData" hidden></div>
+              </div>
+              <div class="mapNav" id="zoneControls">
                 <button type="button" id="zonePrev" aria-label="Secteur précédent">◀</button>
                 <button type="button" id="zoneName" aria-label="Changer le niveau de zoom">Carte</button>
                 <button type="button" id="zoneNext" aria-label="Secteur suivant">▶</button>
@@ -2419,6 +2447,7 @@ brain.importBrain(sauvegarde);</pre>
     </div>
   </div>
 <script src="neurocore.js"></script>
+<script src="immersion.js"></script>
 
 <!-- Contrôleur d'interface -->
 <script>
@@ -4041,6 +4070,7 @@ brain.importBrain(sauvegarde);</pre>
   const sites=[[182,188],[300,145],[418,188],[170,306],[300,350],[430,306],[74,246],[526,246],[300,246]];
   const regions=['Village','Forêt','Lagune','Monts','Rivière','Dunes','Falaises','Aurore'];
   const terrainColors=['#358678','#287456','#33979e','#526882','#337e92','#b68e59','#756789','#447869'];
+  const eyes=window.createIslandView($('islandPanel'),sites,regions);
   let atlas=false;
   function islandArt(ctx,w,g,c,t,f,selected,drawPair,view=null) {
     const tau=Math.PI*2, sin=Math.sin;
@@ -4735,6 +4765,7 @@ brain.importBrain(sauvegarde);</pre>
   $('digMine').onclick=()=>{if(engine.island.dig(Math.floor(islandSelected/6)))worldChange();};
   $('extendRail').onclick=()=>{if(engine.island.layTrack())worldChange();};
   function refreshIsland() {
+    eyes.sync(engine.gremlin,engine.companion);
     showMail();
     if($('selfPanel').open)showSelf();
     const w=engine.island;
@@ -5024,6 +5055,12 @@ brain.importBrain(sauvegarde);</pre>
         scheduleComputer();
         refreshIsland();
       }
+    }
+    if(eyes.active){
+      const jobs=w.decisions(g,c);
+      $('islandBar').value=!w.rail.tickets.some(Boolean)&&jobs.every(j=>j.site===null)?0:islandProgress;
+      eyes.render(w,g,c,jobs,islandTime,islandProgress);
+      return;
     }
     const cv=$('islandMap'),ctx=cv.getContext('2d');
     ctx.setTransform(cv.width/600,0,0,cv.height/480,0,0);
