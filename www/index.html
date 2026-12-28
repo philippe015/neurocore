@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover">
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 64 64%27%3E%3Crect width=%2764%27 height=%2764%27 rx=%2714%27 fill=%27%230b0f14%27/%3E%3Crect x=%273%27 y=%273%27 width=%2758%27 height=%2758%27 rx=%2712%27 fill=%27none%27 stroke=%27%2338bdf8%27 stroke-width=%274%27/%3E%3Ctext x=%2732%27 y=%2741%27 font-family=%27monospace%27 font-size=%2724%27 font-weight=%27bold%27 fill=%27%2338bdf8%27 text-anchor=%27middle%27%3ENC%3C/text%3E%3C/svg%3E">
-<title>NeuroCore v1.55.0 — Banc d'auto-apprentissage SNN</title>
+<title>NeuroCore v1.56.0 — Banc d'auto-apprentissage SNN</title>
 <style>
   :root {
     --bg: #0b0f14;
@@ -1219,6 +1219,14 @@
 #mailBox #mailText{background:#112740;color:#fff;border-radius:9px;border:1px solid #408695}
 #mailBox #mailSend{background:#116458;color:white}
 #mailInfo{font-size:13px;color:#a5e8ff}
+#archDB{margin:10px 0;padding:10px;border:1px solid #3e807d;border-radius:12px;background:#08182b}
+#archDB>summary{color:#8ff4de}
+#archDB select{max-width:100%;min-height:42px}
+#archDB button{min-height:42px}
+#archCards article{border-top:1px solid #39616e;padding:12px 0}
+#archCards strong{color:#92f2dd}
+#archCards p{font-size:14px;line-height:1.45;margin:6px 0}
+#archCards button{margin:3px}
 #pcPanel summary{font-weight:bold;min-height:28px}
 #pcPanel input[type=text],#pcPanel input[type=search]{box-sizing:border-box;width:100%;margin:9px 0;padding:10px;font-size:16px}
 #pcStatus,#pcPanel a{color:#7df3db}
@@ -1270,8 +1278,8 @@
       <div class="brand">
         <div class="brand-mark">NC</div>
         <div>
-          <h1>NeuroCore <span class="badge accent">SNN v1.55.0</span></h1>
-          <div class="brand-sub">SNN v1.55.0 · Architectes de l’île</div>
+          <h1>NeuroCore <span class="badge accent">SNN v1.56.0</span></h1>
+          <div class="brand-sub">SNN v1.56.0 · Base d’architecture</div>
         </div>
       </div>
       <div class="actions">
@@ -1424,6 +1432,15 @@
               <div id="islandSkills"></div>
               <details id="pcPanel">
                 <summary>💻 Ordinateur · <span id="pcCount">Internet</span></summary>
+                <details id="archDB">
+                  <summary>Base de données d’architecture</summary>
+                  <label>Dossier de <select id="archPerson"><option value="0">Gizmo</option><option value="1">Nova</option></select></label>
+                  <input type="search" id="archQuery" aria-label="Rechercher dans les plans" placeholder="Plan, matériau, lecture, auteur…" maxlength="100">
+                  <label>Afficher <select id="archFilter"><option value="all">Tous les plans</option><option value="ready">Connus du compagnon</option><option value="study">À étudier</option><option value="built">Construits au village</option></select></label>
+                  <p id="archCount" role="status"></p>
+                  <small>Les études de l’observatoire sont communes. Les lectures sont personnelles. Touchez un sujet pour préparer une recherche, puis lancez-la dans Recherche Internet.</small>
+                  <div id="archCards"></div>
+                </details>
                 <section id="mailBox" aria-label="Chat de l’île">
                   <strong>✉ Chat de l’île</strong>
                   <div id="mailList" aria-label="Conversation"></div>
@@ -4466,7 +4483,58 @@ brain.importBrain(sauvegarde);</pre>
     drawPair(ctx,points);
   }
   let terminalRequest=null, terminalDue=0, nextReader=0;
+  let archSnapshot='';
+  function showArchitecture(){
+    if(!$('archDB').open || !$('pcPanel').open)return;
+    const w=engine.island,people=[engine.gremlin,engine.companion];
+    const selector=$('archPerson');
+    people.forEach((actor,i)=>selector.options[i].textContent=actor.name);
+    const who=Number(selector.value),files=w.architectureFiles(who);
+    const filter=$('archFilter').value;
+    const norm=v=>v.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
+    const words=norm($('archQuery').value).split(/\s+/);
+    const snapshot=JSON.stringify([who,files,filter,words,people.map(a=>a.name),engine.companion.enabled]);
+    if(snapshot===archSnapshot)return;
+    archSnapshot=snapshot;
+    const cards=$('archCards');
+    cards.replaceChildren();
+    for(const f of files){
+      if(filter==='built'&&!f.sites.length || filter==='ready'&&!f.source || filter==='study'&&f.source)continue;
+      const lines=[f.building+' · '+f.benefit,
+        'Niveau 1 · '+f.wood+' bois et '+f.gems+' cristal · coût multiplié par le niveau visé',
+        f.source?'Plan connu · '+f.source:'À étudier · '+f.requirement+' (niveau actuel '+f.current+')',
+        ...f.sites.map(r=>'Terrain '+r.site+' · niv. '+r.level+' · '+people[r.author].name+' · '+r.source)];
+      const haystack=norm([f.name,...lines,...f.subjects,...f.articles.flatMap(r=>[r.title,r.answer])].join(' '));
+      if(!words.every(word=>haystack.includes(word)))continue;
+      const card=document.createElement('article');
+      const add=(tag,text)=>{const el=document.createElement(tag);el.textContent=text;card.append(el);return el;};
+      add('strong',f.name);
+      for(const line of lines)add('p',line);
+      for(const r of f.articles){
+        const a=add('a',r.title+' ↗');
+        a.href=r.url;a.target='_blank';a.rel='noopener noreferrer';
+        add('p',r.answer);
+      }
+      add('small','Sujets de recherche');
+      add('br','');
+      for(const subject of f.subjects){
+        const btn=add('button',subject);
+        btn.type='button';btn.disabled=who===1&&!engine.companion.enabled;
+        btn.onclick=()=>{
+          $('pcReader').value=String(who);
+          $('pcInput').value=subject;
+          $('pcInput').focus();
+          $('pcInput').scrollIntoView({block:'center'});
+        };
+      }
+      cards.append(card);
+    }
+    $('archCount').textContent=cards.childElementCount+' / '+files.length+' plans affichés · '+w.archives[who].length+' références personnelles';
+  }
+  $('archDB').ontoggle=showArchitecture;
+  $('archPerson').onchange=$('archFilter').onchange=$('archQuery').oninput=showArchitecture;
   function showLibrary() {
+    showArchitecture();
     const w=engine.island;
     const rows=$('pcResults');
     rows.replaceChildren();
@@ -4864,6 +4932,7 @@ brain.importBrain(sauvegarde);</pre>
     const gains=['Pousse en '+w.harvestDelay+(w.harvestDelay===1?' tour':' tours')+' · Satiété '+Math.round(64+100*w.mealBonus)+' pts','Repos +'+(100*w.restBonus).toFixed(1)+' pts/tour','Collecte +'+w.toolBonus];
     $('islandScience').textContent=(w.level('tower')?'Observatoire · '+(w.visits[0]+w.visits[1])+' études':'Observatoire à construire')+'\n'+w.findings.map((name,k)=>
       name+' · niv. '+w.tech[k]+' · '+gains[k]+' · '+w.research[k]+'/'+(4+2*w.tech[k])+' pts').join('\n');
+    showArchitecture();
     const plans=Object.entries(w.blueprints);
     $('archTitle').textContent='Plans d’architecture · '+plans.filter(([kind])=>w.built(kind)).length+'/4 réalisés';
     $('archList').textContent=plans.map(([kind,plan])=>{

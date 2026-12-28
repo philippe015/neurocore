@@ -10,6 +10,20 @@ with sync_playwright() as pw:
  p.click('#openIsland')
  p.click('#mailOpen')
  assert p.is_visible('#mailBox')
+ p.click('#archDB > summary')
+ assert p.locator('#archCards article').count()==4
+ p.fill('#archQuery','planetarium')
+ assert p.locator('#archCards article').count()==1
+ p.locator('#archCards button').first.click()
+ assert p.input_value('#pcInput')=='Astronomie'
+ assert not p.is_checked('#pcAuto')
+ p.fill('#pcInput','')
+ p.fill('#archQuery','')
+ p.select_option('#archPerson','1')
+ assert p.locator('#archCards button').count()==16
+ p.select_option('#archFilter','built')
+ p.select_option('#archFilter','all')
+ p.click('#archDB > summary')
  p.fill('#mailText','Bonjour, qui es-tu ?')
  p.press('#mailText','Enter')
  assert p.locator('#mailList .mine').count()==1
@@ -186,4 +200,3 @@ with sync_playwright() as pw:
  assert p.locator('#islandPanel').evaluate('d=>d.scrollWidth<=d.clientWidth')
  assert not errors,errors
  print('OK')
-

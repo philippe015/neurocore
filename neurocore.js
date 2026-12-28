@@ -7858,6 +7858,14 @@
       this.plots=Array.from({length:48},(_,i)=>readPlot(o.plots?.[i]));
       this.library=Array.isArray(o.library)?o.library.slice(0,200).filter(r=>r && typeof r.title==='string'&&typeof r.question==='string'&&typeof r.answer==='string'&&validatePublicUrl(r.url).ok)
         .map(r=>({...r,extra:r.extra&&typeof r.extra.answer==='string'&&validatePublicUrl(r.extra.url).ok?r.extra:null})):[];
+      // Index personnel indépendant du remplacement des articles du navigateur.
+      this.archives=[[],[]];
+      for(const who of [0,1]){
+        const rows=o.archives?.[who];
+        if(Array.isArray(rows))for(const r of rows.slice(0,16).reverse())
+          this.indexArchitecture(r,who);
+      }
+      for(const r of this.library)this.indexArchitecture(r,r.who,true);
       this.mail=Array.isArray(o.mail)?o.mail.slice(-60).filter(m=>m && [1,2,3].includes(m.to) && typeof m.text==='string' && m.text.trim()).map(m=>({
         text:m.text.trim().slice(0,400),to:m.to,turn:int(m.turn,this.turn),
         replies:[0,1].map(i=>{
@@ -8086,6 +8094,7 @@
       if(!this.turn)delete saved.minds;
       if(!this.profiles.some(p=>p.steps||p.events.length))delete saved.profiles;
       if(!this.library.length) delete saved.library;
+      if(!this.archives.some(list=>list.length))delete saved.archives;
       if(!this.designs.some(Boolean))delete saved.designs;
       for(const field of ['observed','research','tech','nextStudy','visits']) {
         if(this[field].every(v=>v===0)) delete saved[field];
@@ -8118,15 +8127,51 @@
     }
     get blueprints(){
       return {
-        garden:{name:'Jardin suspendu',tech:0,level:1,topic:/irrigation|jardin vertical|hydroponie|permaculture/i,benefit:'Satiété +4 pts'},
-        home:{name:'Refuge à galerie',tech:1,level:1,topic:/isolation thermique|bioclimatique|maison en bois|chalet/i,benefit:'Repos +3 pts par tour'},
-        mill:{name:'Atelier à double cheminée',tech:2,level:1,topic:/métallurgie|forge|machine à vapeur|moulin à vent/i,benefit:'Collecte +1'},
-        tower:{name:'Planétarium',tech:2,level:2,topic:/astronomie|observatoire astronomique|planétarium/i,benefit:'Étude +1 pt'}
+        garden:{subjects:['Jardin vertical','Permaculture','Irrigation','Hydroponie'],name:'Jardin suspendu',tech:0,level:1,topic:/irrigation|jardin vertical|hydroponie|permaculture/i,benefit:'Satiété +4 pts'},
+        home:{subjects:['Chalet','Maison en bois','Isolation thermique','Architecture bioclimatique'],name:'Refuge à galerie',tech:1,level:1,topic:/isolation thermique|bioclimatique|maison en bois|chalet/i,benefit:'Repos +3 pts par tour'},
+        mill:{subjects:['Moulin à vent','Forge','Métallurgie','Machine à vapeur'],name:'Atelier à double cheminée',tech:2,level:1,topic:/métallurgie|forge|machine à vapeur|moulin à vent/i,benefit:'Collecte +1'},
+        tower:{subjects:['Astronomie','Observatoire astronomique','Planétarium','Radioastronomie'],name:'Planétarium',tech:2,level:2,topic:/astronomie|observatoire astronomique|planétarium/i,benefit:'Étude +1 pt'}
       };
+    }
+    indexArchitecture(record,who,importing=false){
+      if(![0,1].includes(who)||typeof record?.title!=='string'||typeof record.url!=='string'||
+         record.url.length>2048||!validatePublicUrl(record.url).ok)return;
+      const title=record.title.trim().slice(0,120);
+      const list=this.archives[who];
+      for(const [kind,plan] of Object.entries(this.blueprints)){
+        if(!plan.topic.test(title))continue;
+        const found=list.findIndex(r=>r.kind===kind && r.url===record.url);
+        if(found>=0){
+          if(importing)continue;
+          list.splice(found,1);
+        }
+        const related=list.filter(r=>r.kind===kind);
+        if(related.length>=4){
+          if(importing)continue;
+          list.splice(list.indexOf(related.at(-1)),1);
+        }
+        const answer=typeof record.answer==='string'?record.answer.slice(0,320):'';
+        const item={kind,title,url:record.url,answer};
+        if(importing)list.push(item);else list.unshift(item);
+      }
+    }
+    architectureFiles(who){
+      return Object.entries(this.blueprints).map(([kind,plan])=>{
+        const [building,wood,gems]=this.recipes[kind];
+        const sites=[];
+        for(let j=0;j<6;j++){
+          const plot=this.plots[j],d=this.designs[j];
+          if(plot?.kind===kind && d?.architecture)
+            sites.push({site:j+1,level:plot.level,author:d.who,source:d.architecture});
+        }
+        return {kind,building,wood,gems,name:plan.name,subjects:plan.subjects,benefit:plan.benefit,
+          requirement:this.findings[plan.tech]+' niv. '+plan.level,current:this.tech[plan.tech],
+          source:this.blueprintSource(kind,who),sites,articles:this.archives[who].filter(r=>r.kind===kind)};
+      });
     }
     blueprintSource(kind,who){
       const plan=this.blueprints[kind];
-      const article=this.library.find(r=>r.who===who && plan.topic.test(r.title));
+      const article=this.archives[who].find(r=>r.kind===kind)||this.library.find(r=>r.who===who && plan.topic.test(r.title));
       if(article)return 'Lecture « '+article.title+' »';
       return this.tech[plan.tech]>=plan.level?this.findings[plan.tech]+' niv. '+this.tech[plan.tech]:'';
     }
@@ -8161,11 +8206,9 @@
       return {style,who,source,...(architecture?{architecture}:{})};
     }
     researchPlan(who){
-      const topics={garden:['Jardin vertical','Permaculture','Irrigation'],
-        home:['Chalet','Maison en bois','Isolation thermique'],
-        mill:['Énergie solaire','Moulin à vent','Charpente'],
-        tower:['Astronomie','Panneau photovoltaïque','Observatoire astronomique']};
+      const topics=Object.fromEntries(Object.entries(this.blueprints).map(([kind,p])=>[kind,p.subjects]));
       const seen=new Set(this.library.flatMap(r=>[r.title.toLowerCase(),r.question.toLowerCase()]));
+      for(const r of this.archives[who])seen.add(r.title.toLowerCase());
       const kind=this.project?.kind;
       const needs=this.food<2?'garden':this.observed[1]>this.observed[2]?'home':'mill';
       const last=this.library.find(r=>r.who===who);
@@ -8177,6 +8220,7 @@
       const groups=[[topics[kind]||[],kind?'Chantier · '+this.recipes[kind][0]:''],
         [topics[needs],'Besoins du village'],[trail,'Suite de la dernière lecture'],
         [Object.values(topics).flat(),'Architecture'],[[this.computerTopic()],'Découverte']];
+      if(kind && this.blueprintSource(kind,who))groups.push(groups.shift());
       if(this.library.length%3===2)groups.unshift(groups.splice(2,1)[0]);
       if(profile.steps && this.library.length%2===0)groups.unshift([gaps,'Question personnelle']);
       for(const [list,reason] of groups){
@@ -8280,6 +8324,7 @@
       }
       guard();
       if(comp.enabled) comp.hasResearch=true;
+      this.indexArchitecture(record,who);
       this.library=[record,...this.library.filter(x=>x.url!==record.url)].slice(0,200);
       this.profiles[who===1?1:0].note(this.turn,'Lecture · '+title);
       engine.gremlin.pushWorkingMemory(title,'web',0.85);
@@ -8403,6 +8448,7 @@
     mailTopic(q){
       if(/^(retiens\b|souviens[- ]toi\b|note\b)|rappelle|ma note|dernier message/.test(q))return 'note';
       if(/\b(portail|porte web|promenade libre|surfer|naviguer)\b|(?:explor|promen|visit).*(?:web|internet)|(?:web|internet).*(?:explor|promen|visit)/.test(q))return 'portal';
+      if(/architectur|plans? (?:de construction|disponibles?|du village)|jardin suspendu|refuge a galerie|planetarium|double cheminee/.test(q))return 'architecture';
       if(/\b(lectures?|fiches?|lu)\b/.test(q) && !/recherch/.test(q))return 'reading';
       if(/\b(internet|web|wikipedia|en ligne|moteur de recherche|site web)\b|recherch(?:e|er|ez) (?:sur|des informations|un article)/.test(q))return 'web';
       if(/\b(lectures?|livres?|articles?|fiches?|lu|lisez|appris)\b/.test(q))return 'reading';
@@ -8443,6 +8489,12 @@
       if(/dernier message|ai[- ]je dit|demande avant/.test(q))return prior.length?'Ton précédent message était « '+prior[0].text+' ».':'C’est notre premier échange ici.';
       if(/conscien|ressens|sentiment/.test(q))return 'Je décris mon état numérique. Cela ne prouve pas que je ressens quelque chose. '+status;
       if(/qui es|ton nom|presente.toi|existe/.test(q))return greet+'Je suis '+me.name+'. Je partage l’île avec '+other.name+'. Actions suivies · '+profile.steps+'.';
+      if(topic==='architecture'){
+        const files=this.architectureFiles(i);
+        const target=files.find(f=>q.includes(norm(f.name)));
+        return (target?[target]:files).map(f=>f.name+' · '+(f.source?'Je peux le réaliser grâce à '+f.source:'À étudier · '+f.requirement)+
+          (f.sites.length?' · construit sur terrain '+f.sites.map(s=>s.site).join(', '):'')).join('\n');
+      }
       if(topic==='portal')return i?
         'Pour une promenade sur Internet, ouvre la Porte Web dans l’habitat. Ici, je peux lire une page publique si tu me choisis comme lectrice dans Recherche Internet.':
         'La Porte Web existe déjà dans l’habitat. Ouvre « Porte Web », puis choisis « Promenade libre ». Ce message ne démarre pas la navigation.';
