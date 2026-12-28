@@ -17,7 +17,7 @@ for(const kind of Object.keys(w.blueprints)){
   assert(w.built(kind),kind);
   const b=copy.island;
   const before=[b.mealBonus,b.restBonus,b.toolBonus];
-  const sites=b.plots.slice(0,6).map((p,j)=>p?.kind===kind?j:-1).filter(j=>j>=0);
+  const sites=b.plots.map((p,j)=>p?.kind===kind?j:-1).filter(j=>j>=0);
   for(const j of sites)delete b.designs[j].architecture;
   assert(!b.built(kind));
   const diff=before.map((n,i)=>n-[b.mealBonus,b.restBonus,b.toolBonus][i]);
@@ -51,3 +51,27 @@ for(let i=0;i<10;i++)legacy.indexArchitecture({...ref,url:ref.url+i},0);
 assert.equal(legacy.archives[0].length,4);
 assert.equal(legacy.archives[0][0].url,ref.url+'9');
 console.log('Dossiers personnels, import, limites, chat et réutilisation des plans validés');
+
+// Anciennes archives et nouveaux chantiers sur le même terrain.
+const island=new Engine({seed:1580});
+const Island=island.island.constructor;
+const oldPlot={kind:'mill',level:14};
+let sector=new Island({auto:false,mapSize:48,plots:Array(48).fill(oldPlot),wood:100,gems:100});
+assert(sector.plan(47,'home'));
+sector=new Island(JSON.parse(JSON.stringify(sector)));
+assert.equal(sector.project.site,47);
+assert.equal(sector.toggleLegacy(),false);
+for(let k=0;k<20&&!sector.plots[47];k++)sector.step(island.gremlin,island.companion);
+assert.equal(sector.plots[47].kind,'home');
+sector.toggleLegacy();
+assert.deepEqual(sector.plots[46],oldPlot);
+assert.equal(sector.plots[47].kind,'home');
+sector=new Island(JSON.parse(JSON.stringify(sector)));
+sector.toggleLegacy();
+assert.equal(sector.plots[46],null);
+assert.equal(sector.plots[47].kind,'home');
+assert.deepEqual(sector.reserve[41].plot,oldPlot);
+assert(sector.recycle(47));
+sector.toggleLegacy();
+assert.deepEqual(sector.plots[47],oldPlot);
+console.log('Aurore · chantier sauvegardé, construction et archives compatibles');

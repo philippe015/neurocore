@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover">
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 64 64%27%3E%3Crect width=%2764%27 height=%2764%27 rx=%2714%27 fill=%27%230b0f14%27/%3E%3Crect x=%273%27 y=%273%27 width=%2758%27 height=%2758%27 rx=%2712%27 fill=%27none%27 stroke=%27%2338bdf8%27 stroke-width=%274%27/%3E%3Ctext x=%2732%27 y=%2741%27 font-family=%27monospace%27 font-size=%2724%27 font-weight=%27bold%27 fill=%27%2338bdf8%27 text-anchor=%27middle%27%3ENC%3C/text%3E%3C/svg%3E">
-<title>NeuroCore v1.57.0 — Banc d'auto-apprentissage SNN</title>
+<title>NeuroCore v1.58.0 — Banc d'auto-apprentissage SNN</title>
 <style>
   :root {
     --bg: #0b0f14;
@@ -1278,8 +1278,8 @@
       <div class="brand">
         <div class="brand-mark">NC</div>
         <div>
-          <h1>NeuroCore <span class="badge accent">SNN v1.57.0</span></h1>
-          <div class="brand-sub">SNN v1.57.0 · Base d’architecture</div>
+          <h1>NeuroCore <span class="badge accent">SNN v1.58.0</span></h1>
+          <div class="brand-sub">SNN v1.58.0 · Chantiers des huit cartes</div>
         </div>
       </div>
       <div class="actions">
@@ -1436,7 +1436,7 @@
                   <summary>Base de données d’architecture</summary>
                   <label>Dossier de <select id="archPerson"><option value="0">Gizmo</option><option value="1">Nova</option></select></label>
                   <input type="search" id="archQuery" aria-label="Rechercher dans les plans" placeholder="Plan, matériau, lecture, auteur…" maxlength="100">
-                  <label>Afficher <select id="archFilter"><option value="all">Tous les plans</option><option value="ready">Connus du compagnon</option><option value="study">À étudier</option><option value="built">Construits au village</option></select></label>
+                  <label>Afficher <select id="archFilter"><option value="all">Tous les plans</option><option value="ready">Connus du compagnon</option><option value="study">À étudier</option><option value="built">Construits sur l’île</option></select></label>
                   <p id="archCount" role="status"></p>
                   <small>Les études de l’observatoire sont communes. Les lectures sont personnelles. Touchez un sujet puis « Rechercher » pour consulter les revues d’architecture. Les liens ouvrent les articles d’origine.</small>
                   <div id="archCards"></div>
@@ -1513,7 +1513,7 @@
               <progress max="1" value="0" id="islandBar" aria-label="Prochaine action"></progress>
             </div>
             <div class="isleBuild">
-              <div class="isleTop"><label><input id="islandAuto" type="checkbox"> Projets du Village</label><button type="button" id="islandPause">Pause</button></div>
+              <div class="isleTop"><label><input id="islandAuto" type="checkbox"> Projets automatiques de l’île</label><button type="button" id="islandPause">Pause</button></div>
               <div class="isleTop"><select id="islandSelect" aria-label="Choisir le terrain"><option value="0">Terrain 1</option><option value="1">Terrain 2</option><option value="2">Terrain 3</option><option value="3">Terrain 4</option><option value="4">Terrain 5</option><option value="5">Terrain 6</option></select><span id="islandProject"></span></div>
               <div id="buildingDesign" style="white-space:pre-line;color:#fee6a1;margin:8px 0;overflow-wrap:anywhere"></div>
               <div id="islandChoices"></div>
@@ -1522,8 +1522,8 @@
               <div id="islandLog" role="status"></div>
               <details><summary>Comment développer l’île ?</summary>
                 <p>Les compagnons agissent toutes les 5 secondes quand l’île est ouverte. Ils récoltent les matériaux manquants avant de construire. Fermer l’île suspend leur travail.</p>
-                <p>GIZEMO et Nova choisissent leurs projets au Village selon leurs besoins. Ils collectent les matériaux et réalisent les travaux. Pour proposer un chantier, touchez un terrain du Village. Désactivez « Projets du Village » pour choisir chaque projet.</p>
-                <p>Les sept autres secteurs restent naturels, même pendant une absence. Les compagnons peuvent les explorer sans y construire.</p>
+                <p>GIZEMO et Nova choisissent leurs projets sur l’île selon leurs besoins. Ils collectent les matériaux et réalisent les travaux. Pour proposer un chantier, touchez un terrain sur la carte de votre choix. Désactivez « Projets automatiques de l’île » pour choisir chaque projet.</p>
+                <p>Une fois les six terrains du Village occupés, les compagnons alternent entre le Village et les secteurs visités les moins bâtis. Un seul chantier avance à la fois. Touchez « Chantier » pour le localiser.</p>
                 <p>Le jardin produit des fruits. Chacun peut les récolter et choisir de consommer une portion du stock commun. Quand la fatigue augmente, les compagnons rentrent au refuge. Ils se couchent plus tôt la nuit. Leurs besoins restent actifs en mode manuel.</p>
                 <p>À l’observatoire, ils étudient les épisodes de faim, la fatigue et les trajets de collecte. Les recherches continuent sans niveau maximal. Les compagnons privilégient les domaines les moins avancés. L’irrigation accélère la pousse puis améliore la valeur nutritive des fruits, l’isolation rend le sommeil plus réparateur et les outils augmentent la collecte de bois et de cristal. L’atelier augmente aussi les récoltes. Tous les 15 XP, chaque compagnon récolte une unité supplémentaire, jusqu’à trois bonus.</p>
               </details>
@@ -4276,7 +4276,7 @@ brain.importBrain(sauvegarde);</pre>
         }
         label(regions[j],x+28,y-22,'#fff',21);
         label((j*6+1)+' – '+(j*6+6),x+28,y+1,'#b0d7ef',18);
-        label(w.rail.mines[j]?'Mine '+w.rail.mines[j]:here?'Chantier':j&&!w.showLegacy?'Nature':w.plots.slice(j*6,j*6+6).filter(Boolean).length+' / 6',x+28,y+25,here?'#ffcd76':'#72f2cc',17);
+        label(here?'Chantier':w.plots.slice(j*6,j*6+6).filter(Boolean).length+'/6'+(w.rail.mines[j]?' · Mine '+w.rail.mines[j]:''),x+28,y+25,here?'#ffcd76':'#72f2cc',17);
         for(let a=0;a<2;a++)if(w.zones[a]===j && (!a||c.enabled))label(a?'N':'G',x+100,y-12+a*24,a?'#ffb8f4':'#76eeff',18);
       }
       return;
@@ -4383,7 +4383,7 @@ brain.importBrain(sauvegarde);</pre>
     label(regions[zone],300,29,'#fff',23);
     for(let i=start;i<start+6;i++) {
       const [x,y]=sites[i-start],p=w.plots[i],active=w.project?.site===i;
-      if(zone && !p){
+      if(zone && !p && !active && i!==selected){
         if(zone===1||zone===7){pine(x-14,y,58);pine(x+11,y+12,42);}
         else if(zone===3||zone===6){
           poly('#324565',x-31,y,x-9,y-38,x+10,y-29,x+31,y);
@@ -4504,7 +4504,7 @@ brain.importBrain(sauvegarde);</pre>
       const lines=[f.building+' · '+f.benefit,
         'Niveau 1 · '+f.wood+' bois et '+f.gems+' cristal · coût multiplié par le niveau visé',
         f.source?'Plan connu · '+f.source:'À étudier · '+f.requirement+' (niveau actuel '+f.current+')',
-        ...f.sites.map(r=>'Terrain '+r.site+' · niv. '+r.level+' · '+people[r.author].name+' · '+r.source)];
+        ...f.sites.map(r=>regions[Math.floor((r.site-1)/6)]+' · terrain '+r.site+' · niv. '+r.level+' · '+people[r.author].name+' · '+r.source)];
       const haystack=norm([f.name,...lines,...f.subjects,...f.articles.flatMap(r=>[r.title,r.answer])].join(' '));
       if(!words.every(word=>haystack.includes(word)))continue;
       const card=document.createElement('article');
@@ -4876,14 +4876,14 @@ brain.importBrain(sauvegarde);</pre>
     const visited=i=>regions.filter((_,k)=>w.explored[i]&(1<<k)).length;
     const visitors=['GIZEMO','Nova'].filter((_,i)=>w.explored[i]&(1<<zone));
     $('zoneInfo').textContent=(atlas?'Touchez un secteur · ':'Balayez pour changer de secteur · ')+
-      (zone&&!w.showLegacy?'Secteur naturel':zone?'Archives':'Village '+w.plots.slice(0,6).filter(Boolean).length+'/6')+' · Secteurs visités · GIZEMO '+visited(0)+'/8 · Nova '+visited(1)+'/8'+
+      regions[zone]+' '+w.plots.slice(zone*6,zone*6+6).filter(Boolean).length+'/6'+' · Secteurs visités · GIZEMO '+visited(0)+'/8 · Nova '+visited(1)+'/8'+
       (atlas?'':(visitors.length?' · Visité par · '+visitors.join(' et '):' · Secteur inexploré'));
     $('zoneG').textContent='GIZEMO · '+(w.zones[0]+1);
     $('zoneN').textContent='Nova · '+(w.zones[1]+1);
-    $('zoneBuild').textContent=p?'Chantier '+(p.site+1):'Pas de chantier';
+    $('zoneBuild').textContent=p?'Chantier · '+regions[Math.floor(p.site/6)]+' '+(p.site+1):'Pas de chantier';
     $('islandStock').textContent='Bois '+w.wood+'   ·   Cristal '+w.gems+'   ·   Jour '+(1+Math.floor(w.turn/36));
     const [a,b]=w.cost;
-    $('islandGoal').textContent=p?w.recipes[p.kind][0]+' · Terrain '+(p.site+1)+' · '+a+' bois + '+b+' cristal':w.auto?'Exploration du village':'Choisissez un terrain du Village et un projet.';
+    $('islandGoal').textContent=p?regions[Math.floor(p.site/6)]+' · '+w.recipes[p.kind][0]+' · Terrain '+(p.site+1)+' · '+a+' bois + '+b+' cristal':w.auto?'Exploration de l’île':'Choisissez un terrain et un projet.';
     const g=engine.gremlin,c=engine.companion,jobs=w.decisions(g,c);
     const verbs={computer:'Ordinateur',walk:'Explore',gather:'Collecte',eat:'Va manger',harvest:'Va récolter',sleep:'Rentre dormir',study:'Va étudier',build:'Construit',off:'Au repos'};
     const signals=['Exploration','Repas','Repos','Récolte','Étude','Collecte','Construction','Ordinateur'];
@@ -4938,8 +4938,8 @@ brain.importBrain(sauvegarde);</pre>
     const plans=Object.entries(w.blueprints);
     $('archTitle').textContent='Plans d’architecture · '+plans.filter(([kind])=>w.built(kind)).length+'/4 réalisés';
     $('archList').textContent=plans.map(([kind,plan])=>{
-      const sites=w.plots.slice(0,6).map((b,j)=>b?.kind===kind && w.designs[j]?.architecture?
-        'Terrain '+(j+1)+' · '+(w.designs[j].who?c:g).name+' · '+w.designs[j].architecture:'').filter(Boolean);
+      const sites=w.plots.map((b,j)=>b?.kind===kind && w.designs[j]?.architecture?
+        regions[Math.floor(j/6)]+' · terrain '+(j+1)+' · '+(w.designs[j].who?c:g).name+' · '+w.designs[j].architecture:'').filter(Boolean);
       const ideas=[g,c].map((actor,i)=>{
         const source=w.blueprintSource(kind,i);
         return source && (!i||c.enabled)?actor.name+' · '+source:'';
@@ -4951,20 +4951,17 @@ brain.importBrain(sauvegarde);</pre>
     const archived=w.reserve.filter(Boolean).length;
     $('legacyPanel').hidden=!archived;
     $('legacyTitle').textContent=archived+' anciens bâtiments '+(w.showLegacy?'réactivés':'archivés');
-    $('legacySwitch').textContent=w.showLegacy?'Remettre les secteurs à l’état naturel':'Réactiver les anciens bâtiments';
-    $('islandRecycle').hidden=zone!==0||!plot;
+    $('legacySwitch').textContent=w.showLegacy?'Masquer les anciens bâtiments':'Réactiver les anciens bâtiments';
+    $('islandRecycle').hidden=w.archivedAt(islandSelected)||!plot;
     $('islandProject').textContent=plot?w.recipes[plot.kind][0]+' · niveau '+plot.level:'Terrain libre';
     const design=w.designs[islandSelected];
     $('buildingDesign').textContent=(design?.architecture?w.blueprints[plot.kind].name+' · '+design.architecture+'\n':'')+(design?'Style '+w.styles[design.style]+' · Choix de '+(design.who?c:g).name+
       (design.source?' · Lecture « '+design.source+' »':' · Expériences et usage du bâtiment'):'Style choisi au prochain chantier')+
       '\n'+[g,c].map((person,i)=>i&&!c.enabled?'':person.name+' préfère '+w.styles[w.designFor(plot?.kind||p?.kind||'home',i).style]).filter(Boolean).join(' · ');
-    if(zone){
-      $('islandProject').textContent=plot?'Ancien bâtiment · niveau '+plot.level:'Espace naturel';
-      $('buildingDesign').textContent='Ouvrez Expéditions pour exploiter ce secteur.';
-    }
+    if(w.archivedAt(islandSelected))$('islandProject').textContent+=' · Archive réactivée';
     for(const btn of $('islandChoices').children){
       const k=btn.dataset.kind, [name,wood,gem,effect]=w.recipes[k], tier=(plot?.level||0)+1;
-      btn.hidden=zone!==0||!!plot&&plot.kind!==k;
+      btn.hidden=!!plot&&plot.kind!==k;
       if(btn.hidden)continue;
       btn.textContent=(plot?'Améliorer au niveau '+tier+' · ':'')+name+' · '+wood*tier+' bois + '+gem*tier+' cristal';
       btn.title=effect;
@@ -4978,7 +4975,7 @@ brain.importBrain(sauvegarde);</pre>
     refreshIsland();
     scheduleAutoSave();
   }
-  for(let i=6;i<48;i++)$('islandSelect').add(new Option('Terrain '+(i+1),String(i)));
+  for(let i=6;i<48;i++)$('islandSelect').add(new Option(regions[Math.floor(i/6)]+' · '+(i+1),String(i)));
   function moveZone(delta){pickSite((Math.floor(islandSelected/6)+delta+8)%8*6);}
   $('zoneNext').onclick=()=>moveZone(1);
   $('zonePrev').onclick=()=>moveZone(-1);
@@ -5043,8 +5040,9 @@ brain.importBrain(sauvegarde);</pre>
   }
   $('legacySwitch').onclick=()=>{
     const w=engine.island;
-    if(!w.showLegacy && !window.confirm('Réactiver les anciens bâtiments des sept secteurs naturels ? Vous pourrez les archiver à nouveau.'))return;
-    w.toggleLegacy();worldChange();
+    if(!w.showLegacy && !window.confirm('Afficher les anciens bâtiments sur les terrains encore libres ? Les nouveaux bâtiments restent prioritaires.'))return;
+    if(w.toggleLegacy()===false){window.alert('Attendez la fin du chantier sur ce terrain avant de changer les archives.');return;}
+    worldChange();
   };
   $('islandAuto').onchange=e=>{engine.island.auto=e.target.checked;worldChange();};
   let replaying=null;

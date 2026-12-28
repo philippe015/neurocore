@@ -3187,11 +3187,12 @@ test7().then(async () => {
     assert.deepStrictEqual(new Island({pos:[7,1]}).pos,[49,1]);
     check('Migration des six terrains, services, stocks, lit et projet',true);
     const x=e.island;x.auto=false;x.wood=x.gems=100;
-    for(let id=6;id<48;id++)assert(!x.plan(id,'home'));
+    for(let id=6;id<48;id++)assert(x.plan(id,'home'));
+    x.cancelPlan();
     assert(!x.step(e.gremlin,e.companion));
     assert(x.plan(0,'home'));assert.strictEqual(x.plots[0],null);
     x.step(e.gremlin,e.companion);assert.strictEqual(x.plots[0].level,1);
-    check('Aucune construction hors Village, chantier réalisé par les compagnons',true);
+    check('48 terrains constructibles, chantier réalisé par les compagnons',true);
     const y=new Island({auto:false});e.companion.enabled=false;
     y.plots[0]={kind:'home',level:1};y.turn=47;
     y.targets(e.gremlin,e.companion);assert.deepStrictEqual(y.explored,[0,0]);
@@ -3462,14 +3463,14 @@ test7().then(async () => {
     w.leaveIslandRunning(1);
     assert.strictEqual(w.resumeIsland(e.gremlin,e.companion,28800001).turns,5760);
     assert.strictEqual(w.plots.length,48);
-    assert(w.plots.slice(0,6).every(p=>p && p.level>=20) && w.plots.slice(6).every(p=>!p));
+    assert(w.plots.slice(0,6).every(p=>p && p.level>=20) && w.plots.slice(6).every(p=>p && p.level>=1));
     assert.deepStrictEqual(w.explored,[255,255]);
     w.leaveIslandRunning(28800001);
     assert.strictEqual(w.resumeIsland(e.gremlin,e.companion,57600001).turns,5760);
-    assert(w.plots.slice(0,6).every(p=>p && p.level>33) && w.plots.slice(6).every(p=>!p));
+    assert(w.plots.slice(0,6).every(p=>p && p.level>33) && w.plots.slice(6).every(p=>p && p.level>=1));
     assert(w.tech.every(t=>t>3));
     assert(w.project && w.wood>=0 && w.gems>=0);
-    check('Deux reprises de huit heures sans construction dans les secteurs naturels',true);
+    check('Deux reprises de huit heures avec des constructions sur les huit cartes',true);
   }
   {
     const e=new NeuroCoreEngine(),w=e.island,g=e.gremlin,c=e.companion;
@@ -3649,9 +3650,9 @@ test7().then(async () => {
       step();
       assert(e.island.wood>=0 && e.island.gems>=0);
     }
-    assert(e.island.plots.filter(Boolean).length===6);
+    assert(e.island.plots.filter(Boolean).length>6);
     for(let i=180;i<850;i++)step();
-    assert(e.island.plots.slice(0,6).every(p=>p&&p.level>=3) && e.island.plots.slice(6).every(p=>!p));
+    assert(e.island.plots.slice(0,6).every(p=>p&&p.level>=3) && e.island.plots.slice(6).every(p=>p && p.level>=1));
     assert.strictEqual(e.island.xp[1],0);
     assert(!e.island.plan(0,e.island.plots[0].kind==='home'?'garden':'home'));
     const snapshot=e.exportBrain();
