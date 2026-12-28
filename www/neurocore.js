@@ -8254,6 +8254,51 @@
         return keys.every(k=>words.has(k));
       });
     }
+    architectureSubject(query){
+      const norm=t=>t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,' ').trim();
+      const q=' '+norm(query)+' ';
+      return Object.values(this.blueprints).flatMap(p=>p.subjects)
+        .sort((a,b)=>b.length-a.length).find(t=>q.includes(' '+norm(t)+' '));
+    }
+    async readArchitecture(portal,subject,who,guard,opts={}){
+      const hosts=['chroniques-architecture.com','archicree.com'];
+      if(who===1)hosts.reverse();
+      const norm=t=>t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,' ').trim();
+      const plain=s=>String(s||'').replace(/<[^>]*>/g,' ').replace(/&#(\d{1,6});/g,(_,n)=>String.fromCodePoint(+n))
+        .replace(/&(?:nbsp|hellip);/g,' ').replace(/&amp;/g,'&').replace(/\s+/g,' ').trim();
+      const terms=norm(subject).split(' ').filter(t=>t.length>2);
+      const relevant=t=>{
+        const words=norm(t).split(' ');
+        return terms.every(k=>words.some(w=>w===k||w===k+'s'||w===k+'es'));
+      };
+      for(const host of hosts){
+        guard();
+        const origin='https://'+host;
+        const allowed=u=>{try{return new URL(u).origin===origin && validatePublicUrl(u).ok}catch{return false}};
+        const url=origin+'/wp-json/wp/v2/posts?per_page=3&_fields=link,title,excerpt,content&search='+encodeURIComponent(subject);
+        try{
+          const native=portal._getNative?.();
+          let rows;
+          if(native?.fetchPublicPage){
+            const response=await native.fetchPublicPage({url});
+            if(!response?.ok||!allowed(response.finalUrl||url))continue;
+            rows=JSON.parse(response.body);
+          }else rows=await portal._fetchJson(url);
+          guard();
+          if(!Array.isArray(rows))continue;
+          for(const row of rows.slice(0,3)){
+            if(!allowed(row?.link)||opts.auto && this.archives[who].some(a=>a.url===row.link))continue;
+            const title=plain(row.title?.rendered);
+            const paragraphs=[row.excerpt?.rendered,...String(row.content?.rendered||'').split(/<\/p>/i)]
+              .map(plain).filter(t=>t.length>=28 && !/contenu protégé|mot de passe|réservé aux abonnés/i.test(t));
+            const text=paragraphs.find(relevant)||(relevant(title)?paragraphs[0]:'');
+            if(!title||!text)continue;
+            return {url:row.link,title:subject+' · '+title,text};
+          }
+        }catch(e){guard()}
+      }
+      return null;
+    }
     async consult(engine, input, who, opts={}) {
       const live=()=>engine.island===this && !opts.signal?.aborted && (!opts.live||opts.live());
       const guard=()=>{ if(!live()) throw abortError(); };
@@ -8262,11 +8307,17 @@
       const direct=/^https?:\/\//i.test(raw);
       const optsNet={signal:opts.signal,timeoutMs:10000};
       let page,extra=null;
+      const subject=!direct && opts.architecture && this.architectureSubject(raw);
+      if(subject){
+        page=await this.readArchitecture(engine.portal,subject,who,guard,opts);
+        guard();
+        if(!page && opts.specialistsOnly)throw new Error('Aucun extrait pertinent accessible dans les deux revues.');
+      }
       if(direct) {
         const v=validatePublicUrl(raw);
         if(!v.ok) throw new Error(v.reason);
         page=await engine.portal._fetchOpenUrl(v.url);
-      } else {
+      } else if(!page) {
         const query=raw.replace(/[?!"«»]/g,' ').replace(/^(?:qu.est.ce que|comment fonctionne|comment|pourquoi|quel(?:le)? est|que sais.tu sur)\s+/i,'')
           .replace(/^(?:le |la |les |l['’])/i,'').trim().slice(0,140);
         if(!query) throw new Error('Choisissez un sujet.');

@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover">
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 64 64%27%3E%3Crect width=%2764%27 height=%2764%27 rx=%2714%27 fill=%27%230b0f14%27/%3E%3Crect x=%273%27 y=%273%27 width=%2758%27 height=%2758%27 rx=%2712%27 fill=%27none%27 stroke=%27%2338bdf8%27 stroke-width=%274%27/%3E%3Ctext x=%2732%27 y=%2741%27 font-family=%27monospace%27 font-size=%2724%27 font-weight=%27bold%27 fill=%27%2338bdf8%27 text-anchor=%27middle%27%3ENC%3C/text%3E%3C/svg%3E">
-<title>NeuroCore v1.56.0 — Banc d'auto-apprentissage SNN</title>
+<title>NeuroCore v1.57.0 — Banc d'auto-apprentissage SNN</title>
 <style>
   :root {
     --bg: #0b0f14;
@@ -1278,8 +1278,8 @@
       <div class="brand">
         <div class="brand-mark">NC</div>
         <div>
-          <h1>NeuroCore <span class="badge accent">SNN v1.56.0</span></h1>
-          <div class="brand-sub">SNN v1.56.0 · Base d’architecture</div>
+          <h1>NeuroCore <span class="badge accent">SNN v1.57.0</span></h1>
+          <div class="brand-sub">SNN v1.57.0 · Base d’architecture</div>
         </div>
       </div>
       <div class="actions">
@@ -1438,7 +1438,7 @@
                   <input type="search" id="archQuery" aria-label="Rechercher dans les plans" placeholder="Plan, matériau, lecture, auteur…" maxlength="100">
                   <label>Afficher <select id="archFilter"><option value="all">Tous les plans</option><option value="ready">Connus du compagnon</option><option value="study">À étudier</option><option value="built">Construits au village</option></select></label>
                   <p id="archCount" role="status"></p>
-                  <small>Les études de l’observatoire sont communes. Les lectures sont personnelles. Touchez un sujet pour préparer une recherche, puis lancez-la dans Recherche Internet.</small>
+                  <small>Les études de l’observatoire sont communes. Les lectures sont personnelles. Touchez un sujet puis « Rechercher » pour consulter les revues d’architecture. Les liens ouvrent les articles d’origine.</small>
                   <div id="archCards"></div>
                 </details>
                 <section id="mailBox" aria-label="Chat de l’île">
@@ -1451,13 +1451,14 @@
                   <small>Demandez « Qu’as-tu lu ? », puis « La source ? » ou « Une autre ? ». Chaque compagnon suit sa propre conversation. Les suggestions préparent votre réponse sans l’envoyer. Les 60 derniers échanges sont conservés dans la sauvegarde. Le chat ne lance aucune recherche Internet.</small>
                 </section>
                 <strong>Recherche Internet</strong>
-                <p>Les sujets du village sont recherchés sur Wikipédia en français et, si possible, dans une référence externe. Vous pouvez aussi saisir une adresse Web publique. Les extraits sont à vérifier auprès des sources.</p>
+                <p>Pour les 16 sujets d’architecture, Gizmo et Nova consultent d’abord Chroniques d’architecture et Archicrée. Si aucune fiche ne correspond, ils essaient Wikipédia. Les autres sujets passent par Wikipédia. Vous pouvez aussi saisir une adresse Web publique. Les extraits sont à vérifier auprès des sources.</p>
                 <label><input id="pcAuto" type="checkbox"> Recherches autonomes sur Internet</label>
                 <p>Une recherche par minute au maximum tant que l’île est ouverte. Les sujets viennent du village ou de lectures publiques. Le journal personnel ne sert pas à formuler les recherches.</p>
                 <p>Un chantier ou un besoin du village peut inspirer leur prochaine lecture. Les titres lus influencent le style choisi à la construction ou à l’amélioration. Jusqu’à trois articles sont essayés par recherche.</p>
                 <div id="pcIdeas" style="display:grid;gap:6px;margin:6px 0"></div>
                 <label>Qui fait la recherche ? <select id="pcReader"><option value="0">GIZEMO</option><option value="1">Nova</option></select></label>
                 <input id="pcInput" type="text" maxlength="1024" placeholder="Question ou https://…" aria-label="Question ou URL publique" autocomplete="off">
+                <label><input type="checkbox" id="archOnly"> Sujets d’architecture · revues uniquement</label>
                 <div class="isleTop"><button id="pcSearch" type="button">Rechercher</button><button id="pcStop" type="button">Arrêter</button></div>
                 <div id="pcStatus" role="status">Mode autonome désactivé.</div>
                 <div id="pcBrain"></div>
@@ -4511,7 +4512,7 @@ brain.importBrain(sauvegarde);</pre>
       add('strong',f.name);
       for(const line of lines)add('p',line);
       for(const r of f.articles){
-        const a=add('a',r.title+' ↗');
+        const a=add('a',r.title+' · '+new URL(r.url).hostname+' ↗');
         a.href=r.url;a.target='_blank';a.rel='noopener noreferrer';
         add('p',r.answer);
       }
@@ -4599,9 +4600,10 @@ brain.importBrain(sauvegarde);</pre>
     const name=who?engine.companion.name:engine.gremlin.name;
     $('pcStatus').textContent=name+' · Recherche en cours…';
     try {
-      const record=await w.consult(engine,text,who,{auto,external:true,signal:ctrl.signal,
+      if(w.architectureSubject(text))$('pcStatus').textContent=name+' · Consultation des revues d’architecture…';
+      const record=await w.consult(engine,text,who,{auto,external:true,architecture:true,specialistsOnly:$('archOnly').checked,signal:ctrl.signal,
         live:()=>$('islandPanel').open&&!document.hidden&&(!auto||$('pcAuto').checked)});
-      $('pcStatus').textContent=name+' · '+record.title+' · Extrait mémorisé';
+      $('pcStatus').textContent=name+' · '+new URL(record.url).hostname+' · '+record.title+' · Extrait mémorisé';
       w.log=[name+' · '+record.title,...w.log].slice(0,8);
       scheduleAutoSave();
       $('pcFilter').value='';
