@@ -178,6 +178,9 @@ with sync_playwright() as pw:
  assert p.inner_text('#zoomValue')=='225 %'
  p.wait_for_timeout(200)
  globe.click(position={'x':rect['width']*.5,'y':rect['height']*.36})
+ if p.is_visible('#flightControls'):
+  assert 'Aurore' in p.inner_text('#flightName')
+  p.click('#flyMap')
  assert p.input_value('#islandSelect')=='43'
  assert p.is_visible('#islandMap')
  p.click('#planetSwitch')

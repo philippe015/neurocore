@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover">
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 64 64%27%3E%3Crect width=%2764%27 height=%2764%27 rx=%2714%27 fill=%27%230b0f14%27/%3E%3Crect x=%273%27 y=%273%27 width=%2758%27 height=%2758%27 rx=%2712%27 fill=%27none%27 stroke=%27%2338bdf8%27 stroke-width=%274%27/%3E%3Ctext x=%2732%27 y=%2741%27 font-family=%27monospace%27 font-size=%2724%27 font-weight=%27bold%27 fill=%27%2338bdf8%27 text-anchor=%27middle%27%3ENC%3C/text%3E%3C/svg%3E">
-<title>NeuroCore v1.59.1 — Banc d'auto-apprentissage SNN</title>
+<title>NeuroCore v1.60.0 — Banc d'auto-apprentissage SNN</title>
 <style>
   :root {
     --bg: #0b0f14;
@@ -1190,6 +1190,12 @@
 #islandPanel #planetZoom button{min-width:46px;min-height:44px;font-size:20px;color:#99ffea}
 #islandPanel #planetZoom #zoomReset{min-width:98px;font-size:15px}
 #islandPanel #planetZoom button:disabled{opacity:.42}
+#planetView [hidden]{display:none!important}
+#islandPanel #flyIn{font-weight:bold;color:#10243a;background:#88ffe1;padding:8px 12px}
+#flightControls{padding:9px 10px 0;background:#0b2239}
+#flightName{color:#afffea;font-size:14px;display:block;text-align:center}
+#flightControls label{display:flex;align-items:center;gap:8px;font-size:13px;color:#c5eafc}
+#flightDepth{min-width:0;flex:1;height:38px;accent-color:#69f7cf}
 #planetCanvas:active{cursor:grabbing}
 #islandPanel.isleFull #planetCanvas{width:min(100%,78vh);margin:auto}
 #planetView header{display:flex;justify-content:space-between;align-items:center;padding:9px;color:#91f5df;font-size:14px;flex-wrap:wrap}
@@ -1295,8 +1301,8 @@
       <div class="brand">
         <div class="brand-mark">NC</div>
         <div>
-          <h1>NeuroCore <span class="badge accent">SNN v1.59.1</span></h1>
-          <div class="brand-sub">SNN v1.59.1 · Planète Nova</div>
+          <h1>NeuroCore <span class="badge accent">SNN v1.60.0</span></h1>
+          <div class="brand-sub">SNN v1.60.0 · Planète Nova</div>
         </div>
       </div>
       <div class="actions">
@@ -1401,17 +1407,29 @@
               </div>
               <section id="planetView" hidden aria-label="Planète de Gizmo et Nova">
                 <header><strong>Planète Nova</strong><span id="planetTotal"></span></header>
-                <canvas width="900" height="720" id="planetCanvas" tabindex="0" aria-label="Globe rotatif. Glissez pour tourner, pincez ou utilisez les touches plus et moins pour zoomer. Touchez une construction pour ouvrir sa carte."></canvas>
+                <canvas width="900" height="720" id="planetCanvas" tabindex="0" aria-label="Globe rotatif. Glissez pour tourner, pincez ou utilisez les touches plus et moins pour zoomer. Touchez une construction pour la survoler."></canvas>
+                <div id="flightControls" hidden>
+                  <strong id="flightName"></strong>
+                  <label>Orbite <input id="flightDepth" type="range" min="0" max="100" step="1" value="0" aria-label="Approche du terrain"> Sol</label>
+                  <div class="mapNav">
+                    <button id="flyBack" type="button">↑ Planète</button>
+                    <button id="flyMap" type="button">Ouvrir la carte</button>
+                  </div>
+                  <small>Glissez pour tourner ou incliner la caméra. Pincez pour remonter. Les boutons Gizmo et Nova suivent les compagnons où qu’ils soient.</small>
+                </div>
+                <div id="orbitControls">
                 <div class="mapNav" id="planetZoom" role="group" aria-label="Zoom du globe">
                   <button type="button" id="zoomOut" aria-label="Dézoomer" disabled>−</button>
                   <button type="button" id="zoomReset" aria-label="Réinitialiser le zoom"><span id="zoomValue">100 %</span> ↺</button>
                   <button type="button" id="zoomIn" aria-label="Zoomer">+</button>
                 </div>
-                <small>Écartez deux doigts pour zoomer, rapprochez-les pour dézoomer. Glissez avec un doigt pour tourner. Touchez un bâtiment pour ouvrir sa carte.</small>
+                <div class="mapNav"><button type="button" id="flyIn">Descendre en 3D ↓</button></div>
+                <small>Tournez le globe avec un doigt et zoomez avec deux. Touchez un bâtiment ou poursuivez le zoom dessus au-delà de 400 % pour descendre. La liste ouvre les cartes.</small>
                 <div class="mapNav">
                   <button type="button" id="planetPrev" aria-label="Région précédente">◀</button>
                   <select id="planetRegion" aria-label="Région du globe"></select>
                   <button type="button" id="planetNext" aria-label="Région suivante">▶</button>
+                </div>
                 </div>
                 <div id="planetReport"></div>
                 <div id="planetLots"></div>
@@ -4136,7 +4154,7 @@ brain.importBrain(sauvegarde);</pre>
   const terrainColors=['#358678','#287456','#33979e','#526882','#337e92','#b68e59','#756789','#447869'];
   const eyes=window.createIslandView($('islandPanel'),sites,regions);
   let atlas=false;
-  const globe=window.createPlanet($('planetCanvas'),regions,pickSite,z=>{globeRegion.value=String(z);planetReport()},zoom=>{
+  const globe=window.createPlanet($('planetCanvas'),regions,flyTo,z=>{globeRegion.value=String(z);planetReport()},zoom=>{
     $('zoomValue').textContent=Math.round(zoom*100)+' %';
     $('zoomOut').disabled=zoom<=1;
     $('zoomIn').disabled=zoom>=4;
@@ -4169,12 +4187,39 @@ brain.importBrain(sauvegarde);</pre>
       b.style.borderColor=building?'#ffcd76':'';
     });
   }
+  let flightSite=0,lastFlightFrame=0;
+  function endFlight(){
+    globe.stop();
+    $('flightControls').hidden=true;
+    $('orbitControls').hidden=false;
+  }
+  function flyTo(i){
+    if(!eyes.prepareFlight()){
+      pickSite(i);$('eyeError').hidden=false;return;
+    }
+    const w=engine.island,p=w.plots[i],z=Math.floor(i/6);
+    flightSite=i;
+    $('flightName').textContent=regions[z]+' · '+(p?(w.designs[i]?.architecture?w.blueprints[p.kind].name:w.recipes[p.kind][0])+' · niv. '+p.level:w.project?.site===i?'Chantier':'Terrain '+(i+1));
+    $('flightControls').hidden=false;
+    $('orbitControls').hidden=true;
+    globe.fly(i);
+    $('planetCanvas').scrollIntoView({block:'nearest'});
+  }
+  $('flyIn').onclick=()=>{
+    const w=engine.island,start=Number(globeRegion.value)*6;
+    const available=w.plots.findIndex((p,i)=>p && i>=start && i<start+6);
+    flyTo(w.project && Math.floor(w.project.site/6)===start/6?w.project.site:available>=0?available:start);
+  };
+  $('flyBack').onclick=()=>globe.reverse();
+  $('flyMap').onclick=()=>pickSite(flightSite);
+  $('flightDepth').oninput=e=>globe.altitude(Number(e.target.value)/100);
   function focusPlanet(z,overview=false){
     globeRegion.value=String((8+z)%8);
     globe.focus(Number(globeRegion.value),overview);
     planetReport();
   }
   function planetMode(active){
+    endFlight();
     $('planetView').hidden=!active;
     $('planetSwitch').setAttribute('aria-pressed',String(active));
     $('islandPanel').classList.toggle('onPlanet',active);
@@ -5272,7 +5317,24 @@ brain.importBrain(sauvegarde);</pre>
     }
     if(!$('planetView').hidden){
       $('islandBar').value=islandProgress;
-      islandArt($('planetCanvas').getContext('2d'),w,g,c,islandTime,islandProgress,islandSelected,null,{planet:true});
+      const canvas=$('planetCanvas'),context=canvas.getContext('2d');
+      if(globe.flying && performance.now()-lastFlightFrame<32)return;
+      lastFlightFrame=performance.now();
+      const flight=globe.advance();
+      if(!flight && !$('flightControls').hidden)endFlight();
+      if(!flight||flight.blend<1)islandArt(context,w,g,c,islandTime,islandProgress,islandSelected,null,{planet:true});
+      if(flight){
+        $('flightDepth').value=Math.round(100*flight.progress);
+        if(flight.blend>0){
+          const frame=eyes.aerial(w,c,w.decisions(g,c),islandTime,islandProgress,flight.site,flight.approach,flight.orbit,flight.tilt);
+          if(!frame){endFlight();pickSite(flight.site);return}
+          context.save();
+          context.globalAlpha=flight.blend;
+          const width=frame.height*canvas.width/canvas.height;
+          context.drawImage(frame,(frame.width-width)/2,0,width,frame.height,0,0,canvas.width,canvas.height);
+          context.restore();
+        }
+      }
       return;
     }
     const cv=$('islandMap'),ctx=cv.getContext('2d');

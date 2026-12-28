@@ -29,6 +29,30 @@ with sync_playwright() as pw:
         return p.evaluate('JSON.stringify(window.__neurocoreEngine.island)')
     assert p.locator('#eyeButtons').bounding_box()['y'] < p.locator('#islandMap').bounding_box()['y']
     before=saved()
+    p.click('#planetSwitch')
+    p.select_option('#planetRegion','0')
+    p.click('#flyIn')
+    p.wait_for_function("document.querySelector('#flightDepth').value==='100'")
+    assert p.is_visible('#flightControls')
+    def aerial_image(tag):
+        p.wait_for_timeout(200)
+        data=p.eval_on_selector('#planetCanvas', '''c=>{
+          const out=document.createElement('canvas');out.width=360;out.height=288;
+          out.getContext('2d').drawImage(c,0,0,360,288);
+          return out.toDataURL('image/jpeg',.76).split(',')[1]
+        }''')
+        for k in range(0,len(data),3000):print(tag+'_'+data[k:k+3000])
+        assert p.evaluate("document.getElementById('eyeCanvas').getContext('webgl').getError()===0")
+        return data
+    low=aerial_image('LOW')
+    p.locator('#planetCanvas').press('ArrowLeft')
+    p.locator('#flightDepth').fill('56')
+    high=aerial_image('HIGH')
+    assert high!=low
+    p.click('#flyBack')
+    p.wait_for_selector('#orbitControls',state='visible')
+    assert saved()==before
+    p.click('#flyIn')
     views.nth(1).tap()
     p.wait_for_function("document.getElementById('eyeTitle').textContent.includes('Village')")
     assert not p.is_visible('#islandMap')

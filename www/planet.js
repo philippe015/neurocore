@@ -8,6 +8,46 @@ window.createPlanet=function(canvas,names,visit,onRegion,onZoom){
   const clamp=(n,max)=>Math.max(-max,Math.min(max,n));
   const pointers=new Map();
   let zoom=1,panX=0,panY=0,pinch=null;
+  // A reversible flight starts at the exact orientation and scale of the globe.
+  let flight=null;
+  function fly(site){
+    const [u,v]=centers[Math.floor(site/6)];
+    flight={site,lon,lat,zoom,panX,panY,delta:Math.atan2(sin(u-lon),cos(u-lon)),v,
+      time:performance.now(),progress:0,direction:1,orbit:0,tilt:0};
+    dirty=true;
+  }
+  function stop(){
+    if(!flight)return;
+    ({lon,lat,zoom,panX,panY}=flight);
+    flight=null;dirty=true;
+    pointers.clear();pinch=drag=null;
+  }
+  function altitude(value){
+    if(!flight)return;
+    flight.direction=0;
+    flight.progress=Math.max(0,Math.min(1,value));
+    dirty=true;
+  }
+  function reverse(){
+    if(!flight)return;
+    flight.direction=-1;flight.time=performance.now();
+  }
+  function advance(){
+    if(!flight)return null;
+    const a=flight,now=performance.now();
+    const speed=window.matchMedia?.('(prefers-reduced-motion: reduce)').matches?1:Math.min(100,now-a.time)/2300;
+    a.time=now;
+    a.progress=Math.max(0,Math.min(1,a.progress+speed*a.direction));
+    if(a.direction<0 && !a.progress){stop();return null}
+    if(a.progress===1)a.direction=0;
+    const smooth=x=>{x=Math.max(0,Math.min(1,x));return x*x*(3-2*x)};
+    const q=smooth(a.progress/.43);
+    lon=a.lon+a.delta*q;lat=a.lat+(a.v-a.lat)*q;
+    panX=a.panX*(1-q);panY=a.panY*(1-q);
+    zoom=a.zoom+(3.3-a.zoom)*q;
+    dirty=true;
+    return {...a,blend:smooth((a.progress-.29)/.17),approach:smooth((a.progress-.36)/.64)};
+  }
   function transform(){
     const a=canvas.width/600,b=canvas.height/480;
     ctx.setTransform(a*zoom,0,0,b*zoom,a*(X*(1-zoom)+panX),b*(Y*(1-zoom)+panY));
@@ -184,9 +224,9 @@ window.createPlanet=function(canvas,names,visit,onRegion,onZoom){
     pointers.set(e.pointerId,p);
     if(pointers.size===2){
       const m=pair();
-      pinch={d:m.d,zoom,x:(m.x-panX)/zoom,y:(m.y-panY)/zoom};
+      pinch={progress:flight?.progress,d:m.d,zoom,x:(m.x-panX)/zoom,y:(m.y-panY)/zoom};
       drag=null;
-    }else drag={...p,lon,lat};
+    }else drag={...p,lon,lat,orbit:flight?.orbit,tilt:flight?.tilt};
   };
   canvas.onpointermove=e=>{
     if(!pointers.has(e.pointerId))return;
@@ -194,12 +234,26 @@ window.createPlanet=function(canvas,names,visit,onRegion,onZoom){
     pointers.set(e.pointerId,p);
     if(pinch){
       const m=pair(),next=Math.max(1,Math.min(4,pinch.zoom*m.d/pinch.d));
+      if(flight){altitude(pinch.progress+Math.log(m.d/pinch.d)*.45);return}
+      if(pinch.zoom*m.d/pinch.d>4.35){
+        const dist=p=>hypot(p.x-X-pinch.x,p.y-Y-pinch.y);
+        const near=hits.filter(p=>!p.label).sort((a,b)=>dist(a)-dist(b))[0];
+        if(near && dist(near)<46){
+          pointers.clear();pinch=drag=null;
+          visit(near.i);return;
+        }
+      }
       changeZoom(next,m.x-pinch.x*next,m.y-pinch.y*next);
       return;
     }
     const dx=p.x-drag.x,dy=p.y-drag.y;
     if(hypot(dx,dy)>6)drag.moved=true;
     if(!drag.moved)return;
+    if(flight){
+      flight.orbit=drag.orbit-dx*.009;
+      flight.tilt=clamp(drag.tilt+dy*.004,1.2);
+      return;
+    }
     lon=drag.lon-dx*.006/zoom;
     lat=clamp(drag.lat+dy*.006/zoom,1.3);
     dirty=true;
@@ -208,11 +262,12 @@ window.createPlanet=function(canvas,names,visit,onRegion,onZoom){
     if(!pointers.delete(e.pointerId))return;
     if(pinch){
       pinch=null;
-      drag={...pointers.values().next().value,lon,lat,moved:true};
+      drag={...pointers.values().next().value,lon,lat,orbit:flight?.orbit,tilt:flight?.tilt,moved:true};
       return;
     }
     const tap=e.type==='pointerup'&&!drag.moved;
     drag=null;
+    if(flight)return;
     if(!tap){nearest();dirty=true;return;}
     const p=point(e),x=X+(p.x-panX)/zoom,y=Y+(p.y-panY)/zoom;
     const hit=hits.slice().reverse().find(p=>p.label?Math.abs(p.y-y)<16&&Math.abs(p.x-x)<p.r:hypot(x-p.x,y-p.y)<p.r);
@@ -220,6 +275,14 @@ window.createPlanet=function(canvas,names,visit,onRegion,onZoom){
   }
   canvas.onpointerup=canvas.onlostpointercapture=canvas.onpointercancel=finish;
   canvas.onkeydown=e=>{
+    if(flight){
+      if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','+','=','-','0'].includes(e.key))e.preventDefault();
+      if(e.key==='0')reverse();
+      if(['+','=','-'].includes(e.key))altitude(flight.progress+(e.key==='-'?-.1:.1));
+      if(e.key==='ArrowRight'||e.key==='ArrowLeft')flight.orbit+=e.key==='ArrowRight'?.2:-.2;
+      if(e.key==='ArrowUp'||e.key==='ArrowDown')flight.tilt=clamp(flight.tilt+(e.key==='ArrowUp'?.12:-.12),1.2);
+      return;
+    }
     if(['+','=','-','0'].includes(e.key)){
       e.preventDefault();zoomBy(e.key==='0'?1:e.key==='-'?1/1.5:1.5);return;
     }
@@ -227,5 +290,5 @@ window.createPlanet=function(canvas,names,visit,onRegion,onZoom){
     e.preventDefault();lon+=e.key==='ArrowRight'?.2:e.key==='ArrowLeft'?-.2:0;
     lat=clamp(lat+(e.key==='ArrowUp'?.15:e.key==='ArrowDown'?-.15:0),1.3);nearest();dirty=true;
   };
-  return {focus,render,zoomBy};
+  return {focus,render,zoomBy,fly,advance,reverse,altitude,stop,get flying(){return !!flight}};
 };

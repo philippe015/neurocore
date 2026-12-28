@@ -238,7 +238,7 @@ window.createIslandView=function(root,sites,regions){
     box(0,.008,0,1.65,.025,25,0xd1ae79);
     for(let j=0;j<6;j++){
       const [x,z]=place(j),p=w.plots[zone*6+j];
-      if(Math.hypot(observer.x-x,observer.z-z)<2.25)continue;
+      if(!observer.air && Math.hypot(observer.x-x,observer.z-z)<2.25)continue;
       if(p)house(x,z,p.kind,p.level,w.designs[zone*6+j]?.architecture);
       else if(w.project?.site===zone*6+j){
         box(x,0,z,3,.18,3,wood);
@@ -455,7 +455,40 @@ window.createIslandView=function(root,sites,regions){
   canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();program=null;select(-1);$('eyeError').hidden=false});
   canvas.addEventListener('webglcontextrestored',()=>{$('eyeError').hidden=true});
   root.addEventListener('close',()=>select(-1));
-  return {render,get active(){return who>=0},sync(g,c){
+  // The planet and first-person views share one WebGL context and terrain mesh.
+  function prepareFlight(){
+    if(!program)try{setup()}catch(e){program=null;return false}
+    return !gl.isContextLost();
+  }
+  function aerial(world,c,jobs,t,f,site,progress,orbit,pitchOffset){
+    if(!program||gl.isContextLost())return null;
+    w=world;fraction=f;used=0;
+    const zone=Math.floor(site/6),night=w.turn%36>=24;
+    const [tx,tz]=place(site),p=w.plots[site];
+    const target=p?.kind==='tower'?3:p?.kind==='garden'?.85:p?1.8:.7;
+    const dist=30*Math.pow((p?.kind==='tower'?8.8:6.8)/30,progress);
+    const heading=orbit+.43*progress;
+    const angle=clamp(1.54-progress*1.14+pitchOffset,.16,1.56);
+    const radius=dist*cos(angle),y=target*progress+dist*sin(angle);
+    const x=tx*progress-radius*sin(heading),z=tz*progress-radius*cos(heading);
+    observer={x,z,zone,air:true};
+    gl.clearColor(night?.05:.49,night?.08:.76,night?.23:.97,1);
+    gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+    gl.uniform3f(view,x,y,z);
+    gl.uniform4f(gl.getUniformLocation(program,'angle'),sin(heading),cos(heading),-sin(angle),cos(angle));
+    gl.uniform4f(shade,night?.12:.66,night?.16:.88,night?.35:.99,night?.56:1);
+    gl.uniform3f(gl.getUniformLocation(program,'atmosphere'),t%200,[2,4].includes(zone)?1:0,0);
+    terrain(zone,t,false);
+    for(let i=0;i<(c.enabled?2:1);i++){
+      const actor=pose(i,jobs[i]);
+      if(!actor.inside && actor.zone===zone)friend(actor.x,actor.z,i,t,actor.angle,jobs[i]);
+    }
+    gl.bufferData(gl.ARRAY_BUFFER,vertices.subarray(0,used),gl.DYNAMIC_DRAW);
+    gl.drawArrays(gl.TRIANGLES,0,used/6);
+    dirty=true;
+    return canvas;
+  }
+  return {prepareFlight,aerial,render,get active(){return who>=0},sync(g,c){
     buttons[1].textContent=g.name;buttons[2].textContent=c.name;buttons[2].disabled=!c.enabled;
   }};
 };
