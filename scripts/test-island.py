@@ -129,6 +129,36 @@ with sync_playwright() as pw:
  p.click('#zoneBuild')
  assert p.input_value('#islandSelect')=='42'
  p.select_option('#islandSelect','0')
+ # Inspecter les 48 terrains sans agir sur la sauvegarde en pause.
+ before=p.evaluate("JSON.stringify(window.__neurocoreEngine.island)")
+ p.click('#planetSwitch')
+ assert p.is_visible('#planetView') and not p.is_visible('#islandMap')
+ assert '48 / 48' in p.inner_text('#planetTotal')
+ globe=p.locator('#planetCanvas')
+ p.wait_for_function("document.querySelector('#planetCanvas').getContext('2d').getImageData(450,360,1,1).data[3]>0")
+ globe.press('ArrowRight')
+ globe.scroll_into_view_if_needed()
+ rect=globe.bounding_box()
+ x,y=rect['x']+rect['width']/2,rect['y']+rect['height']/2
+ p.mouse.move(x,y)
+ p.mouse.down()
+ p.mouse.move(x-rect['width']*.4,y,steps=6)
+ p.mouse.up()
+ assert p.input_value('#planetRegion')!='0'
+ for z in range(8):
+  p.select_option('#planetRegion',str(z))
+  assert p.locator('#planetLots button').count()==6
+  assert p.locator('#planetLots button').first.inner_text().startswith(str(6*z+1)+' ·')
+ p.wait_for_timeout(200)
+ globe.click(position={'x':rect['width']*.5,'y':rect['height']*.44})
+ assert p.input_value('#islandSelect')=='43'
+ assert p.is_visible('#islandMap')
+ p.click('#planetSwitch')
+ p.click('#planetNext')
+ assert p.input_value('#planetRegion')=='0'
+ p.locator('#planetLots button').first.click()
+ assert p.input_value('#islandSelect')=='0'
+ assert p.evaluate("JSON.stringify(window.__neurocoreEngine.island)")==before
  p.click('#islandFullscreen')
  for w,h in [(360,780),(844,390),(320,640),(1280,720)]:
   p.set_viewport_size(dict(width=w,height=h))

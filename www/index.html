@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover">
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 64 64%27%3E%3Crect width=%2764%27 height=%2764%27 rx=%2714%27 fill=%27%230b0f14%27/%3E%3Crect x=%273%27 y=%273%27 width=%2758%27 height=%2758%27 rx=%2712%27 fill=%27none%27 stroke=%27%2338bdf8%27 stroke-width=%274%27/%3E%3Ctext x=%2732%27 y=%2741%27 font-family=%27monospace%27 font-size=%2724%27 font-weight=%27bold%27 fill=%27%2338bdf8%27 text-anchor=%27middle%27%3ENC%3C/text%3E%3C/svg%3E">
-<title>NeuroCore v1.58.0 — Banc d'auto-apprentissage SNN</title>
+<title>NeuroCore v1.59.0 — Banc d'auto-apprentissage SNN</title>
 <style>
   :root {
     --bg: #0b0f14;
@@ -1180,7 +1180,20 @@
 #eyeTitle,#eyeAction{position:absolute;left:6px;right:6px;text-align:center;color:#fff;font:600 13px/1.4 system-ui;pointer-events:none;text-shadow:0 1px 3px #000;background:#061428bf;border-radius:9px;padding:5px}
 #eyeTitle{top:6px}#eyeAction{bottom:6px}
 #eyeButtons{display:flex;align-items:center;gap:4px;margin:5px 0}
-#eyeButtons strong{color:#91f8de;font-size:13px}
+#viewRow{display:flex;align-items:center;gap:4px}
+#viewRow #eyeButtons{flex:1;min-width:0}
+#islandPanel #planetSwitch{padding:4px;color:#88ffe1;border-color:#398f92;font-size:13px}
+#islandPanel.onPlanet :is(#islandMap,#zoneControls,#zoneInfo){display:none}
+#planetView{border:1px solid #2a6478;border-radius:14px;overflow:hidden;background:#081729;margin-bottom:8px}
+#planetCanvas{display:block;width:100%;height:auto;touch-action:none;cursor:grab}
+#planetCanvas:active{cursor:grabbing}
+#islandPanel.isleFull #planetCanvas{width:min(100%,78vh);margin:auto}
+#planetView header{display:flex;justify-content:space-between;align-items:center;padding:9px;color:#91f5df;font-size:14px;flex-wrap:wrap}
+#planetView small{display:block;padding:5px 10px 9px;color:#c0d8eb;line-height:1.45}
+#planetLots{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;padding:7px}
+#islandPanel #planetLots button{font-size:13px;text-align:left;padding:7px;line-height:1.35;overflow-wrap:anywhere;white-space:pre-line}
+#planetLots button::first-line{color:#8cf3de}
+#planetReport{font-size:13px;padding:0 10px;overflow-wrap:anywhere}
 #islandPanel #eyeButtons button{font-size:13px;padding:4px}
 #islandPanel #eyeButtons button:nth-child(3){border-color:#d6a3ff}
 #islandPanel #eyeButtons button:nth-child(2){border-color:#61daca}
@@ -1278,8 +1291,8 @@
       <div class="brand">
         <div class="brand-mark">NC</div>
         <div>
-          <h1>NeuroCore <span class="badge accent">SNN v1.58.0</span></h1>
-          <div class="brand-sub">SNN v1.58.0 · Chantiers des huit cartes</div>
+          <h1>NeuroCore <span class="badge accent">SNN v1.59.0</span></h1>
+          <div class="brand-sub">SNN v1.59.0 · Planète Nova</div>
         </div>
       </div>
       <div class="actions">
@@ -1374,11 +1387,26 @@
           <div class="isleGrid">
             <div>
               <div id="islandStock"></div>
+              <div id="viewRow">
+              <button type="button" id="planetSwitch" aria-pressed="false" aria-controls="planetView">🌐 Planète</button>
               <div id="eyeButtons" role="group" aria-label="Point de vue sur l’île">
-                <strong>Vue 3D</strong><button type="button" aria-pressed="true">Carte</button>
+                <button type="button" aria-pressed="true">Carte</button>
                 <button type="button" aria-pressed="false">Gizmo</button>
                 <button type="button" aria-pressed="false">Nova</button>
               </div>
+              </div>
+              <section id="planetView" hidden aria-label="Planète de Gizmo et Nova">
+                <header><strong>Planète Nova</strong><span id="planetTotal"></span></header>
+                <canvas width="900" height="720" id="planetCanvas" tabindex="0" aria-label="Globe rotatif. Glissez ou utilisez les flèches. Touchez une construction pour ouvrir sa carte."></canvas>
+                <small>Glissez pour tourner la planète. Touchez un bâtiment ou un nom pour ouvrir la carte.</small>
+                <div class="mapNav">
+                  <button type="button" id="planetPrev" aria-label="Région précédente">◀</button>
+                  <select id="planetRegion" aria-label="Région du globe"></select>
+                  <button type="button" id="planetNext" aria-label="Région suivante">▶</button>
+                </div>
+                <div id="planetReport"></div>
+                <div id="planetLots"></div>
+              </section>
               <canvas width="900" height="720" id="islandMap" aria-label="Île avec 48 terrains. Touchez un terrain ou utilisez le sélecteur."></canvas>
               <div id="eyeWrap" hidden>
                 <canvas id="eyeCanvas" width="800" height="560" tabindex="0" aria-label="Vue subjective en 3D. Glissez ou utilisez les flèches pour regarder autour de vous."></canvas>
@@ -2474,6 +2502,7 @@ brain.importBrain(sauvegarde);</pre>
   </div>
 <script src="neurocore.js"></script>
 <script src="immersion.js"></script>
+<script src="planet.js"></script>
 
 <!-- Contrôleur d'interface -->
 <script>
@@ -4098,6 +4127,59 @@ brain.importBrain(sauvegarde);</pre>
   const terrainColors=['#358678','#287456','#33979e','#526882','#337e92','#b68e59','#756789','#447869'];
   const eyes=window.createIslandView($('islandPanel'),sites,regions);
   let atlas=false;
+  const globe=window.createPlanet($('planetCanvas'),regions,pickSite,z=>{globeRegion.value=String(z);planetReport()});
+  const globeRegion=$('planetRegion');
+  regions.forEach((name,z)=>globeRegion.add(new Option(name,String(z))));
+  const planetButtons=Array.from({length:6},(_,j)=>{
+    const b=document.createElement('button');
+    b.type='button';b.onclick=()=>pickSite(Number(globeRegion.value)*6+j);
+    $('planetLots').append(b);
+    return b;
+  });
+  function planetReport(){
+    if($('planetView').hidden)return;
+    const w=engine.island,z=Number(globeRegion.value);
+    const info=[engine.gremlin.name+' · '+regions[w.zones[0]]];
+    if(engine.companion.enabled)info.push(engine.companion.name+' · '+regions[w.zones[1]]);
+    if(w.rail.end)info.push('Train · '+regions[w.rail.station]);
+    if(w.rail.mines[z])info.push('Mine niv. '+w.rail.mines[z]);
+    if(w.project)info.push('Chantier · '+regions[Math.floor(w.project.site/6)]+' nº '+(w.project.site+1));
+    $('planetTotal').textContent=w.plots.filter(Boolean).length+' / 48 bâtiments';
+    $('planetReport').textContent=info.join('  /  ');
+    planetButtons.forEach((b,j)=>{
+      const i=z*6+j,p=w.plots[i],d=w.designs[i],building=w.project?.site===i;
+      const name=p?(d?.architecture?w.blueprints[p.kind].name:w.recipes[p.kind][0]):building?w.recipes[w.project.kind][0]:'Terrain libre';
+      b.textContent=(i+1)+' · '+name+'\n'+(building?'En chantier':p?'Niv. '+p.level+(d?' · '+w.styles[d.style]:''):'Voir la carte');
+      b.style.borderColor=building?'#ffcd76':'';
+    });
+  }
+  function focusPlanet(z,overview=false){
+    globeRegion.value=String((8+z)%8);
+    globe.focus(Number(globeRegion.value),overview);
+    planetReport();
+  }
+  function planetMode(active){
+    $('planetView').hidden=!active;
+    $('planetSwitch').setAttribute('aria-pressed',String(active));
+    $('islandPanel').classList.toggle('onPlanet',active);
+    if(active){
+      atlas=false;
+      refreshIsland();
+      $('eyeButtons').querySelector('button').setAttribute('aria-pressed','false');
+      focusPlanet(Math.floor(islandSelected/6),true);
+    }
+  }
+  $('planetSwitch').onclick=()=>{
+    const active=$('planetView').hidden;
+    $('eyeButtons').querySelector('button').click();
+    planetMode(active);
+  };
+  $('eyeButtons').addEventListener('click',()=>planetMode(false));
+  $('islandPanel').addEventListener('close',()=>planetMode(false));
+  $('planetPrev').onclick=()=>focusPlanet(Number(globeRegion.value)-1);
+  $('planetNext').onclick=()=>focusPlanet(Number(globeRegion.value)+1);
+  globeRegion.onchange=()=>focusPlanet(Number(globeRegion.value));
+
   function islandArt(ctx,w,g,c,t,f,selected,drawPair,view=null) {
     const tau=Math.PI*2, sin=Math.sin;
     const poly=(color,...pts)=>{
@@ -4224,6 +4306,7 @@ brain.importBrain(sauvegarde);</pre>
       if(!view)label(String(i+1),0,34,'#ffffff',15);
       ctx.restore();
     }
+    if(view?.planet){globe.render(w,g,c,drawPlot);return;}
     if(view){
       const {width:W,offset:O,east,night,sunset}=view;
       const base=O-6,unit=Math.min(W/650,(O-34)/100,1.9);
@@ -4858,6 +4941,7 @@ brain.importBrain(sauvegarde);</pre>
   $('digMine').onclick=()=>{if(engine.island.dig(Math.floor(islandSelected/6)))worldChange();};
   $('extendRail').onclick=()=>{if(engine.island.layTrack())worldChange();};
   function refreshIsland() {
+    planetReport();
     eyes.sync(engine.gremlin,engine.companion);
     showMail();
     if($('selfPanel').open)showSelf();
@@ -5003,6 +5087,10 @@ brain.importBrain(sauvegarde);</pre>
     }
   };
   function pickSite(i) {
+    if(!$('planetView').hidden){
+      $('eyeButtons').querySelector('button').click();
+      $('islandMap').scrollIntoView({block:'nearest'});
+    }
     atlas=false;
     islandSelected=i;
     refreshIsland();
@@ -5164,6 +5252,11 @@ brain.importBrain(sauvegarde);</pre>
       const jobs=w.decisions(g,c);
       $('islandBar').value=!w.rail.tickets.some(Boolean)&&jobs.every(j=>j.site===null)?0:islandProgress;
       eyes.render(w,g,c,jobs,islandTime,islandProgress);
+      return;
+    }
+    if(!$('planetView').hidden){
+      $('islandBar').value=islandProgress;
+      islandArt($('planetCanvas').getContext('2d'),w,g,c,islandTime,islandProgress,islandSelected,null,{planet:true});
       return;
     }
     const cv=$('islandMap'),ctx=cv.getContext('2d');
