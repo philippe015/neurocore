@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover">
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 64 64%27%3E%3Crect width=%2764%27 height=%2764%27 rx=%2714%27 fill=%27%230b0f14%27/%3E%3Crect x=%273%27 y=%273%27 width=%2758%27 height=%2758%27 rx=%2712%27 fill=%27none%27 stroke=%27%2338bdf8%27 stroke-width=%274%27/%3E%3Ctext x=%2732%27 y=%2741%27 font-family=%27monospace%27 font-size=%2724%27 font-weight=%27bold%27 fill=%27%2338bdf8%27 text-anchor=%27middle%27%3ENC%3C/text%3E%3C/svg%3E">
-<title>NeuroCore v1.59.0 — Banc d'auto-apprentissage SNN</title>
+<title>NeuroCore v1.59.1 — Banc d'auto-apprentissage SNN</title>
 <style>
   :root {
     --bg: #0b0f14;
@@ -1186,6 +1186,10 @@
 #islandPanel.onPlanet :is(#islandMap,#zoneControls,#zoneInfo){display:none}
 #planetView{border:1px solid #2a6478;border-radius:14px;overflow:hidden;background:#081729;margin-bottom:8px}
 #planetCanvas{display:block;width:100%;height:auto;touch-action:none;cursor:grab}
+#islandPanel #planetZoom{margin:6px 0}
+#islandPanel #planetZoom button{min-width:46px;min-height:44px;font-size:20px;color:#99ffea}
+#islandPanel #planetZoom #zoomReset{min-width:98px;font-size:15px}
+#islandPanel #planetZoom button:disabled{opacity:.42}
 #planetCanvas:active{cursor:grabbing}
 #islandPanel.isleFull #planetCanvas{width:min(100%,78vh);margin:auto}
 #planetView header{display:flex;justify-content:space-between;align-items:center;padding:9px;color:#91f5df;font-size:14px;flex-wrap:wrap}
@@ -1291,8 +1295,8 @@
       <div class="brand">
         <div class="brand-mark">NC</div>
         <div>
-          <h1>NeuroCore <span class="badge accent">SNN v1.59.0</span></h1>
-          <div class="brand-sub">SNN v1.59.0 · Planète Nova</div>
+          <h1>NeuroCore <span class="badge accent">SNN v1.59.1</span></h1>
+          <div class="brand-sub">SNN v1.59.1 · Planète Nova</div>
         </div>
       </div>
       <div class="actions">
@@ -1397,8 +1401,13 @@
               </div>
               <section id="planetView" hidden aria-label="Planète de Gizmo et Nova">
                 <header><strong>Planète Nova</strong><span id="planetTotal"></span></header>
-                <canvas width="900" height="720" id="planetCanvas" tabindex="0" aria-label="Globe rotatif. Glissez ou utilisez les flèches. Touchez une construction pour ouvrir sa carte."></canvas>
-                <small>Glissez pour tourner la planète. Touchez un bâtiment ou un nom pour ouvrir la carte.</small>
+                <canvas width="900" height="720" id="planetCanvas" tabindex="0" aria-label="Globe rotatif. Glissez pour tourner, pincez ou utilisez les touches plus et moins pour zoomer. Touchez une construction pour ouvrir sa carte."></canvas>
+                <div class="mapNav" id="planetZoom" role="group" aria-label="Zoom du globe">
+                  <button type="button" id="zoomOut" aria-label="Dézoomer" disabled>−</button>
+                  <button type="button" id="zoomReset" aria-label="Réinitialiser le zoom"><span id="zoomValue">100 %</span> ↺</button>
+                  <button type="button" id="zoomIn" aria-label="Zoomer">+</button>
+                </div>
+                <small>Écartez deux doigts pour zoomer, rapprochez-les pour dézoomer. Glissez avec un doigt pour tourner. Touchez un bâtiment pour ouvrir sa carte.</small>
                 <div class="mapNav">
                   <button type="button" id="planetPrev" aria-label="Région précédente">◀</button>
                   <select id="planetRegion" aria-label="Région du globe"></select>
@@ -4127,7 +4136,14 @@ brain.importBrain(sauvegarde);</pre>
   const terrainColors=['#358678','#287456','#33979e','#526882','#337e92','#b68e59','#756789','#447869'];
   const eyes=window.createIslandView($('islandPanel'),sites,regions);
   let atlas=false;
-  const globe=window.createPlanet($('planetCanvas'),regions,pickSite,z=>{globeRegion.value=String(z);planetReport()});
+  const globe=window.createPlanet($('planetCanvas'),regions,pickSite,z=>{globeRegion.value=String(z);planetReport()},zoom=>{
+    $('zoomValue').textContent=Math.round(zoom*100)+' %';
+    $('zoomOut').disabled=zoom<=1;
+    $('zoomIn').disabled=zoom>=4;
+  });
+  $('zoomIn').onclick=()=>globe.zoomBy(1.5);
+  $('zoomOut').onclick=()=>globe.zoomBy(1/1.5);
+  $('zoomReset').onclick=()=>globe.zoomBy(1);
   const globeRegion=$('planetRegion');
   regions.forEach((name,z)=>globeRegion.add(new Option(name,String(z))));
   const planetButtons=Array.from({length:6},(_,j)=>{

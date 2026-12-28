@@ -136,6 +136,30 @@ with sync_playwright() as pw:
  assert '48 / 48' in p.inner_text('#planetTotal')
  globe=p.locator('#planetCanvas')
  p.wait_for_function("document.querySelector('#planetCanvas').getContext('2d').getImageData(450,360,1,1).data[3]>0")
+ # Deux vrais contacts Chrome, puis relâchement séparé des doigts.
+ cdp=p.context.new_cdp_session(p)
+ cdp.send('Emulation.setTouchEmulationEnabled',{'enabled':True,'maxTouchPoints':2})
+ globe.evaluate("el=>el.scrollIntoView({block:'center'})")
+ box=globe.bounding_box()
+ cx=box['x']+box['width']/2
+ cy=box['y']+box['height']/2
+ def contacts(kind,offsets):
+  cdp.send('Input.dispatchTouchEvent',{'type':kind,'touchPoints':[dict(x=cx+d,y=cy,id=i) for i,d in enumerate(offsets)]})
+ contacts('touchStart',[-20,20])
+ contacts('touchMove',[-50,50])
+ p.wait_for_function("parseInt(document.querySelector('#zoomValue').textContent)>200")
+ contacts('touchMove',[-30,30])
+ p.wait_for_function("parseInt(document.querySelector('#zoomValue').textContent)<190")
+ contacts('touchEnd',[])
+ cdp.send('Emulation.setTouchEmulationEnabled',{'enabled':False})
+ assert p.is_visible('#planetView')
+ p.click('#zoomReset')
+ assert p.is_disabled('#zoomOut')
+ for i in range(4):p.click('#zoomIn')
+ assert p.is_disabled('#zoomIn') and p.inner_text('#zoomValue')=='400 %'
+ p.click('#zoomOut')
+ p.click('#zoomReset')
+ assert p.inner_text('#zoomValue')=='100 %'
  globe.press('ArrowRight')
  globe.scroll_into_view_if_needed()
  rect=globe.bounding_box()
@@ -149,8 +173,11 @@ with sync_playwright() as pw:
   p.select_option('#planetRegion',str(z))
   assert p.locator('#planetLots button').count()==6
   assert p.locator('#planetLots button').first.inner_text().startswith(str(6*z+1)+' ·')
+ p.click('#zoomIn')
+ p.click('#zoomIn')
+ assert p.inner_text('#zoomValue')=='225 %'
  p.wait_for_timeout(200)
- globe.click(position={'x':rect['width']*.5,'y':rect['height']*.44})
+ globe.click(position={'x':rect['width']*.5,'y':rect['height']*.36})
  assert p.input_value('#islandSelect')=='43'
  assert p.is_visible('#islandMap')
  p.click('#planetSwitch')

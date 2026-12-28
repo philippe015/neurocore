@@ -1,12 +1,34 @@
 // Orthographic projection. This viewer reads the island and never advances it.
-window.createPlanet=function(canvas,names,visit,onRegion){
+window.createPlanet=function(canvas,names,visit,onRegion,onZoom){
   const {sin,cos,hypot,PI}=Math,tau=2*PI,R=211,X=300,Y=239;
   const centers=names.map((_,z)=>[(z<4?z:7-z)*PI/2,z<4?.53:-.53]);
   const colors=['#65bf80','#2c9b73','#37c7af','#8c9bbb','#51b6a2','#dfae69','#aa94b1','#988ee5'];
   const ctx=canvas.getContext('2d');
   let lon=0,lat=0,drag=null,hits=[],selected=0,last=-1,dirty=true;
   const clamp=(n,max)=>Math.max(-max,Math.min(max,n));
+  const pointers=new Map();
+  let zoom=1,panX=0,panY=0,pinch=null;
+  function transform(){
+    const a=canvas.width/600,b=canvas.height/480;
+    ctx.setTransform(a*zoom,0,0,b*zoom,a*(X*(1-zoom)+panX),b*(Y*(1-zoom)+panY));
+  }
+  function changeZoom(value,x=0,y=0){
+    zoom=Math.max(1,Math.min(4,value));
+    // Keep the viewport inside the original star field.
+    panX=clamp(x,X*(zoom-1));panY=clamp(y,Y*(zoom-1));
+    dirty=true;
+    onZoom?.(zoom);
+  }
+  function zoomBy(factor){
+    if(factor===1)return changeZoom(1);
+    // The buttons enlarge the selected region, even from the wide view.
+    if(zoom===1 && factor>1)focus(selected);
+    const next=Math.max(1,Math.min(4,zoom*factor));
+    changeZoom(next,panX*next/zoom,panY*next/zoom);
+  }
   function focus(z,overview=false){
+    panX=panY=0;
+    if(zoom>1)overview=false;
     selected=z;
     const [u,v]=centers[z];
     lon=u+(overview?.53:0);lat=v*(overview?.36:1);
@@ -74,7 +96,7 @@ window.createPlanet=function(canvas,names,visit,onRegion){
     const now=performance.now();
     if(!dirty&&now-last<65)return;
     last=now;dirty=false;hits=[];
-    ctx.save();ctx.setTransform(canvas.width/600,0,0,canvas.height/480,0,0);
+    ctx.save();transform();
     const space=ctx.createRadialGradient(X,Y,130,X,Y,330);
     space.addColorStop(0,'#185276');space.addColorStop(.52,'#101e43');space.addColorStop(1,'#040b1e');
     ctx.fillStyle=space;ctx.fillRect(0,0,600,480);
@@ -112,7 +134,7 @@ window.createPlanet=function(canvas,names,visit,onRegion){
     const shade=ctx.createRadialGradient(237,150,78,300,238,R);
     shade.addColorStop(0,'#14205500');shade.addColorStop(.67,'#090d351a');shade.addColorStop(.94,'#08132f78');shade.addColorStop(1,'#77cfff88');
     dot(X,Y,R,shade);ctx.restore();
-    ctx.save();ctx.setTransform(canvas.width/600,0,0,canvas.height/480,0,0);
+    ctx.save();transform();
     for(const {x,y,d,i} of items.sort((a,b)=>a.y-b.y)){
       const s=.17+.435*d;
       if(w.plots[i]||w.project?.site===i)drawPlot(i,x,y,s);
@@ -147,34 +169,63 @@ window.createPlanet=function(canvas,names,visit,onRegion){
     }
     ctx.restore();
   }
+  function point(e){
+    const rect=canvas.getBoundingClientRect();
+    return {x:(e.clientX-rect.left)*600/rect.width-X,y:(e.clientY-rect.top)*480/rect.height-Y};
+  }
+  function pair(){
+    const [a,b]=pointers.values();
+    return {x:(a.x+b.x)/2,y:(a.y+b.y)/2,d:Math.max(1,hypot(a.x-b.x,a.y-b.y))};
+  }
   canvas.onpointerdown=e=>{
-    if(!e.isPrimary)return;
+    if(pointers.size>=2||e.button!==0)return;
     canvas.setPointerCapture(e.pointerId);
-    drag={x:e.clientX,y:e.clientY,lon,lat,id:e.pointerId};
+    const p=point(e);
+    pointers.set(e.pointerId,p);
+    if(pointers.size===2){
+      const m=pair();
+      pinch={d:m.d,zoom,x:(m.x-panX)/zoom,y:(m.y-panY)/zoom};
+      drag=null;
+    }else drag={...p,lon,lat};
   };
   canvas.onpointermove=e=>{
-    if(drag?.id!==e.pointerId)return;
-    const dx=e.clientX-drag.x,dy=e.clientY-drag.y;
-    if(hypot(dx,dy)>5)drag.moved=true;
+    if(!pointers.has(e.pointerId))return;
+    const p=point(e);
+    pointers.set(e.pointerId,p);
+    if(pinch){
+      const m=pair(),next=Math.max(1,Math.min(4,pinch.zoom*m.d/pinch.d));
+      changeZoom(next,m.x-pinch.x*next,m.y-pinch.y*next);
+      return;
+    }
+    const dx=p.x-drag.x,dy=p.y-drag.y;
+    if(hypot(dx,dy)>6)drag.moved=true;
     if(!drag.moved)return;
-    lon=drag.lon-dx*3.6/canvas.clientWidth;
-    lat=clamp(drag.lat+dy*3.6/canvas.clientWidth,1.3);
+    lon=drag.lon-dx*.006/zoom;
+    lat=clamp(drag.lat+dy*.006/zoom,1.3);
     dirty=true;
   };
-  canvas.onpointerup=e=>{
-    if(drag?.id!==e.pointerId)return;
-    const tap=!drag.moved;drag=null;
+  function finish(e){
+    if(!pointers.delete(e.pointerId))return;
+    if(pinch){
+      pinch=null;
+      drag={...pointers.values().next().value,lon,lat,moved:true};
+      return;
+    }
+    const tap=e.type==='pointerup'&&!drag.moved;
+    drag=null;
     if(!tap){nearest();dirty=true;return;}
-    const rect=canvas.getBoundingClientRect();
-    const x=(e.clientX-rect.left)*600/rect.width,y=(e.clientY-rect.top)*480/rect.height;
+    const p=point(e),x=X+(p.x-panX)/zoom,y=Y+(p.y-panY)/zoom;
     const hit=hits.slice().reverse().find(p=>p.label?Math.abs(p.y-y)<16&&Math.abs(p.x-x)<p.r:hypot(x-p.x,y-p.y)<p.r);
     if(hit)visit(hit.i);
-  };
-  canvas.onlostpointercapture=canvas.onpointercancel=()=>{drag=null};
+  }
+  canvas.onpointerup=canvas.onlostpointercapture=canvas.onpointercancel=finish;
   canvas.onkeydown=e=>{
+    if(['+','=','-','0'].includes(e.key)){
+      e.preventDefault();zoomBy(e.key==='0'?1:e.key==='-'?1/1.5:1.5);return;
+    }
     if(!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.key))return;
     e.preventDefault();lon+=e.key==='ArrowRight'?.2:e.key==='ArrowLeft'?-.2:0;
     lat=clamp(lat+(e.key==='ArrowUp'?.15:e.key==='ArrowDown'?-.15:0),1.3);nearest();dirty=true;
   };
-  return {focus,render};
+  return {focus,render,zoomBy};
 };
