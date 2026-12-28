@@ -81,6 +81,13 @@
   });
 
   const versions = {
+    "v1.60.0": "Du globe au sol, survolez un terrain en 3D, réglez la hauteur et tournez autour du bâtiment avant de remonter en orbite.",
+    "v1.59.1": "Le globe prend en charge le zoom à deux doigts de 100 à 400 %.",
+    "v1.59.0": "Planète Nova réunit les huit cartes sur un globe tactile.",
+    "v1.58.0": "Les huit régions sont constructibles, avec six terrains chacune.",
+    "v1.57.0": "Les compagnons peuvent consulter des revues d’architecture en ligne.",
+    "v1.56.0": "L’ordinateur rassemble les références personnelles de Gizmo et Nova et seize sujets d’étude.",
+    "v1.55.0": "Quatre plans d’architecture relient les études de l’observatoire aux bâtiments du village.",
     "v1.54.0": "Gizmo et Nova apprennent à utiliser les repères de l’île. La distance, la nuit et les bâtiments qui masquent leur cible influencent leurs choix. Suivez leur regard en 3D et observez le signal associé à chaque décision.",
     "v1.53.1": "Regardez l’île à travers les yeux de Gizmo ou de Nova. Suivez leurs déplacements, montez à bord du train avec eux et consultez leurs décisions sans les diriger.",
     "v1.52.0": "Pour un même signe, GIZEMO et Nova peuvent choisir différemment selon leur faim, leur fatigue et le moment de la journée. Chacun mesure si ces indices améliorent ses prévisions.",

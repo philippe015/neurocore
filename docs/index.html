@@ -4,9 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#080c14">
-  <meta name="description" content="Découvrez NeuroCore v1.54.0 sur Android. Explorez l’île en vue subjective et téléchargez l’APK.">
-  <title>NeuroCore v1.54.0 — Perception de l’île en 3D sur Android</title>
-  <meta property="og:title" content="NeuroCore v1.54.0 · Dans les yeux de Gizmo et Nova">
+  <meta name="description" content="Découvrez NeuroCore v1.60.0 sur Android. Survolez les huit régions de Planète Nova en 3D et téléchargez l’APK.">
+  <title>NeuroCore v1.60.0 — Planète Nova en 3D sur Android</title>
+  <meta property="og:title" content="NeuroCore v1.60.0 · Du globe au sol sur Planète Nova">
   <link rel="canonical" href="https://philippe015.github.io/neurocore/">
   <meta property="og:url" content="https://philippe015.github.io/neurocore/">
   <meta property="og:type" content="website">
@@ -18,6 +18,20 @@
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="css/styles.css?v=1200">
   <style>
+    #planete{min-width:0;width:min(100%,520px);justify-self:center;scroll-margin-top:85px;background:#081429;border-radius:22px;border:1px solid #296079;overflow:hidden;box-shadow:0 12px 64px #118ad320}
+    #planete [hidden]{display:none}
+    #planete canvas{width:100%;height:auto;display:block;touch-action:none;cursor:grab}
+    .orbitBar{display:flex;align-items:center;justify-content:space-between;padding:10px 12px;gap:6px;color:#b9d1ef;font-size:.92rem}
+    .orbitBar strong{color:#8cf7df}
+    #planete button,#planete select{font:inherit;font-weight:650;cursor:pointer;background:#112c45;border:1px solid #39627a;border-radius:11px;color:#eefaff;min-height:44px;padding:5px 8px;min-width:40px}
+    #planete button:disabled{opacity:.5}
+    #planete select,#depth{min-width:0;flex:1;accent-color:#77efd3}
+    #planete #descend{display:block;width:calc(100% - 24px);margin:auto;background:#86f4da;color:#092238}
+    #orbitHint{color:#c1d5e7;font-size:.89rem;line-height:1.45;margin:10px 14px 14px}
+    .intro160{margin-bottom:26px;align-items:center}
+    .hero-grid>div{min-width:0}
+    @media(max-width:430px){.hero{padding-top:18px}.hero-grid{gap:16px}.orbitBar{font-size:.84rem;padding:8px;gap:4px}#planete button{padding:4px}}
+
     #eyeButtons{scroll-margin-top:96px}
     #views154{display:grid;grid-template-columns:1fr 1fr;gap:12px;width:min(100%,430px);justify-self:center}
     #views154 p,#views154 a:first-of-type{grid-column:1/-1;margin:0}
@@ -95,7 +109,7 @@
       </a>
       <nav class="nav" aria-label="Navigation principale">
         <a href="#cerveau">Cerveau SNN</a>
-        <a href="#nouveautes">Vue 3D</a>
+        <a href="#planete">Planète Nova</a>
         <a href="#captures">Captures</a>
         <a href="#evolution">Évolution</a>
         <a class="nav-cta" href="#telecharger">Télécharger</a>
@@ -106,7 +120,7 @@
     </div>
     <nav class="wrap mobile-nav" id="menu-mobile" aria-label="Navigation mobile">
       <a href="#cerveau">Cerveau SNN</a>
-      <a href="#nouveautes">Vue 3D</a>
+      <a href="#planete">Planète Nova</a>
       <a href="#captures">Captures</a>
       <a href="#evolution">Évolution</a>
       <a href="#telecharger">Télécharger l’APK</a>
@@ -117,30 +131,42 @@
     <section class="hero" id="haut">
       <div class="wrap hero-grid">
         <div>
-          <p class="kicker">Android · Dans les yeux de Gizmo et Nova</p>
-          <h1><span>NeuroCore</span> v1.54.0</h1>
-          <p class="lead">Gizmo et Nova apprennent à utiliser les repères de l’île. La distance, la nuit et les bâtiments qui masquent leur cible influencent leurs choix. Suivez leur regard en 3D et observez le signal associé à chaque décision.</p>
+          <p class="kicker">Planète Nova · Android</p>
+          <h1><span>NeuroCore</span> v1.60.0</h1>
+          <p class="lead">Gizmo et Nova ont bâti leur monde. Faites tourner la planète, touchez un bâtiment et descendez jusqu’à ses portes. En chemin, observez les jardins suspendus, les mines et les gares qui relient les huit régions.</p>
           <div class="badges" aria-label="Caractéristiques principales">
 
             <span class="badge">Android 6.0+</span>
             <span class="badge">Apprentissage local</span>
-            <span class="badge">Deux voix réglables</span>
+            <span class="badge">48 terrains</span>
             <span class="badge visit-counter" id="visit-counter" aria-live="polite" title="Compteur global sans cookie (une visite par session navigateur)">Visites…</span>
           </div>
           <div class="cta-row">
-            <a class="btn btn-primary" href="https://github.com/philippe015/neurocore/releases/download/android-v1.54.0/neurocore-v1.54.0-debug.apk">Télécharger l’APK v1.54.0</a>
-            <a class="btn btn-ghost" href="#immersion">Essayer la vue 3D</a>
+            <a class="btn btn-primary" href="https://github.com/philippe015/neurocore/releases/download/android-v1.60.0/neurocore-v1.60.0-debug.apk">Télécharger l’APK v1.60.0</a>
+            <a class="btn btn-ghost" href="#planete">Explorer la planète</a>
             <a class="btn btn-ghost" href="#film">▶ Voir le film · 36 s</a>
             <a class="btn btn-ghost" href="#cerveau">Stimuler les neurones</a>
           </div>
           <p class="hero-note">Android 6.0 ou ultérieur · Sans compte GitHub</p>
         </div>
-        <div class="duo-preview" id="views154">
-          <p class="kicker">Dans les yeux de Gizmo · Choisissez une scène</p>
-          <a href="#eyeButtons" data-start="train"><img src="images/train154.jpg" width="340" height="238" alt="Nova face à Gizmo dans le wagon">Voyager avec Nova →</a>
-          <a href="#eyeButtons" data-start="village"><img src="images/village154.jpg" width="340" height="238" alt="Un jardin au bord du chemin">Village de jour →</a>
-          <a href="#eyeButtons" data-start="home"><img src="images/home154.jpg" width="340" height="238" alt="Les lits éclairés par les lanternes">Refuge de nuit →</a>
-        </div>
+        <section id="planete" aria-label="Explorer Planète Nova">
+          <div class="orbitBar"><strong>Planète Nova</strong><span>Démo interactive</span></div>
+          <canvas id="novaGlobe" width="900" height="720" tabindex="0" aria-label="Globe de Planète Nova. Glissez pour tourner ou utilisez les flèches."></canvas>
+          <div id="orbital">
+            <div class="orbitBar">
+              <select id="novaRegion" aria-label="Région à survoler"></select>
+              <button id="farther" aria-label="Dézoomer">−</button>
+              <button id="scaleNova" aria-label="Réinitialiser le zoom">100 %</button>
+              <button id="nearer" aria-label="Zoomer">+</button>
+            </div>
+            <button id="descend">Descendre en 3D ↓</button>
+          </div>
+          <div id="surface" hidden>
+            <div class="orbitBar"><strong id="landmark"></strong><button id="ascend">↑ Planète</button></div>
+            <label class="orbitBar">Orbite <input id="depth" type="range" min="0" max="100" value="0" aria-label="Approche du terrain"> Sol</label>
+          </div>
+          <p id="orbitHint" role="status">Glissez pour tourner, pincez pour zoomer ou touchez un bâtiment pour le survoler.</p>
+        </section>
 
 
 
@@ -149,15 +175,30 @@
     <section class="section" id="nouveautes">
       <div class="wrap">
         <div class="section-head">
-          <p class="kicker">Nouveautés · NeuroCore v1.54.0</p>
-          <h2>Ce que perçoivent Gizmo et Nova</h2>
+          <p class="kicker">Nouveautés · NeuroCore v1.60.0</p>
+          <h2>De l’orbite au pied des bâtiments</h2>
+          <p>Dans l’application, ouvrez <strong>Île de Nova → Planète</strong>. Touchez une construction ou poursuivez le zoom au-delà de 400 % sur son toit. Le curseur <strong>Orbite – Sol</strong> règle la hauteur. Glissez pour tourner autour du bâtiment et remontez avec <strong>↑ Planète</strong>.</p>
           <p>Les démonstrations fonctionnent dans votre navigateur et ne modifient pas votre partie Android.</p>
+        </div>
+        <div class="grid-2 intro160">
+          <article class="card"><h3>Les plans de Gizmo et Nova</h3>
+            <p>Leurs études et leurs lectures peuvent débloquer quatre plans. Un jardin suspendu améliore la satiété, un refuge à galerie favorise le repos, un atelier à double cheminée augmente la collecte et un planétarium accélère la recherche.</p>
+            <p>Dans <strong>Ordinateur → Base de données d’architecture</strong>, consultez leurs dossiers. Avec la recherche Internet activée, ils peuvent lire des extraits de Chroniques d’architecture et d’Archicrée.</p>
+            <h3>Huit régions à développer</h3>
+            <p>Après les six premières constructions du Village, les compagnons alternent entre le Village et les régions visitées les moins bâties. Un seul chantier avance à la fois.</p>
+          </article>
+        <div class="duo-preview" id="views154">
+          <p class="kicker">Dans les yeux de Gizmo · Choisissez une scène</p>
+          <a href="#eyeButtons" data-start="train"><img src="images/train154.jpg" width="340" height="238" alt="Nova face à Gizmo dans le wagon">Voyager avec Nova →</a>
+          <a href="#eyeButtons" data-start="village"><img src="images/village154.jpg" width="340" height="238" alt="Un jardin au bord du chemin">Village de jour →</a>
+          <a href="#eyeButtons" data-start="home"><img src="images/home154.jpg" width="340" height="238" alt="Les lits éclairés par les lanternes">Refuge de nuit →</a>
+        </div>
         </div>
         <article class="card grid-2" id="immersion">
           <div>
             <h3>Suivre un compagnon</h3>
             <p>Essayez « Train » puis « Regarder » pour voir les nouvelles expressions du partenaire. Dans le village, activez « Vision neuronale » pour relier un repère au choix du compagnon.</p>
-            <p>Sur Android, ouvrez <strong>Île de Nova</strong>. Dans <strong>Vue 3D</strong>, juste au-dessus de la carte, touchez <strong>Gizmo</strong> ou <strong>Nova</strong>. Glissez pour tourner la tête. « Regarder » suit le partenaire quand il est au même endroit. « Carte » ramène à la vue générale.</p>
+            <p>Sur Android, ouvrez <strong>Île de Nova</strong>. Juste au-dessus de la carte, touchez <strong>Gizmo</strong> ou <strong>Nova</strong>. Glissez pour tourner la tête. « Regarder » suit le partenaire quand il est au même endroit. « Carte » ramène à la vue générale.</p>
             <p>Dans cet aperçu, choisissez une situation de départ. Les compagnons poursuivent ensuite leurs activités librement. Les intérieurs sont des représentations 3D des lieux de l’île.</p>
             <label>Départ <select id="scene153"><option value="village">Village</option><option value="train">Train</option><option value="home">Refuge de nuit</option><option value="mine">Mine des Monts</option></select></label>
             <button type="button" id="again153">Recommencer</button>
@@ -194,7 +235,7 @@
             <a class="btn btn-ghost" href="#vision151">Tester les quatre formes</a>
           </article>
         </div>
-        <div class="cta-row"><a class="btn btn-primary" href="#telecharger">Installer la v1.54.0</a><a class="btn btn-ghost" href="#voyages">Observer les voyages</a></div>
+        <div class="cta-row"><a class="btn btn-primary" href="#telecharger">Installer la v1.60.0</a><a class="btn btn-ghost" href="#voyages">Observer les voyages</a></div>
       </div>
     </section>
     <section class="section">
@@ -203,7 +244,7 @@
           <p class="kicker">Films de l’île · v1.51.0 et v1.49.0</p>
           <h2>Le cercle de lumière</h2>
           <p>Un éclat tombe dans les Monts. Suivez Gizmo et Nova en train et découvrez comment ils inventent un signe pour se comprendre.</p>
-          <a class="btn btn-ghost" href="#immersion">Explorer l’île en 3D · v1.54.0</a>
+          <a class="btn btn-ghost" href="#immersion">Explorer l’île en 3D · v1.60.0</a>
         </div>
         <figure class="duo-preview" id="film">
           <video width="960" height="1200" controls playsinline preload="none"
@@ -280,7 +321,7 @@
               <button type="button" class="btn btn-ghost" id="tick149">+ 1 tour</button>
               <button type="button" class="btn btn-ghost" id="reset149">Recommencer</button>
             </div>
-            <p class="muted">Simulation locale avec le moteur v1.54.0. Les huit gares sont déjà reliées dans cet exemple. Votre sauvegarde Android reste sur votre téléphone.</p>
+            <p class="muted">Simulation locale avec le moteur v1.60.0. Les huit gares sont déjà reliées dans cet exemple. Votre sauvegarde Android reste sur votre téléphone.</p>
           </article>
           <article class="card">
             <h3>Pourquoi prendre le train ?</h3>
@@ -348,8 +389,8 @@
             <button type="button" class="btn btn-ghost" id="island-switch" aria-controls="island-view" hidden>Voir la nuit</button>
           </figcaption>
         </figure>
-            <h3>Sept secteurs naturels à explorer</h3>
-            <p>Le Village compte six terrains à bâtir. Les sept autres secteurs accueillent les mines et les gares, sans occuper les terrains archivés.</p>
+            <h3>Sept autres régions à bâtir</h3>
+            <p>Chaque région dispose de six terrains. Les mines et les gares partagent le paysage avec les constructions des compagnons.</p>
             <p>Vous aviez déjà des bâtiments ailleurs en v1.34.0 ? Retrouvez-les dans les archives sous la carte. Vous pouvez les réactiver avec leurs styles et leurs niveaux.</p>
           </article>
         </div>
@@ -369,7 +410,7 @@
               </label>
             </div>
             <p id="selfResult" style="white-space:pre-line;line-height:1.55" role="status"></p>
-            <p class="muted">Démonstration locale du moteur v1.54.0. Elle ne lit pas votre sauvegarde Android.</p>
+            <p class="muted">Démonstration locale du moteur v1.60.0. Elle ne lit pas votre sauvegarde Android.</p>
           </article>
           <article class="card">
             <h3>Ce que le modèle de soi permet</h3>
@@ -398,7 +439,7 @@
               </label>
               <output id="teamRoles" for="teamStock" style="white-space:pre-line" aria-live="polite"></output>
             </div>
-            <p class="muted">Cet exemple utilise le moteur v1.54.0 dans votre navigateur. Votre partie Android reste indépendante.</p>
+            <p class="muted">Cet exemple utilise le moteur v1.60.0 dans votre navigateur. Votre partie Android reste indépendante.</p>
           </article>
           <article class="card">
             <h3>Retrouver leur plan dans l’application</h3>
@@ -458,8 +499,8 @@
               <output id="nova-result" for="nova-building nova-level" aria-live="polite">12 bois · 4 cristal</output>
             </div>
           </article>
-          <article class="card"><h3>Quand les six terrains sont occupés</h3>
-            <p>Avec <strong>Projets du Village</strong>, les compagnons améliorent d’abord les bâtiments les moins avancés. Si le jardin est au niveau 3 et les cinq autres bâtiments au niveau 4, ils choisissent le jardin.</p>
+          <article class="card"><h3>Quand les six terrains d’une région sont occupés</h3>
+            <p>Avec <strong>Projets automatiques de l’île</strong>, les compagnons améliorent d’abord les bâtiments les moins avancés. Si le jardin est au niveau 3 et les cinq autres bâtiments au niveau 4, ils choisissent le jardin.</p>
             <p>Pour garder la main sur les chantiers, décochez cette option. Les niveaux acquis et les recherches en cours restent dans votre sauvegarde.</p>
           </article>
           <article class="card"><h3>Les recherches continuent à l’observatoire</h3>
@@ -479,7 +520,7 @@
             <p>À l’endormissement, il rejoue une expérience marquante. La sauvegarde du cerveau conserve les deux mémoires et les réglages appris.</p>
           </article>
           <article class="card"><h3>Un village à faire évoluer</h3>
-            <p>Choisissez un chantier parmi six terrains ou activez <strong>Projets du Village</strong>. Le jardin donne des fruits, le refuge permet de dormir et l’atelier facilite la collecte de bois et de cristal.</p>
+            <p>Choisissez un chantier parmi les 48 terrains ou activez <strong>Projets automatiques de l’île</strong>. Le jardin donne des fruits, le refuge permet de dormir et l’atelier facilite la collecte de bois et de cristal.</p>
             <p>À l’observatoire, les compagnons étudient comment améliorer les cultures, le repos et la collecte.</p>
           </article>
           <article class="card"><h3>Un ordinateur sur l’île</h3>
@@ -522,7 +563,7 @@
     <section class="section" id="cerveau">
       <div class="wrap">
         <div class="section-head">
-          <p class="kicker">Laboratoire neuronal · v1.54.0</p>
+          <p class="kicker">Laboratoire neuronal · v1.60.0</p>
           <h2>Une décision en 12 pas</h2>
           <p>Suivez les 32 neurones de chaque compagnon. Touchez un cercle pour stimuler le neurone au tour suivant, puis comparez la décision avec celle que le moteur aurait prise sans intervention.</p>
         </div>
@@ -628,7 +669,7 @@
     <section class="section" id="capacites">
       <div class="wrap">
         <div class="section-head">
-          <p class="kicker">NeuroCore v1.54.0</p>
+          <p class="kicker">NeuroCore v1.60.0</p>
           <h2>Les grandes capacités</h2>
           <p>Les captures présentent les fonctions de NeuroCore au fil des versions. Certaines montrent une interface antérieure.</p>
         </div>
@@ -877,7 +918,7 @@
       <div class="wrap">
         <div class="section-head">
           <p class="kicker">Explorateur</p>
-          <h2>De v1.0 à v1.54.0</h2>
+          <h2>De v1.0 à v1.60.0</h2>
           <p>Choisissez une étape pour lire ce qui a réellement été ajouté.</p>
         </div>
         <div class="timeline card">
@@ -932,11 +973,18 @@
             <button type="button" role="tab" data-version="v1.51.0" aria-selected="false">v1.51.0</button>
             <button type="button" role="tab" data-version="v1.52.0" aria-selected="false">v1.52.0</button>
             <button type="button" role="tab" data-version="v1.53.1" aria-selected="false">v1.53.1</button>
-            <button type="button" role="tab" data-version="v1.54.0" aria-selected="true">v1.54.0</button>
+            <button type="button" role="tab" data-version="v1.54.0" aria-selected="false">v1.54.0</button>
+            <button type="button" role="tab" data-version="v1.55.0" aria-selected="false">v1.55.0</button>
+            <button type="button" role="tab" data-version="v1.56.0" aria-selected="false">v1.56.0</button>
+            <button type="button" role="tab" data-version="v1.57.0" aria-selected="false">v1.57.0</button>
+            <button type="button" role="tab" data-version="v1.58.0" aria-selected="false">v1.58.0</button>
+            <button type="button" role="tab" data-version="v1.59.0" aria-selected="false">v1.59.0</button>
+            <button type="button" role="tab" data-version="v1.59.1" aria-selected="false">v1.59.1</button>
+            <button type="button" role="tab" data-version="v1.60.0" aria-selected="true">v1.60.0</button>
           </div>
           <div class="timeline-panel" role="tabpanel">
-            <h3 data-timeline-title>v1.54.0</h3>
-            <p data-timeline-text>Gizmo et Nova apprennent à utiliser les repères de l’île. La distance, la nuit et les bâtiments qui masquent leur cible influencent leurs choix. Suivez leur regard en 3D et observez le signal associé à chaque décision.</p>
+            <h3 data-timeline-title>v1.60.0</h3>
+            <p data-timeline-text>Du globe au sol, survolez un terrain en 3D, réglez la hauteur et tournez autour du bâtiment avant de remonter en orbite.</p>
           </div>
         </div>
       </div>
@@ -948,7 +996,7 @@
           <p class="kicker">Qualité et transparence</p>
           <h2>Fiche technique et téléchargement</h2>
           <p>Avant la mise à jour, exportez votre cerveau en JSON. Ouvrez l’APK Android et choisissez « Mettre à jour ». Les trajets en cours restent enregistrés.</p>
-          <div class="cta-row"><a class="btn btn-primary" href="https://github.com/philippe015/neurocore/releases/download/android-v1.54.0/neurocore-v1.54.0-debug.apk">Télécharger l’APK · v1.54.0</a></div>
+          <div class="cta-row"><a class="btn btn-primary" href="https://github.com/philippe015/neurocore/releases/download/android-v1.60.0/neurocore-v1.60.0-debug.apk">Télécharger l’APK · v1.60.0</a></div>
         </div>
 
         <div class="tech-grid">
@@ -961,7 +1009,7 @@
           <article class="card tech-item">
             <dl>
               <dt>Version</dt>
-              <dd>versionName 1.54.0 · versionCode 63</dd>
+              <dd>versionName 1.60.0 · versionCode 70</dd>
             </dl>
           </article>
           <article class="card tech-item">
@@ -1010,12 +1058,12 @@
         </article>
 
         <article class="card" style="margin-top: 16px;">
-          <h3>Liens de la version android-v1.54.0</h3>
+          <h3>Liens de la version android-v1.60.0</h3>
           <p class="muted">Téléchargement direct depuis GitHub, sans compte.</p>
           <div class="download-links">
-            <a href="https://github.com/philippe015/neurocore/releases/download/android-v1.54.0/neurocore-v1.54.0-debug.apk" rel="noopener noreferrer">Télécharger neurocore-v1.54.0-debug.apk <span aria-hidden="true">↗</span></a>
-            <a href="https://github.com/philippe015/neurocore/releases/tag/android-v1.54.0" rel="noopener noreferrer">Release android-v1.54.0 <span aria-hidden="true">↗</span></a>
-            <a href="https://github.com/philippe015/neurocore/releases/download/android-v1.54.0/neurocore-v1.54.0-debug.apk.sha256">Empreinte SHA-256 de l’APK ↗</a>
+            <a href="https://github.com/philippe015/neurocore/releases/download/android-v1.60.0/neurocore-v1.60.0-debug.apk" rel="noopener noreferrer">Télécharger neurocore-v1.60.0-debug.apk <span aria-hidden="true">↗</span></a>
+            <a href="https://github.com/philippe015/neurocore/releases/tag/android-v1.60.0" rel="noopener noreferrer">Release android-v1.60.0 <span aria-hidden="true">↗</span></a>
+            <a href="https://github.com/philippe015/neurocore/releases/download/android-v1.60.0/neurocore-v1.60.0-debug.apk.sha256">Empreinte SHA-256 de l’APK ↗</a>
             <a href="https://github.com/philippe015/neurocore" rel="noopener noreferrer">Dépôt GitHub philippe015/neurocore <span aria-hidden="true">↗</span></a>
           </div>
         </article>
@@ -1025,7 +1073,7 @@
 
   <footer class="site-footer">
     <div class="wrap">
-      <p>NeuroCore v1.54.0 — créé par Philou Cyberpunk.</p>
+      <p>NeuroCore v1.60.0 — créé par Philou Cyberpunk.</p>
       <p>Site de présentation. Aucun cookie, aucun formulaire d’envoi. Le compteur de visites utilise l’API publique Abacus (<a href="https://abacus.jasoncameron.dev" rel="noopener noreferrer">abacus.jasoncameron.dev</a>), sans cookie : une visite par session navigateur.</p>
     </div>
   </footer>
@@ -1045,9 +1093,11 @@
   </dialog>
 
   <script defer src="js/village-136.js"></script>
-  <script src="js/app.js?v=1540"></script>
-  <script defer src="js/moteur-154.js"></script>
-  <script defer src="js/immersion.js?v=1540"></script>
+  <script src="js/app.js?v=1600"></script>
+  <script defer src="js/moteur-160.js"></script>
+  <script defer src="js/immersion.js?v=1600"></script>
+  <script defer src="js/planet.js?v=1600"></script>
+  <script defer src="js/overflight.js?v=1600"></script>
   <script defer src="js/scene153.js?v=1541"></script>
   <script defer src="js/neurones.js?v=1540"></script>
   <script defer src="js/voyages-149.js"></script>

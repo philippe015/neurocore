@@ -9,6 +9,24 @@ with sync_playwright() as pw:
     page.on("pageerror", lambda exc: errors.append(str(exc)))
     page.route("https://**", lambda route: route.abort())
     page.goto(Path("docs/index.html").resolve().as_uri()+"#cerveau")
+    page.locator("#planete").scroll_into_view_if_needed()
+    page.wait_for_function("document.querySelector('#novaGlobe').getContext('2d').getImageData(450,360,1,1).data[3]>0")
+    assert page.locator("#novaRegion option").count()==8
+    page.select_option("#novaRegion","7")
+    page.tap("#nearer")
+    assert "150" in page.inner_text("#scaleNova")
+    page.tap("#descend")
+    page.wait_for_function("document.querySelector('#depth').value==='100'")
+    assert "Aurore" in page.inner_text("#landmark")
+    page.locator("#depth").fill("54")
+    page.tap("#ascend")
+    page.wait_for_selector("#descend",state="visible")
+    assert page.locator('a[href$="neurocore-v1.60.0-debug.apk"]').count()>=2
+    for width in (320,390,920,1440):
+        page.set_viewport_size({"width":width,"height":800})
+        assert page.locator("#planete").evaluate("el=>el.scrollWidth<=el.clientWidth+1")
+    page.set_viewport_size({"width":360,"height":780})
+    page.locator("#cerveau").scroll_into_view_if_needed()
     movie=page.locator("#film > video")
     assert movie.get_attribute("playsinline") is not None
     assert movie.locator("source").get_attribute("src").endswith("NeuroCore-Cercle-v1.51.0.mp4")
