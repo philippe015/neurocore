@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover">
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 64 64%27%3E%3Crect width=%2764%27 height=%2764%27 rx=%2714%27 fill=%27%230b0f14%27/%3E%3Crect x=%273%27 y=%273%27 width=%2758%27 height=%2758%27 rx=%2712%27 fill=%27none%27 stroke=%27%2338bdf8%27 stroke-width=%274%27/%3E%3Ctext x=%2732%27 y=%2741%27 font-family=%27monospace%27 font-size=%2724%27 font-weight=%27bold%27 fill=%27%2338bdf8%27 text-anchor=%27middle%27%3ENC%3C/text%3E%3C/svg%3E">
-<title>NeuroCore v1.60.0 — Banc d'auto-apprentissage SNN</title>
+<title>NeuroCore v1.61.0 — Banc d'auto-apprentissage SNN</title>
 <style>
   :root {
     --bg: #0b0f14;
@@ -1301,8 +1301,8 @@
       <div class="brand">
         <div class="brand-mark">NC</div>
         <div>
-          <h1>NeuroCore <span class="badge accent">SNN v1.60.0</span></h1>
-          <div class="brand-sub">SNN v1.60.0 · Planète Nova</div>
+          <h1>NeuroCore <span class="badge accent">SNN v1.61.0</span></h1>
+          <div class="brand-sub">SNN v1.61.0 · Projets sur trois jours</div>
         </div>
       </div>
       <div class="actions">
@@ -1563,6 +1563,11 @@
               <details><summary>Activité neuronale de l’île</summary>
                 <div id="islandMinds"></div>
                 <small>Les 24 neurones de contexte distinguent la faim, la fatigue et le moment de la journée. Le résultat des actions ajuste leurs connexions aux 8 neurones de décision. Chaque impulsion coûte 0,012 point d’énergie. Le bilan renforce ou freine les choix futurs. Au refuge, un souvenir marquant est rejoué à l’endormissement.</small>
+              </details>
+              <details id="strategyPanel">
+                <summary>Projets sur trois jours</summary>
+                <div id="strategyReports" style="white-space:pre-line;overflow-wrap:anywhere;color:#acf4df;margin:8px 0;font-size:14px"></div>
+                <small>Chaque jour dure 36 tours. Les compagnons classent trois priorités selon les besoins observés, leurs résultats et ceux du partenaire. Une construction ou une amélioration du type prévu valide la journée pour l’équipe. Les choix automatiques tiennent compte de ces préférences sans interrompre un chantier. Les commandes manuelles restent prioritaires.</small>
               </details>
               <div id="islandGoal"></div>
               <progress max="1" value="0" id="islandBar" aria-label="Prochaine action"></progress>
@@ -5033,6 +5038,13 @@ brain.importBrain(sauvegarde);</pre>
     const verbs={computer:'Ordinateur',walk:'Explore',gather:'Collecte',eat:'Va manger',harvest:'Va récolter',sleep:'Rentre dormir',study:'Va étudier',build:'Construit',off:'Au repos'};
     const signals=['Exploration','Repas','Repos','Récolte','Étude','Collecte','Construction','Ordinateur'];
     const names=[g.name,c.name];
+    $('strategyReports').textContent=(w.auto?'Mode automatique':'Mode manuel · avis consultatifs')+'\n\n'+
+      w.strategies.map((plan,i)=>{
+        if(i&&!c.enabled)return '';
+        const total=list=>list.reduce((a,b)=>a+b,0);
+        const wins=total(plan.success),trials=wins+total(plan.missed);
+        return names[i]+' · '+wins+'/'+trials+' objectifs atteints\n'+plan.report(w);
+      }).filter(Boolean).join('\n\n');
     $('duoForecast').textContent=w.language.diagnostics(names);
     $('duoWords').textContent=w.language.report(w.minds,w.turn,signals);
     const actions=['walk','eat','sleep','harvest','study','gather','build','computer'];

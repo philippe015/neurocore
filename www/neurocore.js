@@ -7818,6 +7818,87 @@
     }
   }
 
+  // Chaque jour dure 36 tours. Les deux historiques restent indépendants.
+  const strategyKinds=['garden','home','mill','tower'];
+  class IslandStrategy {
+    constructor(o={},turn=0){
+      const count=(n,max=36)=>Number.isInteger(n)?clamp(n,0,max):0;
+      const four=fn=>strategyKinds.map((_,k)=>fn(k));
+      this.active=count(o.active);
+      this.observed=four(k=>count(o.observed?.[k],this.active));
+      this.peer=four(k=>count(o.peer?.[k],this.active));
+      this.days=count(o.days,turn);
+      this.mean=four(k=>Number.isFinite(o.mean?.[k])?clamp(o.mean[k],0,36):0);
+      this.success=four(k=>count(o.success?.[k],turn));
+      this.missed=four(k=>count(o.missed?.[k],turn));
+      this.start=count(o.start,turn);
+      this.goals=Array.isArray(o.goals)&&o.goals.length===3&&
+        o.goals.every(x=>strategyKinds.includes(x))?o.goals.slice():[];
+      this.done=four(k=>!!o.done?.[k]).slice(0,3);
+      this.review=typeof o.review==='string'?o.review.slice(0,180):'';
+      this.shared=!!o.shared;
+    }
+    day(turn){return Math.floor((turn-this.start)/36)}
+    goal(turn){
+      const day=this.day(turn);
+      return this.done[day]?null:this.goals[day];
+    }
+    observe(w,i,jobs,g,finished){
+      const turn=w.turn,day=this.day(turn-1);
+      const event=j=>[Number(!w.food&&w.hunger(j,g)>.55),...['sleep','gather','study'].map(a=>Number(jobs[j].action===a))];
+      if(jobs[i].site!==null){
+        this.active++;
+        const own=event(i),other=jobs[1-i].site!==null?event(1-i):null;
+        own.forEach((v,k)=>{
+          this.observed[k]+=v;
+          if(other)this.peer[k]+=other[k];
+        });
+      }
+      if(finished && this.goals[day]===finished)this.done[day]=true;
+      if(turn%36)return;
+      if(this.active){
+        this.days++;
+        const k=strategyKinds.indexOf(this.goals[day]);
+        if(k>=0){
+          const ok=this.done[day];
+          (ok?this.success:this.missed)[k]++;
+          const metric=['faim sans provisions','repos','collecte','étude'][k];
+          this.review='Jour '+turn/36+' · '+w.recipes[this.goals[day]][0]+(ok?' réalisé':' non réalisé')+
+            ' · '+metric+' · tours prévus '+Math.round(this.mean[k])+', observés '+this.observed[k]+'.';
+        }
+        // Corriger la prévision avec les observations du jour, sans inventer
+        // d’activité sur les jours où ce compagnon était absent.
+        this.mean=this.mean.map((m,k)=>this.days===1?this.observed[k]:m+.4*(this.observed[k]-m));
+        if(!this.goals.length||day>=2){
+          const actions=['harvest','sleep','gather','study'];
+          const scores=strategyKinds.map((kind,k)=>{
+            const memory=w.minds[i].memory.slice(-48).filter(m=>m.action===actions[k]);
+            const gain=memory.reduce((s,m)=>s+m.reward,0)/(1+memory.length);
+            const reliability=(1+this.success[k])/(2+this.success[k]+this.missed[k]);
+            const pressure=k===0?this.mean[k]*3+(w.food<3?5:0):this.mean[k];
+            const personal=pressure+2*gain+2*reliability+(i===0&&k===2||i===1&&k===3?1:0);
+            return {kind,personal,total:personal+.25*this.peer[k]};
+          });
+          const rank=field=>scores.slice().sort((a,b)=>b[field]-a[field]).slice(0,3).map(x=>x.kind);
+          this.goals=rank('total');
+          this.shared=this.goals.join()!==rank('personal').join();
+          this.start=turn;
+          this.done=[false,false,false];
+        }
+      }else if(day>=2)this.goals=[];
+      this.active=0;this.observed.fill(0);this.peer.fill(0);
+    }
+    report(w){
+      if(!this.goals.length)return 'J’observe les besoins de l’île avant de proposer trois chantiers. Premier bilan en fin de journée.';
+      const day=this.day(w.turn);
+      return this.goals.map((kind,k)=>{
+        const state=this.done[k]?'réalisé':k<day?'non réalisé':k===day?'priorité du jour':'prévu';
+        return 'Jour '+(1+this.start/36+k)+' · '+w.recipes[kind][0]+' · '+state;
+      }).join('\n')+(this.shared?'\nLes observations de mon partenaire ont changé mon classement.':'')+
+        (this.review?'\nDernier bilan · '+this.review:'');
+    }
+  }
+
   class Island {
     constructor(data) {
       const o=data || {};
@@ -7833,6 +7914,7 @@
       this.awayEnabled=o.awayEnabled!==false;
       this.awaySince=this.awayEnabled && Number.isSafeInteger(o.awaySince) && o.awaySince>0 ? o.awaySince : 0;
       this.language=new PairLanguage(o.language);
+      this.strategies=[0,1].map(i=>new IslandStrategy(o.strategies?.[i]||{},this.turn));
       this.minds=[0,1].map(i=>new IslandMind(o.minds?.[i]));
       this.profiles=[0,1].map(i=>new IslandProfile(i,o.profiles?.[i]));
       this.wood=int(o.wood);
@@ -8048,6 +8130,9 @@
       lines.push(this.experience.reason || 'Quand les six terrains du Village sont occupés, nos bilans départagent les bâtiments de niveau minimal en mode automatique.');
       return lines.join('\n');
     }
+    priorityVote(i,kind){
+      return this.strategies[i].goal(this.turn)===kind ? .32 : 0;
+    }
     choose(g,c) {
       if(this.project || !this.auto) return;
       // Alterner le Village et les secteurs déjà visités, en desservant les moins bâtis.
@@ -8070,7 +8155,7 @@
         if(!actors.length)return;
         const need=kind=>actors.reduce((sum,i)=>{
           const personal=this.priorities(i).find(x=>x.kind===kind).score;
-          return sum+personal+(kind==='garden'?this.hunger(i,g):kind==='home'?1-(i?c?.energy??1:g.energy):0);
+          return sum+personal+this.priorityVote(i,kind)+(kind==='garden'?this.hunger(i,g):kind==='home'?1-(i?c?.energy??1:g.energy):0);
         },0);
         const kinds=['home','garden','mill','tower'];
         const missing=kinds.filter(k=>!village.some(p=>p?.kind===k));
@@ -8085,13 +8170,13 @@
         const score=site=>{
           const kind=this.plots[site].kind;
           const novelty=!this.built(kind)&&voters.some(i=>this.blueprintSource(kind,i)) ? .25 : 0;
-          return ranks.reduce((sum,list)=>sum+list.find(x=>x.kind===kind).score,novelty);
+          return ranks.reduce((sum,list,j)=>sum+list.find(x=>x.kind===kind).score+this.priorityVote(voters[j],kind),novelty);
         };
         const i=candidates.reduce((best,j)=>score(j)>score(best)?j:best);
         const kind=this.plots[i].kind;
         this.plan(i,kind);
         if(candidates.length>1 && score(i)>0 && candidates.some(j=>score(j)<score(i))){
-          const label=ranks[0].find(x=>x.kind===kind).label;
+          const label=voters.some(id=>this.priorityVote(id,kind))?'objectif sur trois jours':ranks[0].find(x=>x.kind===kind).label;
           this.experience.reason='À niveau égal, '+(voters.length===2?'nos deux bilans':('le bilan de '+(voters[0]?c?.name||'Nova':g.name)))+
             (voters.length===2?' donnent':' donne')+' la priorité au bâtiment « '+this.recipes[kind][0]+' » · '+label+'.';
         }
@@ -8115,6 +8200,7 @@
       if(!this.planning.done && !this.planning.active && !this.planning.changes)delete saved.planning;
       if(this.awayEnabled)delete saved.awayEnabled;
       if(!this.awaySince)delete saved.awaySince;
+      if(!this.turn)delete saved.strategies;
       if(!this.language.words.length)delete saved.language;
       if(!this.turn)delete saved.minds;
       if(!this.profiles.some(p=>p.steps||p.events.length))delete saved.profiles;
@@ -8522,6 +8608,7 @@
       return null;
     }
     mailTopic(q){
+      if(/trois jours|3 jours|jours a venir|prochains jours|planification/.test(q))return 'strategy';
       if(/^(retiens\b|souviens[- ]toi\b|note\b)|rappelle|ma note|dernier message/.test(q))return 'note';
       if(/\b(portail|porte web|promenade libre|surfer|naviguer)\b|(?:explor|promen|visit).*(?:web|internet)|(?:web|internet).*(?:explor|promen|visit)/.test(q))return 'portal';
       if(/architectur|plans? (?:de construction|disponibles?|du village)|jardin suspendu|refuge a galerie|planetarium|double cheminee/.test(q))return 'architecture';
@@ -8565,6 +8652,7 @@
       if(/dernier message|ai[- ]je dit|demande avant/.test(q))return prior.length?'Ton précédent message était « '+prior[0].text+' ».':'C’est notre premier échange ici.';
       if(/conscien|ressens|sentiment/.test(q))return 'Je décris mon état numérique. Cela ne prouve pas que je ressens quelque chose. '+status;
       if(/qui es|ton nom|presente.toi|existe/.test(q))return greet+'Je suis '+me.name+'. Je partage l’île avec '+other.name+'. Actions suivies · '+profile.steps+'.';
+      if(topic==='strategy')return this.strategies[i].report(this);
       if(topic==='architecture'){
         const files=this.architectureFiles(i);
         const target=files.find(f=>q.includes(norm(f.name)));
@@ -9103,6 +9191,7 @@
           this.profiles[i].observe(this.turn,i?g.name:c.name,history[history.length-1]);
         }
       }
+      const finished=workers.length?this.project?.kind:null;
       if(this.project && workers.length) {
         const [w,m]=this.cost;
         const {site,kind}=this.project;
@@ -9134,6 +9223,7 @@
         this.growth=0;
         this.ripe=Math.min(6,this.ripe+1+this.level('garden'));
       }
+      this.strategies.forEach((plan,i)=>plan.observe(this,i,jobs,g,finished));
       this.advanceRail(notes,[g,c]);
       jobs.forEach(({journey},i)=>{
         if(journey&&this.reserveTrain(i,journey.to,journey.from)){

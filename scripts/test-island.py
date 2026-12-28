@@ -71,6 +71,10 @@ with sync_playwright() as pw:
  assert '8000 mots' in p.locator('#islandMinds').text_content()
  assert '4000 mots' in p.locator('#islandMinds').text_content()
  p.click('#islandPause')
+ p.click('#strategyPanel summary')
+ assert p.inner_text('#strategyReports').count('objectifs atteints')==2
+ assert 'Dernier bilan' in p.inner_text('#strategyReports')
+ p.click('#strategyPanel summary')
  p.click('#selfPanel summary')
  p.select_option('#selfActor',index=1)
  p.select_option('#selfQuestion','existence')
