@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover">
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 64 64%27%3E%3Crect width=%2764%27 height=%2764%27 rx=%2714%27 fill=%27%230b0f14%27/%3E%3Crect x=%273%27 y=%273%27 width=%2758%27 height=%2758%27 rx=%2712%27 fill=%27none%27 stroke=%27%2338bdf8%27 stroke-width=%274%27/%3E%3Ctext x=%2732%27 y=%2741%27 font-family=%27monospace%27 font-size=%2724%27 font-weight=%27bold%27 fill=%27%2338bdf8%27 text-anchor=%27middle%27%3ENC%3C/text%3E%3C/svg%3E">
-<title>NeuroCore v1.54.0 — Banc d'auto-apprentissage SNN</title>
+<title>NeuroCore v1.55.0 — Banc d'auto-apprentissage SNN</title>
 <style>
   :root {
     --bg: #0b0f14;
@@ -1270,8 +1270,8 @@
       <div class="brand">
         <div class="brand-mark">NC</div>
         <div>
-          <h1>NeuroCore <span class="badge accent">SNN v1.54.0</span></h1>
-          <div class="brand-sub">SNN v1.54.0 · Perception sur l’île</div>
+          <h1>NeuroCore <span class="badge accent">SNN v1.55.0</span></h1>
+          <div class="brand-sub">SNN v1.55.0 · Architectes de l’île</div>
         </div>
       </div>
       <div class="actions">
@@ -1471,6 +1471,10 @@
                 <small>Ces réponses décrivent les calculs et les événements de l’île. Les tours mesurent le temps du village. Le bilan est un signal d’apprentissage entre −1 et +1.</small>
               </details>
               <div id="islandScience"></div>
+              <details><summary id="archTitle">Plans d’architecture</summary>
+                <div id="archList" style="white-space:pre-line;color:#98f4df;margin:10px 0"></div>
+                <small>Les découvertes de l’observatoire profitent aux deux compagnons. Une lecture adaptée peut aussi inspirer son lecteur. Le constructeur applique son plan lors du prochain chantier compatible, au coût habituel. Chaque avantage compte une fois pour le village.</small>
+              </details>
               <details><summary>Dialogue neuronal · Signaux échangés</summary>
                 <div id="islandSignals"></div>
                 <strong>Lexique partagé</strong>
@@ -4165,6 +4169,21 @@ brain.importBrain(sauvegarde);</pre>
           line(20,y+1,43,y-4,'#a8e9ff',1.5);
           line(17,y-5,40,y-10,'#b9ffff',2);
         }
+        if(w.designs[i]?.architecture){
+          if(p.kind==='garden'){
+            for(const x of [-25,25])line(x,-32,x,2,'#f3c780',3);
+            line(-29,-31,29,-31,'#a7643c',7);
+            for(let x=-24;x<=24;x+=8)oval(x,-35,5,6,'#77f9ad');
+          }else if(p.kind==='home'){
+            for(const x of [-33,-17,5])line(x,-17,x,5,'#ffdda9',3);
+            poly('#ae493b',-37,-16,-30,-25,10,-25,6,-16);
+          }else if(p.kind==='mill'){
+            for(const x of [13,25]){line(x,-h-12,x,-h-35,'#565882',8);line(x-5,-h-35,x+5,-h-35,'#ffc578',4);}
+          }else{
+            oval(0,-h-8,25,24,'#31519d');oval(-6,-h-15,11,10,'#60c9f5');
+            line(-26,-h,26,-h,'#f6d389',4);label('✦',7,-h-10,'#fffac9',18);
+          }
+        }
         if(p.level<=3){
           for(let j=0;j<p.level;j++)oval((j-(p.level-1)/2)*10,13,3,3,'#ffe885');
         }else{
@@ -4845,6 +4864,18 @@ brain.importBrain(sauvegarde);</pre>
     const gains=['Pousse en '+w.harvestDelay+(w.harvestDelay===1?' tour':' tours')+' · Satiété '+Math.round(64+100*w.mealBonus)+' pts','Repos +'+(100*w.restBonus).toFixed(1)+' pts/tour','Collecte +'+w.toolBonus];
     $('islandScience').textContent=(w.level('tower')?'Observatoire · '+(w.visits[0]+w.visits[1])+' études':'Observatoire à construire')+'\n'+w.findings.map((name,k)=>
       name+' · niv. '+w.tech[k]+' · '+gains[k]+' · '+w.research[k]+'/'+(4+2*w.tech[k])+' pts').join('\n');
+    const plans=Object.entries(w.blueprints);
+    $('archTitle').textContent='Plans d’architecture · '+plans.filter(([kind])=>w.built(kind)).length+'/4 réalisés';
+    $('archList').textContent=plans.map(([kind,plan])=>{
+      const sites=w.plots.slice(0,6).map((b,j)=>b?.kind===kind && w.designs[j]?.architecture?
+        'Terrain '+(j+1)+' · '+(w.designs[j].who?c:g).name+' · '+w.designs[j].architecture:'').filter(Boolean);
+      const ideas=[g,c].map((actor,i)=>{
+        const source=w.blueprintSource(kind,i);
+        return source && (!i||c.enabled)?actor.name+' · '+source:'';
+      }).filter(Boolean);
+      return w.recipes[kind][0]+' → '+plan.name+' · '+plan.benefit+'\n'+
+        (sites.length?sites.join('\n'):ideas.length?'Plan disponible · '+ideas.join(' / '):'À étudier · '+w.findings[plan.tech]+' niv. '+plan.level);
+    }).join('\n\n');
     $('islandCancel').hidden=!p;
     const archived=w.reserve.filter(Boolean).length;
     $('legacyPanel').hidden=!archived;
@@ -4853,7 +4884,7 @@ brain.importBrain(sauvegarde);</pre>
     $('islandRecycle').hidden=zone!==0||!plot;
     $('islandProject').textContent=plot?w.recipes[plot.kind][0]+' · niveau '+plot.level:'Terrain libre';
     const design=w.designs[islandSelected];
-    $('buildingDesign').textContent=(design?'Style '+w.styles[design.style]+' · Choix de '+(design.who?c:g).name+
+    $('buildingDesign').textContent=(design?.architecture?w.blueprints[plot.kind].name+' · '+design.architecture+'\n':'')+(design?'Style '+w.styles[design.style]+' · Choix de '+(design.who?c:g).name+
       (design.source?' · Lecture « '+design.source+' »':' · Expériences et usage du bâtiment'):'Style choisi au prochain chantier')+
       '\n'+[g,c].map((person,i)=>i&&!c.enabled?'':person.name+' préfère '+w.styles[w.designFor(plot?.kind||p?.kind||'home',i).style]).filter(Boolean).join(' · ');
     if(zone){

@@ -120,8 +120,16 @@ window.createIslandView=function(root,sites,regions){
     cone(x,y+.25*h,z,.21*h,.75*h,col,5,-1);
     cone(x,y+.25*h,z,.21*h,-.25*h,col,5,-.73);
   }
-  function house(x,z,kind,level){
+  function house(x,z,kind,level,architecture){
     if(kind==='garden'){
+      if(architecture){
+        for(const d of [-1,1])box(x+1.37*d,0,z,.14,2.05,.15,wood);
+        box(x,1.65,z,3.1,.32,1.1,wood);
+        for(let i=-2;i<=2;i++){
+          cone(x+i*.59,1.94,z,.42,.75,0x68c667);
+          cone(x+i*.59,1.65,z+.48,.18,-.65,0x2f9c65);
+        }
+      }
       box(x,0,z,3,.26,2.6,wood);
       for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++){
         cone(x+i,.25,z+j*.78,.44,.67,0x70bb56);
@@ -133,7 +141,18 @@ window.createIslandView=function(root,sites,regions){
     const tower=kind==='tower',h=tower?4.1:2.25+Math.min(level,6)*.1;
     const roof=tower?0x6d58ba:kind==='mill'?teal:0xdd5b40;
     box(x,0,z,3,h,2.8,0xeeb577);
-    cone(x,h,z,2.55,tower?2.4:1.55,roof,8);
+    if(architecture && tower){
+      oval(x,h,z,2.1,2.12,2.1,0x4677be);
+      box(x,h-.12,z,3.35,.22,3.35,amber);
+      for(let i=0;i<12;i++)gem(x+1.96*cos(i*tau/12),h+.7,z+1.96*sin(i*tau/12),.28);
+    }else cone(x,h,z,2.55,tower?2.4:1.55,roof,8);
+    if(architecture && kind==='home'){
+      for(const d of [-1,1]){
+        box(x,1.94,z+d*1.95,3.9,.18,1.25,0xb14c32);
+        box(x,0,z+d*1.95,3.9,.12,1.25,trim);
+        for(const dx of [-1.7,-.85,.85,1.7])box(x+dx,0,z+d*2.42,.14,2,.14,wood);
+      }
+    }
     for(const dir of [-1,1]){
       box(x,0,z+dir*1.41,.8,1.6,.09,0x513646);
       for(const dx of [-1,1]){
@@ -151,7 +170,12 @@ window.createIslandView=function(root,sites,regions){
       box(x,h-.22,z+d*1.42,3.2,.2,.15,wood);
     }
     if(tower)gem(x,h+1.8,z,1.3);
-    else box(x+.9,h,z+.45,.4,1.6,.48,steel);
+    else if(architecture && kind==='mill'){
+      for(const d of [-1,1]){
+        box(x+d*.85,h,z,.57,2.15,.57,steel);
+        box(x+d*.85,h+2,z,.72,.24,.72,trim);
+      }
+    }else box(x+.9,h,z+.45,.4,1.6,.48,steel);
   }
   // Les yeux et les oreilles restent visibles de biais pendant les déplacements.
   function friend(x,z,i,t,dir,job){
@@ -215,7 +239,7 @@ window.createIslandView=function(root,sites,regions){
     for(let j=0;j<6;j++){
       const [x,z]=place(j),p=w.plots[zone*6+j];
       if(Math.hypot(observer.x-x,observer.z-z)<2.25)continue;
-      if(p)house(x,z,p.kind,p.level);
+      if(p)house(x,z,p.kind,p.level,w.designs[zone*6+j]?.architecture);
       else if(w.project?.site===zone*6+j){
         box(x,0,z,3,.18,3,wood);
         for(const a of [-1,1])for(const b of [-1,1])box(x+a,.18,z+b,.16,1.8,.16,trim);
@@ -376,7 +400,7 @@ window.createIslandView=function(root,sites,regions){
       notice(b.x,b.z,peer.name+' · '+verbs[jobs[j].action]);
     }
     if(!a.inside){
-      for(let k=0;k<6;k++){const p=w.plots[a.zone*6+k];if(p)notice(...place(k),w.recipes[p.kind][0]+' niv. '+p.level,a.zone*6+k)}
+      for(let k=0;k<6;k++){const p=w.plots[a.zone*6+k];if(p)notice(...place(k),(w.designs[a.zone*6+k]?.architecture?w.blueprints[p.kind].name:w.recipes[p.kind][0])+' niv. '+p.level,a.zone*6+k)}
       notice(-15,1,'Bois');notice(15,1,'Cristal');
       if(w.rail.mines[a.zone])notice(-14,-5,'Mine');
       if(w.rail.end&&w.rail.end>=a.zone)notice(0,-11,'Quai');

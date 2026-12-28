@@ -7628,7 +7628,7 @@
       this.goal=islandActions.includes(o.goal)?o.goal:'';
       this.reason=clean(o.reason);
       this.events=Array.isArray(o.events)?o.events.slice(0,64).map(e=>({turn:count(e?.turn),text:clean(e?.text)})):[];
-      this.last=clean(o.last);
+      this.last=typeof o.last==='string'?o.last.slice(0,512):'';
       this.errors=islandActions.map((_,k)=>clamp(Number(o.errors?.[k])||0,0,2));
       this.samples=islandActions.map((_,k)=>count(o.samples?.[k]));
     }
@@ -7872,7 +7872,8 @@
       Object.defineProperty(this,'skipped',{value:new Set()});
       const readDesign=(p,d)=>{
         return p && [0,1,2].includes(d?.style) && [0,1].includes(d.who)
-          ? {style:d.style,who:d.who,source:typeof d.source==='string'?d.source.slice(0,120):''}:null;
+          ? {...(typeof d.architecture==='string' && d.architecture.trim()?{architecture:d.architecture.slice(0,140)}:{}),
+             style:d.style,who:d.who,source:typeof d.source==='string'?d.source.slice(0,120):''}:null;
       };
       this.designs=this.plots.map((p,i)=>readDesign(p,o.designs?.[i]));
       this.reserve=Array.from({length:42},(_,j)=>{
@@ -8050,7 +8051,11 @@
         const candidates=village.map((p,i)=>i).filter(i=>this.plots[i].level===min);
         const voters=[0,1].filter(i=>(i?c?.enabled!==false:!g.sleeping)&&this.experience.recent[i].length);
         const ranks=voters.map(i=>this.priorities(i));
-        const score=site=>ranks.reduce((sum,list)=>sum+list.find(x=>x.kind===this.plots[site].kind).score,0);
+        const score=site=>{
+          const kind=this.plots[site].kind;
+          const novelty=!this.built(kind)&&voters.some(i=>this.blueprintSource(kind,i)) ? .25 : 0;
+          return ranks.reduce((sum,list)=>sum+list.find(x=>x.kind===kind).score,novelty);
+        };
         const i=candidates.reduce((best,j)=>score(j)>score(best)?j:best);
         const kind=this.plots[i].kind;
         this.plan(i,kind);
@@ -8111,6 +8116,23 @@
       this.awaySince=left?now-left*5000:0;
       return {turns,left};
     }
+    get blueprints(){
+      return {
+        garden:{name:'Jardin suspendu',tech:0,level:1,topic:/irrigation|jardin vertical|hydroponie|permaculture/i,benefit:'Satiété +4 pts'},
+        home:{name:'Refuge à galerie',tech:1,level:1,topic:/isolation thermique|bioclimatique|maison en bois|chalet/i,benefit:'Repos +3 pts par tour'},
+        mill:{name:'Atelier à double cheminée',tech:2,level:1,topic:/métallurgie|forge|machine à vapeur|moulin à vent/i,benefit:'Collecte +1'},
+        tower:{name:'Planétarium',tech:2,level:2,topic:/astronomie|observatoire astronomique|planétarium/i,benefit:'Étude +1 pt'}
+      };
+    }
+    blueprintSource(kind,who){
+      const plan=this.blueprints[kind];
+      const article=this.library.find(r=>r.who===who && plan.topic.test(r.title));
+      if(article)return 'Lecture « '+article.title+' »';
+      return this.tech[plan.tech]>=plan.level?this.findings[plan.tech]+' niv. '+this.tech[plan.tech]:'';
+    }
+    built(kind){
+      return this.designs.slice(0,6).some((d,i)=>d?.architecture && this.plots[i]?.kind===kind);
+    }
     get styles(){return ['Végétal','Chalet','Solaire'];}
     inspiration(title){
       const t=String(title).toLowerCase();
@@ -8135,7 +8157,8 @@
       if(book)scores[this.inspiration(book.title)]+=.55;
       const style=scores.indexOf(Math.max(...scores));
       const source=book && this.inspiration(book.title)===style?book.title:'';
-      return {style,who,source};
+      const architecture=this.blueprintSource(kind,who);
+      return {style,who,source,...(architecture?{architecture}:{})};
     }
     researchPlan(who){
       const topics={garden:['Jardin vertical','Permaculture','Irrigation'],
@@ -8269,12 +8292,12 @@
     hunger(i,g) { return i ? this.novaHunger : g.hunger; }
     // Ne jamais confondre une visite et une construction sur la même case.
     // Les bonus biologiques ralentissent pour préserver le cycle faim/repos.
-    get restBonus(){return .035*Math.min(3,this.tech[1])+.18*(1-1/(1+Math.max(0,this.tech[1]-3)/8));}
+    get restBonus(){return (this.built('home') ? .03 : 0)+.035*Math.min(3,this.tech[1])+.18*(1-1/(1+Math.max(0,this.tech[1]-3)/8));}
     get mealBonus(){
       const extra=Math.max(0,this.tech[0]-4)+Math.max(0,this.level('garden')-3);
-      return .12*extra/(extra+10);
+      return (this.built('garden') ? .04 : 0)+.12*extra/(extra+10);
     }
-    get toolBonus(){return Math.min(3,this.tech[2])+Math.floor(Math.sqrt(Math.max(0,this.tech[2]-3)));}
+    get toolBonus(){return Number(this.built('mill'))+Math.min(3,this.tech[2])+Math.floor(Math.sqrt(Math.max(0,this.tech[2]-3)));}
     cancelPlan(){
       this.clearPending();
       this.project=null;
@@ -8853,7 +8876,7 @@
       const k=options.sort((a,b)=>score(b)-score(a))[0];
       this.nextStudy[i]=this.turn+4;
       this.visits[i]++;
-      this.research[k]+=1+this.plots[site].level;
+      this.research[k]+=1+this.plots[site].level+Number(this.built('tower'));
       const required=4+2*this.tech[k];
       const topic=this.findings[k];
       if(this.research[k]<required) return topic+' '+this.research[k]+'/'+required;
@@ -8959,7 +8982,12 @@
         const level=(this.plots[site]?.level||0)+1;
         const builders=[0,1].filter(i=>jobs[i].action==='build');
         const who=builders[(site+level-1)%builders.length];
-        this.designs[site]=this.designFor(kind,who);
+        const design=this.designFor(kind,who);
+        // Conserver le plan du premier architecte lors des rénovations.
+        const prior=this.designs[site];
+        this.designs[site]=prior?.architecture?prior:design;
+        if(!prior?.architecture && design.architecture)
+          notes.push((who?c:g).name+' · '+this.blueprints[kind].name+' · '+design.architecture);
         this.plots[site]={kind,level};
         notes.push(workers.join(' + ')+' · '+this.recipes[kind][0]+' niv. '+level+' · '+this.styles[this.designs[site].style]);
         const a=planning.active;
