@@ -81,6 +81,16 @@
   });
 
   const versions = {
+    "v1.70.0": "Société des Grimlis : échanges entre voisins, apprentissage parental, choix d’un métier et participation aux chantiers.",
+    "v1.69.0": "Héritage neuronal : chaque Grimli hérite de préférences et apprend avec son propre réseau de décision.",
+    "v1.68.0": "Naissance des Grimlis : ponte autonome dans les régions équipées, incubation de 36 tours et croissance des petits.",
+    "v1.67.0": "Train planétaire : prolongement des rails au-delà des mines et fermeture de la boucle entre Aurore et le Village.",
+    "v1.66.0": "Évolution neuronale : spécialisation des connexions selon les besoins, les ressources et les chantiers, avec carte de jour et de nuit.",
+    "v1.65.0": "Langage neuronal évolutif : associations entre deux signes successifs et ajustement des réponses selon leurs résultats.",
+    "v1.64.0": "Adaptation cognitive : apprentissage des saisons, réserve commune et bâtiments adaptés au climat local.",
+    "v1.63.0": "Planète vivante : quatre saisons, météo régionale, végétation, neige et pollinisation dans les huit régions.",
+    "v1.62.0": "Architecture créative : ponts-jardins, immeubles, monuments-ateliers et laboratoires. Les plans et leurs résultats sont consultables sur leur ordinateur.",
+    "v1.61.0": "Planification sur trois jours : les compagnons proposent des priorités selon les besoins et comparent leurs prévisions aux résultats.",
     "v1.60.0": "Du globe au sol, survolez un terrain en 3D, réglez la hauteur et tournez autour du bâtiment avant de remonter en orbite.",
     "v1.59.1": "Le globe prend en charge le zoom à deux doigts de 100 à 400 %.",
     "v1.59.0": "Planète Nova réunit les huit cartes sur un globe tactile.",
