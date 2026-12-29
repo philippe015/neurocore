@@ -1,0 +1,22 @@
+  <details class="card" id="world3dPanel" style="margin:12px 0;padding:12px">
+    <summary style="color:#8bf7d8;font-weight:700">Planète Nova · Explorateur 3D</summary>
+    <div class="row" style="gap:8px;align-items:center;flex-wrap:wrap;margin:12px 0">
+      <label>Région <select id="world3dRegion"></select></label>
+      <button class="btn btn-sm" type="button" id="world3dOrbit">Orbite globale</button>
+      <button class="btn btn-sm btn-primary" type="button" id="world3dFocus">Approcher le village</button>
+      <label>Zoom <input id="world3dZoom" type="range" min="0" max="100" value="0" aria-label="Zoom de la planète"></label>
+      <button class="btn btn-sm" type="button" id="world3dLabels" aria-pressed="true">Masquer les repères</button>
+      <button class="btn btn-sm" type="button" id="world3dFull">Plein écran</button>
+    </div>
+    <div id="world3dViewport" style="position:relative;overflow:hidden;border:1px solid #34536b;border-radius:12px;background:#061528">
+      <canvas id="world3dCanvas" tabindex="0" aria-label="Planète 3D. Faire glisser pour tourner, molette pour zoomer ou utiliser les flèches et plus et moins." style="display:block;width:100%;height:clamp(330px,48vw,640px);touch-action:none;cursor:grab;background:#061528"></canvas>
+      <div id="world3dOverlay" style="position:absolute;inset:0;pointer-events:none;overflow:hidden" aria-hidden="true"></div>
+      <div id="world3dHud" style="position:absolute;top:10px;left:10px;max-width:85%;background:#081528d9;border:1px solid #35566c;border-radius:8px;padding:8px;color:#d9f5fa;pointer-events:none;font-size:12px"></div>
+    </div>
+    <div class="row" style="gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px">
+      <label>Terrain <select id="world3dSite"></select></label>
+      <button class="btn btn-sm" type="button" id="world3dMap">Ouvrir la carte de ce terrain</button>
+      <span id="world3dSelection" class="hint"></span>
+    </div>
+    <p class="hint" id="world3dStatus" role="status">Glisser pour tourner · molette pour zoomer · sélectionner un terrain pour retrouver la carte originale.</p>
+  </details>

@@ -11,6 +11,7 @@ for (const file of files) fs.copyFileSync(path.join(src,file),path.join(dst,file
 fs.copyFileSync(path.join(__dirname,'desktop-clock.js'),path.join(dst,'desktop-clock.js'));
 fs.copyFileSync(path.join(__dirname,'local-ai-ui.js'),path.join(dst,'local-ai-ui.js'));
 fs.copyFileSync(path.join(__dirname,'cognition-ui.js'),path.join(dst,'cognition-ui.js'));
+for(const file of ['world3d.js','world3d-ui.js'])fs.copyFileSync(path.join(__dirname,file),path.join(dst,file));
 let html = fs.readFileSync(path.join(dst,'index.html'),'utf8');
 if (!html.includes('v1.70.0') || !html.includes('villageTrades')) throw Error('Source NeuroCore inattendue');
 // Git Windows peut extraire les fichiers en CRLF ; les motifs sont définis en LF.
@@ -167,7 +168,7 @@ const enginePatches=[
     "label: 'Disque Windows',"
   ]
 ];
-html=patch(html,htmlPatches).replaceAll('v1.70.0','v1.73.0');
+html=patch(html,htmlPatches).replaceAll('v1.70.0','v1.74.0');
 html=patch(html,[
   ['  <!-- Onglets fonctionnels -->',fs.readFileSync(path.join(__dirname,'local-ai-panel.html'),'utf8')+'\n  <!-- Onglets fonctionnels -->'],
   ['<script src="desktop-clock.js"></script>','<script src="desktop-clock.js"></script>\n<script src="local-ai-ui.js"></script>'],
@@ -189,6 +190,16 @@ html=patch(html,[
   ['  <!-- Onglets fonctionnels -->',fs.readFileSync(path.join(__dirname,'cognition-panel.html'),'utf8')+'\n  <!-- Onglets fonctionnels -->'],
   ['<script src="local-ai-ui.js"></script>','<script src="local-ai-ui.js"></script>\n<script src="cognition-ui.js"></script>'],
   ['  window.NeuroCoreLocalAIUI.mount({','  window.NeuroCoreCognitionUI.mount(()=>engine,()=>scheduleAutoSave());\n  window.NeuroCoreLocalAIUI.mount({']
+]);
+html=patch(html,[
+  ['  <!-- Onglets fonctionnels -->',fs.readFileSync(path.join(__dirname,'world3d-panel.html'),'utf8')+'\n  <!-- Onglets fonctionnels -->'],
+  ['<script src="cognition-ui.js"></script>','<script src="cognition-ui.js"></script>\n<script src="world3d.js"></script>\n<script src="world3d-ui.js"></script>'],
+  ['  window.NeuroCoreCognitionUI.mount(()=>engine,()=>scheduleAutoSave());',`  window.NeuroCoreCognitionUI.mount(()=>engine,()=>scheduleAutoSave());
+  window.NeuroCoreWorld3DUI.mount({getEngine:()=>engine,names:regions,isHidden:desktopIsHidden,openMap:i=>{
+    if(!desktopReady){toast('Restauration en cours');return;}
+    if(!$('islandPanel').open)$('openIsland').click();
+    if($('islandPanel').open)pickSite(i);
+  }});`]
 ]);
 fs.writeFileSync(path.join(dst,'index.html'),html);
 const enginePath=path.join(dst,'neurocore.js');
@@ -215,5 +226,5 @@ const cognitionPatches=[
   ['      if(job.prediction)this.checkResult(turn,job.prediction,reward);','      if(job.prediction)this.checkResult(turn,job.prediction,reward);\n      if(job.contextForecast)this.cognition.observe(turn,job.contextForecast,reward);']
 ];
 fs.writeFileSync(enginePath,patch(patch(fs.readFileSync(enginePath,'utf8'),enginePatches),cognitionPatches));
-console.log('NeuroCore Windows 1.73.0 : mémoire contextuelle, IA locale, autonomie et sauvegardes.');
+console.log('NeuroCore Windows 1.74.0 : planète WebGL 3D, mémoire contextuelle, IA locale et autonomie.');
 

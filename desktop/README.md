@@ -1,9 +1,9 @@
-# NeuroCore Windows v1.73.0
+# NeuroCore Windows v1.74.0
 
 Version portable Windows 10/11 x64, basée directement sur les quatre fichiers de `www/` utilisés par l’application Android. Le moteur Android 1.70.0 reste inchangé ; le moteur Windows ajoute des champs cognitifs facultatifs compatibles avec les anciennes sauvegardes. Adaptations Windows : synthèse vocale, autonomie, sauvegardes et dialogue IA en option.
 
 ## Lancement
-Après compilation, ouvrir `NeuroCore-1.73.0-Windows-x64.exe`. Pas d'installation ni de compte. Le moteur et l'interface fonctionnent hors ligne ; la recherche Web nécessite Internet. F11 bascule le plein écran. Une seule instance du programme est autorisée.
+Après compilation, ouvrir `NeuroCore-1.74.0-Windows-x64.exe`. Pas d'installation ni de compte. Le moteur et l'interface fonctionnent hors ligne ; la recherche Web nécessite Internet. F11 bascule le plein écran. Une seule instance du programme est autorisée.
 
 Les sauvegardes automatiques sont dans `%APPDATA%\NeuroCore` (ne pas supprimer ce dossier). Pour transférer une partie Android, exporter le cerveau JSON dans Android, puis importer ce fichier dans NeuroCore Windows. Faire une sauvegarde avant toute mise à jour. La caméra, le microphone, la reconnaissance vocale et les voix dépendent de leur disponibilité dans Electron/Windows. L’EXE n’est pas signé ; Windows peut afficher SmartScreen. Ne télécharger que depuis la release officielle et vérifier SHA-256.
 
@@ -32,3 +32,6 @@ Seule la boucle locale 127.0.0.1 est autorisée pour cette fonction, sans redire
 
 ## Évolution cognitive Windows
 Chaque profil apprend à comparer ses prévisions existantes avec les résultats d’expériences proches (faim, fatigue, jour/nuit, état du chantier et maturité des fruits). Jusqu’aux 128 derniers épisodes sont examinés. Au moins quatre exemples proches sont nécessaires, puis cinq comparaisons avant d’accorder un poids à la mémoire contextuelle. Ce poids (0 à 60 %) dépend de l’erreur observée et peut diminuer. L’influence sur les courants du réseau est limitée à ±0,045 et réservée aux situations non urgentes (faim inférieure à 45 %, énergie supérieure à 50 %, plusieurs choix, hors repas/repos). Les deux profils possèdent leurs propres statistiques, conservées dans la sauvegarde ; le panneau affiche les estimations, résultats et écarts. L’option peut être désactivée. Ce mécanisme ne dépend pas du modèle de dialogue IA local et ne constitue pas une preuve de conscience. Android ignore ces nouveaux champs lors d’un import ; son réexport ne conservera pas les données propres à cette extension Windows.
+
+## Planète interactive 3D
+Ouvrir « Planète Nova · Explorateur 3D ». Le globe WebGL utilise une géométrie procédurale originale (sans modèles externes) et les huit régions, 48 terrains, constructions, météo, reliefs, voies ferrées, train, œufs et habitants du monde existant. Glisser pour tourner, molette ou curseur pour zoomer, choisir une région et « Approcher le village ». Les touches fléchées et +/− fonctionnent lorsque le canevas a le focus. Le sélecteur de terrain et le bouton carte ouvrent l’interface classique. Le globe ne modifie pas le moteur ni les sauvegardes ; les positions sont représentées à chaque tour, sans animation physique du train. Le rendu ne travaille que lorsque le panneau est ouvert et la fenêtre visible. WebGL dépend du pilote graphique ; si indisponible, utiliser la carte classique.

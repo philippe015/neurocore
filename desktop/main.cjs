@@ -10,6 +10,7 @@ const localAI=new LocalAI();
 const origin = 'neurocore://app';
 const indexURL = origin + '/index.html';
 const smoke = process.argv.includes('--smoke-test');
+if(smoke){app.commandLine.appendSwitch('use-angle','swiftshader');app.commandLine.appendSwitch('enable-unsafe-swiftshader');}
 const report = process.argv.find(a => a.startsWith('--smoke-report='))?.slice('--smoke-report='.length);
 const types = new Map([
   ['/index.html', 'text/html; charset=utf-8'],
@@ -18,7 +19,9 @@ const types = new Map([
   ['/planet.js', 'text/javascript; charset=utf-8'],
   ['/desktop-clock.js', 'text/javascript; charset=utf-8'],
   ['/local-ai-ui.js', 'text/javascript; charset=utf-8'],
-  ['/cognition-ui.js', 'text/javascript; charset=utf-8']
+  ['/cognition-ui.js', 'text/javascript; charset=utf-8'],
+  ['/world3d.js', 'text/javascript; charset=utf-8'],
+  ['/world3d-ui.js', 'text/javascript; charset=utf-8']
 ]);
 protocol.registerSchemesAsPrivileged([{ scheme: 'neurocore', privileges: {
   standard: true, secure: true, supportFetchAPI: true, corsEnabled: true
@@ -122,7 +125,7 @@ async function createWindow() {
     wc === win?.webContents && permission === 'media' &&
     isAppURL(requestingOrigin) && isAppURL(wc.getURL()));
   win = new BrowserWindow({
-    title: 'NeuroCore v1.73.0 — Évolution cognitive',
+    title: 'NeuroCore v1.74.0 — Planète interactive 3D',
     width: 1280, height: 900, minWidth: 560, minHeight: 480,
     backgroundColor: '#080c14', show: false, autoHideMenuBar: true,
     webPreferences: {
@@ -169,6 +172,7 @@ async function createWindow() {
       const port=mock.address().port;
       aiReport=await win.webContents.executeJavaScript(`(async()=>{const a=window.neurocoreLocalAI;if(!a||!document.getElementById('localAIPanel'))throw Error('Interface IA absente');const models=await a.models({port:${port}});if(!models.models.includes('neurocore-test'))throw Error('Catalogue IA absent');const replies=[];for(const speaker of ['gizmo','nova']){const r=await a.chat({port:${port},model:'neurocore-test',speaker,prompt:'Bonjour',tokens:64,context:{turn:42}});replies.push(r.reply);}if(replies.join('|')!=='Bonjour de Gizmo|Bonjour de Nova')throw Error('Dialogue IA incorrect');return {models:models.models,replies};})()`);
     }finally{mock.closeAllConnections();await new Promise(resolve=>mock.close(resolve));}
+    const globeReport=await win.webContents.executeJavaScript(`(()=>{const lib=window.NeuroCoreWorld3D,e=window.__neurocoreEngine,panel=document.getElementById('world3dPanel');if(!lib||!panel||!e)throw Error('Explorateur 3D absent');const m=lib.mesh(e.island,e.companion.enabled);if(m.counts.sites!==48||m.vertices.length<10000||!m.vertices.every(Number.isFinite))throw Error('Géométrie 3D incorrecte');const canvas=document.createElement('canvas');canvas.width=320;canvas.height=240;let rendered=false;try{const renderer=lib.create(canvas);renderer.setWorld(e.island,e.companion.enabled);renderer.render(lib.camera(0,0,0,4/3));const gl=canvas.getContext('webgl'),pixel=new Uint8Array(4);gl.readPixels(160,120,1,1,gl.RGBA,gl.UNSIGNED_BYTE,pixel);if(gl.getError()!==gl.NO_ERROR||pixel[2]<30||pixel[1]<20)throw Error('Rendu 3D vide ou invalide');rendered=true;}catch(error){if(!String(error.message).includes('WebGL indisponible'))throw error;}return {vertices:m.vertices.length/6,sites:m.counts.sites,rendered,fallback:!rendered};})()`);
     const voiceReport = await win.webContents.executeJavaScript("(async()=>{if(!window.neurocoreWindowsVoice)throw Error('Bridge vocal absent');const r=await window.neurocoreWindowsVoice.getVoices();if(!Array.isArray(r.voices))throw Error('Catalogue SAPI invalide');return r.voices.map(v=>({name:v.name,lang:v.lang,gender:v.gender}));})()");
     if (!voiceReport.length) throw Error('Aucune voix native Windows pour le test');
     const probes = [await voices.probe('gremlin'),await voices.probe('nova')];
@@ -177,7 +181,7 @@ async function createWindow() {
       "(function(){ const e=window.__neurocoreEngine;" +
       "if(!e||!window.NeuroCore||!e.island||typeof e.island.society!=='function')throw Error('Moteur non initialisé');" +
       "if(!document.getElementById('cognitionPanel')||!e.island.profiles.every(p=>p.cognition.cells.length===16))throw Error('Cognition contextuelle absente');" +
-      "if(!document.title.includes('1.73.0')||!document.getElementById('villageTrades')||!document.getElementById('nursery'))throw Error('Interface Grimlis absente');" +
+      "if(!document.title.includes('1.74.0')||!document.getElementById('villageTrades')||!document.getElementById('nursery'))throw Error('Interface Grimlis absente');" +
       "const saved=e.exportBrain(); const copy=new window.NeuroCore.NeuroCoreEngine({seed:2026}); copy.importBrain(saved);" +
       "if(JSON.stringify(copy.island.population())!==JSON.stringify(e.island.population()))throw Error('Restauration incohérente');" +
       "localStorage.setItem('desktop-smoke','ok'); return {title:document.title,origin:location.origin,population:e.island.population()};})()");
@@ -186,7 +190,7 @@ async function createWindow() {
     const restored = await win.webContents.executeJavaScript(
       "localStorage.getItem('desktop-smoke')==='ok' && !!window.__neurocoreEngine");
     if (!restored) throw Error('Le stockage local ne survit pas au rechargement');
-    finishSmoke({ok:true, state, restored, voiceReport, probes, autonomy, aiReport});
+    finishSmoke({ok:true, state, restored, voiceReport, probes, autonomy, aiReport, globeReport});
     return;
   }
   win.show();
