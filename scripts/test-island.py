@@ -128,6 +128,13 @@ with sync_playwright() as pw:
  assert p.locator('#islandChoices button:visible').count()==1
  assert p.is_visible('#islandRecycle')
  assert 'Aurore 6/6' in p.inner_text('#zoneInfo')
+ p.click('#climateNow')
+ assert p.locator('#climateList button').count()==8
+ assert 'Aurore' in p.inner_text('#biomeStats')
+ p.locator('#climateList button').nth(5).click()
+ assert 'Dunes' in p.inner_text('#biomeStats')
+ assert p.input_value('#islandSelect')=='30'
+ p.click('#climateNow')
  for sector in range(1,8):
   p.select_option('#islandSelect',str(sector*6))
   assert 'niveau' in p.inner_text('#islandProject')

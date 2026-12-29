@@ -111,10 +111,10 @@ window.createIslandView=function(root,sites,regions){
       tri([x,y,z],pt(j*tau/12),pt((j+1)*tau/12),observer.inside?0x553733:0x346956,1);
     }
   }
-  function pine(x,z,h){
+  function pine(x,z,h,leaf=0x32a485){
     box(x,0,z,.23,h*.51,.23,wood);
     cone(x,h*.2,z,h*.28,h*.58,0x16685d);
-    cone(x,h*.45,z,h*.22,h*.55,0x32a485);
+    cone(x,h*.45,z,h*.22,h*.55,leaf);
   }
   function gem(x,y,z,h,col=0x73fff2){
     cone(x,y+.25*h,z,.21*h,.75*h,col,5,-1);
@@ -241,7 +241,9 @@ window.createIslandView=function(root,sites,regions){
     }
   }
   function terrain(zone,t,train){
-    const earth=[0x54af85,0x268567,0x5abab3,0x768997,0x4a9f79,0xe7b976,0x86859f,0x438d93][zone];
+    const local=w.climate(zone),snow=local.snow>=15,dry=local.green<32;
+    const leaf=snow?0xe7f9ff:dry?0xcf9d51:local.season==='Automne'?0xe47e35:0x32a485;
+    const earth=snow?0xd4e7ef:dry?0xd8ad68:[0x54af85,0x268567,0x5abab3,0x768997,0x4a9f79,0xe7b976,0x86859f,0x438d93][zone];
     box(0,train?-.65:-.3,0,120,.29,120,earth);
     for(let j=0;j<26;j++){
       const a=tau*j/26,h=6+(j*17%13)+(zone===3?6:0),x=42*sin(a),z=42*cos(a);
@@ -252,13 +254,25 @@ window.createIslandView=function(root,sites,regions){
       const a=tau*j/48,r=22+j*11%13;
       const x=r*sin(a),z=r*cos(a);
       if(zone===5)cone(x,0,z,4,1+j%4,0xf1b969);
-      else pine(x,z,3+j%6);
+      else pine(x,z,3+j%6,leaf);
     }
     for(let k=0;k<9;k++){
       const x=((k*17+t*.36)%70)-35,z=k%2?27:-32;
       for(let l=-1;l<=1;l++)oval(x+3*l,9+k%4, z,4,1.6-.6*Math.abs(l),2.3,0xe3eefb,1,8,4);
     }
     if(train)return;
+    if(local.weather==='Pluie'||local.weather==='Neige'){
+      const rain=local.weather==='Pluie';
+      for(let j=0;j<125;j++){
+        const x=observer.x+((j*7.33+t*.8)%26)-13,z=observer.z+(j*13.39%26)-13;
+        const y=12-((j*3.59+t*(rain?10:2))%12);
+        box(x,y,z,rain?.018:.065,rain?.36:.065,.04,rain?0x96d8ff:0xffffff);
+      }
+    }
+    if(local.flowers)for(let j=0;j<local.green/2;j++){
+      const x=12*sin(j*13),z=10*cos(j*37);
+      cone(x,.02,z,.14,.27,j%2?0xffcc88:0xff9aba,4);
+    }
     if(zone===2||zone===4)box(-14,.012,0,5,.019,33,0x379fce);
     for(let j=0;j<65;j++){
       const x=(j*37%43)-21,z=(j*j*13%37)-18;
@@ -273,11 +287,11 @@ window.createIslandView=function(root,sites,regions){
       else if(w.project?.site===zone*6+j){
         box(x,0,z,3,.18,3,wood);
         for(const a of [-1,1])for(const b of [-1,1])box(x+a,.18,z+b,.16,1.8,.16,trim);
-      }else if(zone===1||zone===7)pine(x,z,3.5);
+      }else if(zone===1||zone===7)pine(x,z,3.5,leaf);
       else if(zone===3||zone===6)cone(x,0,z,1.6,2.1,0x66798e);
       else box(x,0,z,2.6,.11,2.6,0x89c992);
     }
-    for(let j=-1;j<=1;j++){pine(-15+j,1+j*.95,5-j);gem(15+j*.8,j===0?0:.05,1+j,3.1-Math.abs(j),j?0xb59dff:0x5bfaff)}
+    for(let j=-1;j<=1;j++){pine(-15+j,1+j*.95,5-j,leaf);gem(15+j*.8,j===0?0:.05,1+j,3.1-Math.abs(j),j?0xb59dff:0x5bfaff)}
     for(let k=0;k<6;k++){
       const x=(k%3-1)*9,z=k<3?-2:2;
       if(Math.hypot(x-observer.x,z-observer.z)<1.2)continue;
@@ -338,7 +352,7 @@ window.createIslandView=function(root,sites,regions){
       }
     }
     if(train)for(let j=-3;j<=3;j++)box(j,.003,0,.04,.008,9,0x5e302c);
-    if(train)for(let i=0;i<18;i++)pine(((i*4+fraction*36*w.trainDirection()+72)%36)-18,i%2?10:-10,3+i%5);
+    if(train)for(let i=0;i<18;i++)pine(((i*4+fraction*36*w.trainDirection()+72)%36)-18,i%2?10:-10,3+i%5,leaf);
     else if(mine)for(let j=-2;j<=2;j++)box(j*1.5,0,4,.35,3.5,.3,wood);
     else{box(0,0,3,2,.94,.95,wood);box(0,.94,3,2.2,.1,1.07,trim);gem(0,1.04,3,.7)}
     if(!mine){
@@ -441,7 +455,7 @@ window.createIslandView=function(root,sites,regions){
     const location=train?regions[w.rail.station]+' → '+regions[a.ticket.to]:regions[a.zone];
     const action=a.ticket?(train?'En train':a.ticket.from!==undefined?'Vers la gare':'Au quai'):verbs[job.action];
     const set=(id,v)=>{if($(id).textContent!==v)$(id).textContent=v};
-    set('eyeTitle',me.name+' · '+location+(a.inside?' · '+roomName[a.inside]:'')+' · '+(night?'Nuit':'Jour'));
+    set('eyeTitle',me.name+' · '+location+(a.inside?' · '+roomName[a.inside]:'')+' · '+(night?'Nuit':'Jour')+' · '+w.climate(a.zone).weather+' '+w.climate(a.zone).temp+' °C');
     set('eyeAction',action+(focus?'  /  En face · '+focus:''));
     if($('eyeMind').checked){
       const mind=w.minds[i],last=mind.memory[mind.memory.length-1];

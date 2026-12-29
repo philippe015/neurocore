@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover">
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 64 64%27%3E%3Crect width=%2764%27 height=%2764%27 rx=%2714%27 fill=%27%230b0f14%27/%3E%3Crect x=%273%27 y=%273%27 width=%2758%27 height=%2758%27 rx=%2712%27 fill=%27none%27 stroke=%27%2338bdf8%27 stroke-width=%274%27/%3E%3Ctext x=%2732%27 y=%2741%27 font-family=%27monospace%27 font-size=%2724%27 font-weight=%27bold%27 fill=%27%2338bdf8%27 text-anchor=%27middle%27%3ENC%3C/text%3E%3C/svg%3E">
-<title>NeuroCore v1.62.0 — Banc d'auto-apprentissage SNN</title>
+<title>NeuroCore v1.63.0 — Banc d'auto-apprentissage SNN</title>
 <style>
   :root {
     --bg: #0b0f14;
@@ -1174,7 +1174,7 @@
 #islandPanel button,#islandPanel select{cursor:pointer;min-height:40px;border-radius:10px;padding:7px 10px;background:#172b44;color:#e0f2fe;font:inherit;border:1px solid #305778;max-width:100%;width:auto}
 #islandPanel button[hidden]{display:none}
 #islandMap{width:100%;height:auto;display:block;border-radius:14px;margin:6px 0;cursor:pointer;touch-action:pan-y pinch-zoom}
-#islandPanel.throughEyes :is(#islandMap,#zoneInfo,#zoneControls){display:none}
+#islandPanel.throughEyes :is(#climatePanel,#islandMap,#zoneInfo,#zoneControls){display:none}
 #eyeWrap{position:relative;overflow:hidden;border-radius:14px;margin:6px 0;background:#101b30}
 #eyeCanvas{display:block;width:100%;height:auto;touch-action:none;cursor:grab}
 #eyeTitle,#eyeAction{position:absolute;left:6px;right:6px;text-align:center;color:#fff;font:600 13px/1.4 system-ui;pointer-events:none;text-shadow:0 1px 3px #000;background:#061428bf;border-radius:9px;padding:5px}
@@ -1183,7 +1183,7 @@
 #viewRow{display:flex;align-items:center;gap:4px}
 #viewRow #eyeButtons{flex:1;min-width:0}
 #islandPanel #planetSwitch{padding:4px;color:#88ffe1;border-color:#398f92;font-size:13px}
-#islandPanel.onPlanet :is(#islandMap,#zoneControls,#zoneInfo){display:none}
+#islandPanel.onPlanet :is(#climatePanel,#islandMap,#zoneControls,#zoneInfo){display:none}
 #planetView{border:1px solid #2a6478;border-radius:14px;overflow:hidden;background:#081729;margin-bottom:8px}
 #planetCanvas{display:block;width:100%;height:auto;touch-action:none;cursor:grab}
 #islandPanel #planetZoom{margin:6px 0}
@@ -1301,8 +1301,8 @@
       <div class="brand">
         <div class="brand-mark">NC</div>
         <div>
-          <h1>NeuroCore <span class="badge accent">SNN v1.62.0</span></h1>
-          <div class="brand-sub">SNN v1.62.0 · Architecture créative</div>
+          <h1>NeuroCore <span class="badge accent">SNN v1.63.0</span></h1>
+          <div class="brand-sub">SNN v1.63.0 · Planète vivante</div>
         </div>
       </div>
       <div class="actions">
@@ -1451,6 +1451,12 @@
                 <button type="button" id="zoneName" aria-label="Changer le niveau de zoom">Carte</button>
                 <button type="button" id="zoneNext" aria-label="Secteur suivant">▶</button>
               </div>
+              <details id="climatePanel" style="border:1px solid #34747b;background:#082237;border-radius:12px;padding:10px;margin-bottom:8px">
+                <summary id="climateNow" style="color:#a7fce0">Planète vivante</summary>
+                <div id="biomeStats" style="white-space:pre-line;line-height:1.6"></div>
+                <small>Chaque saison dure quatre jours. Pluie et fonte des neiges alimentent le sol. Les jardins favorisent la végétation, les mines la réduisent. En journée, les pollinisateurs peuvent ajouter une portion par récolte si le garde-manger a de la place.</small>
+                <div id="climateList" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;margin-top:8px"></div>
+              </details>
               <div id="zoneInfo"></div>
               <details id="railPanel">
                 <summary>Expéditions · Mines et train</summary>
@@ -4190,6 +4196,8 @@ brain.importBrain(sauvegarde);</pre>
     if(w.rail.mines[z])info.push('Mine niv. '+w.rail.mines[z]);
     if(w.project)info.push('Chantier · '+regions[Math.floor(w.project.site/6)]+' nº '+(w.project.site+1));
     $('planetTotal').textContent=w.plots.filter(Boolean).length+' / 48 bâtiments';
+    const local=w.climate(z);
+    info.unshift(regions[z]+' · '+local.season+' · '+local.icon+' '+local.weather+' '+local.temp+' °C · Végétation '+local.green+' %');
     $('planetReport').textContent=info.join('  /  ');
     planetButtons.forEach((b,j)=>{
       const i=z*6+j,p=w.plots[i],d=w.designs[i],building=w.project?.site===i;
@@ -4471,6 +4479,8 @@ brain.importBrain(sauvegarde);</pre>
       }
       return;
     }
+    const local=w.climate(zone);
+    const snowy=local.snow>=15,autumn=local.season==='Automne',dry=local.green<32;
     const phase=(w.turn%36)/36;
     const dark=phase>=0.65;
     const sky=ctx.createLinearGradient(0,0,0,470);
@@ -4500,6 +4510,7 @@ brain.importBrain(sauvegarde);</pre>
     }
     poly(dark?'#154154':'#20665f',...edge.flat());
     poly(terrainColors[zone],...edge.flatMap(([x,y])=>[300+(x-300)*.94,240+(y-240)*.94]));
+    if(snowy||dry||autumn)poly(snowy?'#e1f6ffe0':dry?'#e19d4b99':'#e6853644',...edge.flat());
     if(dark)poly('#07163465',...edge.flat());
     if(zone===2||zone===5)for(let i=0;i<3;i++)oval(300,387-i*4,87-i*6,16-i*2,['#edcf92','#80e6ce','#269cb5'][i]);
     if(zone===4)for(let i=0;i<95;i++)oval(242+21*sin(i*.08),110+i*2.85,10,5,'#57dff2');
@@ -4525,7 +4536,7 @@ brain.importBrain(sauvegarde);</pre>
       line(x,y,x,y-h*.5,'#553e4a',h*.09);
       for(let i=0;i<3;i++){
         const a=h*(.35-.055*i),b=y-h*(.16+.2*i);
-        poly(['#114954','#147061','#2bb88b'][i],x-a,b,x,b-h*.5,x+a,b);
+        poly((snowy?['#5984a3','#96c7db','#edffff']:autumn?['#8e4438','#d26a32','#ffa940']:dry?['#73663c','#b28a38','#dfbd62']:['#114954','#147061','#2bb88b'])[i],x-a,b,x,b-h*.5,x+a,b);
         poly('#86f5b477',x-a,b,x,b-h*.5,x-3,b-h*.09);
       }
     }
@@ -4587,7 +4598,16 @@ brain.importBrain(sauvegarde);</pre>
       }
       drawPlot(i,x,y,1);
     }
-    for(let i=0;i<20;i++)oval(300+sin(i*7+t*.15)*248,242+sin(i*8+t*.4)*131,2,2,'#feffac');
+    if(local.flowers)for(let i=0;i<local.green/3;i++){
+      const x=300+sin(i*24)*225,y=249+sin(i*13)*105;
+      oval(x,y,3,2,i%2?'#ff9fc6':'#fff4bb');
+    }
+    for(let i=0;i<local.pollinators;i++){
+      const x=300+sin(i*13+t*.5)*213,y=225+sin(i*8+t*.9)*119;
+      for(const d of [-1,1])oval(x+d*3,y-2,2+1.6*sin(t*12+i),3,'#fffada');
+      oval(x,y,3,2,'#ffb32a');
+    }
+    if(dark)for(let i=0;i<local.green/5;i++)oval(300+sin(i*7+t*.15)*248,242+sin(i*8+t*.4)*131,2,2,'#feffac');
     const rail=w.rail;
     if(rail.mines[zone]){
       ctx.save();ctx.translate(85,352);
@@ -4672,6 +4692,14 @@ brain.importBrain(sauvegarde);</pre>
       return [a[0]+(b[0]-a[0])*q+(i?25:-25),a[1]+(b[1]-a[1])*q+19-10*sin(r*Math.PI)];
     });
     drawPair(ctx,points);
+    if(local.weather==='Pluie'||local.weather==='Neige'||local.weather==='Vent'){
+      const rain=local.weather==='Pluie',wind=local.weather==='Vent';
+      for(let j=0;j<(wind?15:80);j++){
+        const x=(j*137+t*(wind?130:27))%640-20,y=(j*71+t*(wind?0:rain?245:48))%495-10;
+        if(rain||wind)line(x,y,x+(wind?26:-3),y+(wind?0:12),wind?'#dcffff70':'#b8e4ff99',1.6);
+        else oval(x+sin(t+j)*8,y,1+j%3,1+j%3,'#ffffffcb');
+      }
+    }
   }
   let terminalRequest=null, terminalDue=0, nextReader=0;
   let archSnapshot='';
@@ -5073,6 +5101,31 @@ brain.importBrain(sauvegarde);</pre>
   $('railAuto').onchange=e=>{engine.island.rail.auto=e.target.checked;worldChange();};
   $('digMine').onclick=()=>{if(engine.island.dig(Math.floor(islandSelected/6)))worldChange();};
   $('extendRail').onclick=()=>{if(engine.island.layTrack())worldChange();};
+  const forecasts=regions.map((name,z)=>{
+    const button=document.createElement('button');
+    button.type='button';
+    button.style.cssText='white-space:pre-line;height:auto;padding:7px 3px;font-size:13px';
+    button.onclick=()=>pickSite(6*z);
+    $('climateList').appendChild(button);
+    return button;
+  });
+  function showClimate(w,z){
+    const c=w.climate(z),next=w.climate(z,w.turn+12-w.turn%12);
+    $('climateNow').textContent=c.icon+' '+c.season+' · '+c.weather+' · '+c.temp+' °C';
+    if(!$('climatePanel').open)return;
+    $('biomeStats').textContent=[regions[z]+' · Jour '+c.day+'/4 · '+c.season,
+      'Humidité du sol '+c.water+' % · Végétation '+c.green+' %',
+      'Enneigement '+c.snow+' % · Pollinisateurs actifs '+c.pollinators,
+      'Portions bonus cumulées dans la région · '+c.fruit,
+      'Dans '+(12-w.turn%12)+' tours · '+next.weather+' · '+next.temp+' °C'].join('\n');
+    forecasts.forEach((b,j)=>{
+      const local=w.climate(j);
+      b.textContent=regions[j]+' '+local.icon+'\n'+local.weather+' '+local.temp+' °C';
+      b.setAttribute('aria-pressed',String(j===z));
+      b.style.borderColor=j===z?'#a7fce0':'#386482';
+    });
+  }
+  $('climatePanel').ontoggle=()=>showClimate(engine.island,Math.floor(islandSelected/6));
   function refreshIsland() {
     showGallery();
     planetReport();
@@ -5086,6 +5139,7 @@ brain.importBrain(sauvegarde);</pre>
     $('islandPause').textContent=islandPaused?'Reprendre':'Pause';
     $('islandSelect').value=String(islandSelected);
     const zone=Math.floor(islandSelected/6);
+    showClimate(w,zone);
     renderRail(w,zone);
     $('zoneName').textContent=atlas?'＋ '+regions[zone]:'− Carte · '+regions[zone]+' '+(zone+1)+'/8';
     $('zoneName').setAttribute('aria-pressed',String(atlas));

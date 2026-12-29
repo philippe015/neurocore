@@ -7911,6 +7911,13 @@
         dest:[0,1].map(i=>Number.isInteger(r.dest?.[i])&&r.dest[i]>=0&&r.dest[i]<48?r.dest[i]:null)};
       this.auto=o.auto!==false;
       this.turn=int(o.turn);
+      // État régional borné. Les anciennes îles reprennent au jour courant.
+      this.biomes=[62,83,80,40,78,19,43,59].map((base,z)=>{
+        const b=o.biomes?.[z];
+        const value=(n,fallback)=>Number.isInteger(n)?int(n,100):fallback;
+        return {water:value(b?.water,base),green:value(b?.green,base),snow:value(b?.snow,0),
+          fruit:int(b?.fruit)};
+      });
       this.awayEnabled=o.awayEnabled!==false;
       this.awaySince=this.awayEnabled && Number.isSafeInteger(o.awaySince) && o.awaySince>0 ? o.awaySince : 0;
       this.language=new PairLanguage(o.language);
@@ -8215,6 +8222,7 @@
       if(this.awayEnabled)delete saved.awayEnabled;
       if(!this.awaySince)delete saved.awaySince;
       if(!this.pastPlans.some(a=>a.length))delete saved.pastPlans;
+      if(!this.turn)delete saved.biomes;
       if(!this.turn)delete saved.strategies;
       if(!this.language.words.length)delete saved.language;
       if(!this.turn)delete saved.minds;
@@ -8550,6 +8558,33 @@
     }
     get findings() {
       return ['Irrigation','Isolation','Outils'];
+    }
+    climate(zone,turn=this.turn){
+      const day=Math.floor(turn/36),season=Math.floor(day/4)%4,period=Math.floor(turn/12);
+      // Un front se déplace entre les régions. Aucun tirage du moteur neuronal.
+      const hash=n=>{let x=Math.imul(n+23,0x45d9f3b);x=Math.imul(x^(x>>>16),0x45d9f3b);return (x^(x>>>16))>>>0;};
+      const temp=[14,25,11,1][season]+[1,-2,3,-10,0,9,-4,-7][zone]+hash(day*8+zone)%7-3-(turn%36>=24?5:0);
+      const wet=hash(period-Math.floor(zone/2))%100 < [44,24,49,36][season]+[0,14,9,4,11,-21,1,6][zone];
+      const weather=wet?(temp<=0?'Neige':'Pluie'):temp>=31?'Canicule':hash(period*8+zone)%4===0?'Vent':'Éclaircies';
+      const b=this.biomes[zone];
+      const flowers=temp>=8 && temp<31 && b.water>=32 && b.green>=40 && b.snow<12;
+      return {...b,season:['Printemps','Été','Automne','Hiver'][season],day:day%4+1,temp,weather,
+        icon:{Neige:'❄',Pluie:'☂',Canicule:'☀',Vent:'≋',Éclaircies:'☼'}[weather],
+        flowers,pollinators:flowers && !wet && turn%36<24?Math.floor(b.green/12):0};
+    }
+    advanceBiomes(){
+      if(this.turn%6)return;
+      for(let z=0;z<8;z++){
+        const b=this.biomes[z],c=this.climate(z);
+        const gardens=this.plots.slice(z*6,z*6+6).filter(p=>p?.kind==='garden').length;
+        const melt=Math.min(b.snow,Math.max(0,c.temp));
+        b.snow=clamp(b.snow-melt+(c.weather==='Neige'?10:0),0,100);
+        const rain=c.weather==='Pluie'?14:0;
+        const loss=(c.temp<1?1:2+Math.floor(c.temp/7))+Math.floor(b.water/25);
+        b.water=clamp(b.water+rain+melt+([2,4].includes(z)?2:0)+Math.min(1,gardens)-loss,0,100);
+        const target=clamp(15+b.water+gardens*5-(this.rail.mines[z]?9:0)-Math.min(30,b.snow),5,100);
+        b.green+=clamp(target-b.green,-2,3);
+      }
     }
     get harvestDelay() { return Math.max(1,5-this.tech[0]); }
     hunger(i,g) { return i ? this.novaHunger : g.hunger; }
@@ -9168,6 +9203,7 @@
       if(this.project)this.noteNeeds(jobs,g);
       planning.changes+=jobs.filter(j=>j.redirected).length;
       this.turn++;
+      this.advanceBiomes();
       const workers=[], notes=[];
       for(let i=0;i<2;i++) {
         const {site:d,action}=jobs[i];
@@ -9210,7 +9246,13 @@
         } else if(action==='harvest') {
           const gain=Math.min(12-this.food,this.ripe);
           this.food+=gain;this.ripe-=gain;
-          this.recordUse(d,gain);
+          const region=Math.floor(d/6);
+          const bonus=gain>0 && this.food<12 && this.climate(region).pollinators>0;
+          if(bonus){
+            this.food++;this.biomes[region].fruit++;
+            notes.push('Pollinisation · secteur '+(region+1)+' · une portion supplémentaire');
+          }
+          this.recordUse(d,gain+Number(bonus));
           notes.push(name+' récolte '+gain+' portions');
         } else if(action==='computer') {
           if(jobs[i].letter){
