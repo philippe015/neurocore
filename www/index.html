@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover">
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 64 64%27%3E%3Crect width=%2764%27 height=%2764%27 rx=%2714%27 fill=%27%230b0f14%27/%3E%3Crect x=%273%27 y=%273%27 width=%2758%27 height=%2758%27 rx=%2712%27 fill=%27none%27 stroke=%27%2338bdf8%27 stroke-width=%274%27/%3E%3Ctext x=%2732%27 y=%2741%27 font-family=%27monospace%27 font-size=%2724%27 font-weight=%27bold%27 fill=%27%2338bdf8%27 text-anchor=%27middle%27%3ENC%3C/text%3E%3C/svg%3E">
-<title>NeuroCore v1.64.0 — Banc d'auto-apprentissage SNN</title>
+<title>NeuroCore v1.65.0 — Banc d'auto-apprentissage SNN</title>
 <style>
   :root {
     --bg: #0b0f14;
@@ -1301,8 +1301,8 @@
       <div class="brand">
         <div class="brand-mark">NC</div>
         <div>
-          <h1>NeuroCore <span class="badge accent">SNN v1.64.0</span></h1>
-          <div class="brand-sub">SNN v1.64.0 · Adaptation cognitive</div>
+          <h1>NeuroCore <span class="badge accent">SNN v1.65.0</span></h1>
+          <div class="brand-sub">SNN v1.65.0 · Langage neuronal évolutif</div>
         </div>
       </div>
       <div class="actions">
@@ -1567,7 +1567,19 @@
                 <div id="archList" style="white-space:pre-line;color:#98f4df;margin:10px 0"></div>
                 <small>Les découvertes de l’observatoire profitent aux deux compagnons. Une lecture adaptée peut aussi inspirer son lecteur. Le constructeur applique son plan lors du prochain chantier compatible, au coût habituel. Chaque avantage compte une fois pour le village.</small>
               </details>
-              <details><summary>Dialogue neuronal · Signaux échangés</summary>
+              <details id="neuralDialogue"><summary>Dialogue neuronal · Signaux échangés</summary>
+                <section style="background:#0a2336;border:1px solid #365e70;border-radius:12px;padding:12px;margin:10px 0">
+                  <strong style="color:#9ff8df">Langage neuronal évolutif</strong>
+                  <div id="phraseStats" style="margin:7px 0"></div>
+                  <div id="phraseLive" style="color:#ffdc97;white-space:pre-line"></div>
+                  <small>Chaque syllabe représente deux gestes simultanés, dans l’ordre des compagnons. La flèche sépare deux tours consécutifs. Après trois répétitions, chacun peut favoriser ou freiner une réponse essayée au moins deux fois selon les résultats obtenus.</small>
+                  <details id="phraseBook">
+                    <summary>Décoder les séquences</summary>
+                    <label>Afficher <select id="phraseLimit"><option value="8">Les 8 dernières</option><option value="96">Toutes les séquences apprises</option></select></label>
+                    <div id="phraseList" style="white-space:pre-line;overflow:auto;max-height:40vh;overflow-wrap:anywhere;line-height:1.55;margin:10px 0;color:#c0f8ed"></div>
+                    <small>La réponse affichée est celle qui reçoit la plus forte modulation pour ce compagnon. Une séquence peut influencer le réseau sans changer la décision. Le répertoire conserve au plus 96 séquences.</small>
+                  </details>
+                </section>
                 <div id="islandSignals"></div>
                 <strong>Lexique partagé</strong>
                 <div id="duoWords" style="white-space:pre-line;color:#81f5db;margin:8px 0"></div>
@@ -5155,7 +5167,22 @@ brain.importBrain(sauvegarde);</pre>
     });
   }
   $('climatePanel').ontoggle=()=>showClimate(engine.island,Math.floor(islandSelected/6));
+  function showPhrases(){
+    if(!$('neuralDialogue').open)return;
+    const w=engine.island,l=w.language;
+    const learned=l.phrases.filter(p=>p.n>=3);
+    $('phraseStats').textContent=learned.length+' séquences apprises · '+l.phrases.reduce((sum,p)=>sum+p.uses,0)+' modulations enregistrées';
+    const active=l.activePhrase(l.lookup(w.minds,w.turn),w.turn);
+    $('phraseLive').textContent=active?'Tour '+w.turn+' · '+l.phraseName(active)+' · '+(active.n<3?'en observation':active.n+' répétitions'):
+      'En attente de deux signes consécutifs';
+    if($('phraseBook').open)$('phraseList').textContent=l.phraseReport([engine.gremlin.name,engine.companion.name],
+      ['explorer','manger','dormir','récolter','étudier','collecter','construire','consulter le PC'],Number($('phraseLimit').value));
+  }
+  $('neuralDialogue').ontoggle=showPhrases;
+  $('phraseBook').ontoggle=showPhrases;
+  $('phraseLimit').onchange=showPhrases;
   function refreshIsland() {
+    showPhrases();
     showGallery();
     planetReport();
     eyes.sync(engine.gremlin,engine.companion);
@@ -5202,7 +5229,7 @@ brain.importBrain(sauvegarde);</pre>
     $('duoList').textContent=w.language.words.map((word,k)=>{
       if(word.count<3)return '';
       const pair=word.pair.map((a,i)=>names[i]+' · '+signals[actions.indexOf(a)]);
-      return 'D'+(k+1)+' ('+word.count+' fois)\n'+pair.join(' + ');
+      return 'D'+(k+1)+' · '+w.language.syllable(k)+' ('+word.count+' fois)\n'+pair.join(' + ');
     }).filter(Boolean).join('\n\n')||'Aucune paire répétée trois fois pour le moment.';
     $('islandSignals').textContent=w.minds.map((mind,i)=>{
       const p=mind.packet;

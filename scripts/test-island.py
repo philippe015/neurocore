@@ -76,6 +76,13 @@ with sync_playwright() as pw:
  assert '8000 mots' in p.locator('#islandMinds').text_content()
  assert '4000 mots' in p.locator('#islandMinds').text_content()
  p.click('#islandPause')
+ p.click('#neuralDialogue > summary')
+ p.click('#phraseBook > summary')
+ p.wait_for_function("document.getElementById('phraseList').textContent.includes('→')")
+ assert 'Nova' in p.inner_text('#phraseList')
+ p.select_option('#phraseLimit','96')
+ assert 'modulations' in p.inner_text('#phraseStats')
+ p.click('#neuralDialogue > summary')
  p.click('#strategyPanel summary')
  assert p.inner_text('#strategyReports').count('objectifs atteints')==2
  assert 'Dernier bilan' in p.inner_text('#strategyReports')

@@ -7034,7 +7034,7 @@
   // Un signe désigne une paire ordonnée de gestes simultanés.
   // Sa signification est acquise dans l'ordre des rencontres du duo.
   class PairLanguage {
-    constructor(data){
+    constructor(data,turn=Number.MAX_SAFE_INTEGER){
       this.words=[];
       this.checks=[0,1].map(i=>{
         const b=data?.checks?.[i];
@@ -7061,6 +7061,87 @@
         }
         this.words.push({pair:item.pair.slice(),count:n(item.count),errors:n(item.errors),scores,links});
       }
+      this.phrases=[];
+      this.current=null;
+      const count=v=>Number.isSafeInteger(v)?clamp(v,0,1e9):0;
+      const keys=new Set();
+      for(const p of Array.isArray(data?.phrases)?data.phrases.slice(0,96):[]){
+        if(!Number.isSafeInteger(p?.key)||p.key<0||p.key>=4096||keys.has(p.key)||
+           ![p.key>>6,p.key&63].every(j=>this.words[j]?.count>=3)||
+           !Number.isSafeInteger(p.turn)||p.turn<1||p.turn>turn||!count(p.n))continue;
+        keys.add(p.key);
+        const replies={};
+        for(let j=0;j<16;j++){
+          const r=p.replies?.[j];
+          if(count(r?.n) && Number.isFinite(r.value))
+            replies[j]={n:count(r.n),value:clamp(r.value,-1,1)};
+        }
+        this.phrases.push({key:p.key,n:count(p.n),turn:p.turn,replies,uses:count(p.uses)});
+      }
+      if(this.phrases.some(p=>p.key===data?.current && p.turn===turn))this.current=data.current;
+    }
+    syllable(index){
+      const pair=this.words[index].pair;
+      return ['ka','li','so','ve','mi','tu','ra','no'][islandActions.indexOf(pair[0])]+
+        ['k','l','s','v','m','t','r','n'][islandActions.indexOf(pair[1])];
+    }
+    phraseName(p){
+      return this.syllable(p.key>>6)+' · '+this.syllable(p.key&63);
+    }
+    activePhrase(sign,turn){
+      if(!sign||this.current===null||this.words[this.current&63]!==sign.word)return null;
+      return this.phrases.find(p=>p.key===this.current && p.turn===turn)||null;
+    }
+    phraseDrive(p,i,action){
+      if(!p||p.n<3)return 0;
+      const r=p.replies[i*8+islandActions.indexOf(action)];
+      return r?.n>=2 ? .12*Math.min(1,r.n/5)*r.value:0;
+    }
+    sequence(previous,entry,pair,rewards,jobs,turn){
+      // Le retour de ce tour évalue uniquement la séquence terminée au tour précédent.
+      const heard=this.activePhrase(previous,turn-1);
+      this.current=null;
+      if(heard)pair.forEach((action,i)=>{
+        if(jobs?.[i]?.sign!==previous.code)return;
+        const id=8*i+islandActions.indexOf(action);
+        const row=heard.replies[id]??={n:0,value:0};
+        const result=clamp(.65*rewards[i]+.35*Math.min(...rewards),-1,1);
+        row.n=Math.min(1e9,row.n+1);
+        row.value+=(result-row.value)/Math.min(5,row.n);
+        if(jobs[i].phrase)heard.uses=Math.min(1e9,heard.uses+1);
+      });
+      if(!previous||entry.count<3)return;
+      const key=64*this.words.indexOf(previous.word)+this.words.indexOf(entry);
+      let p=this.phrases.find(x=>x.key===key);
+      if(!p){
+        if(this.phrases.length>=96){
+          const oldest=this.phrases.reduce((a,b)=>a.turn<b.turn?a:b);
+          this.phrases.splice(this.phrases.indexOf(oldest),1);
+        }
+        p={key,n:0,turn,replies:{},uses:0};
+        this.phrases.push(p);
+      }else if(turn-p.turn>576){
+        // Après une année sans emploi, réapprendre les réponses.
+        p.n=0;p.replies={};p.uses=0;
+      }
+      p.turn=turn;p.n=Math.min(1e9,p.n+1);this.current=key;
+    }
+    phraseReport(names,labels,limit=8){
+      const known=this.phrases.filter(p=>p.n>=3).sort((a,b)=>b.turn-a.turn);
+      if(!known.length)return 'Observation en cours · une séquence doit revenir trois fois.';
+      const describe=j=>this.words[j].pair.map(a=>labels[islandActions.indexOf(a)]).join(' + ');
+      return known.slice(0,limit).map(p=>{
+        const a=p.key>>6,b=p.key&63;
+        const lines=[this.phraseName(p)+' · D'+(a+1)+' → D'+(b+1)+' · '+p.n+' fois',
+          describe(a)+' → '+describe(b)];
+        for(let i=0;i<2;i++){
+          const best=islandActions.map((action,k)=>({k,v:this.phraseDrive(p,i,action)}))
+            .sort((a,b)=>Math.abs(b.v)-Math.abs(a.v))[0];
+          lines.push(names[i]+' · '+(best.v?(best.v>0?'favorise ':'freine ')+labels[best.k]+
+            ' ('+p.replies[8*i+best.k].n+' essais)':'réponse à confirmer'));
+        }
+        return lines.join('\n');
+      }).join('\n\n');
     }
     lookup(minds,turn){
       if(!minds.every(m=>m.packet?.turn===turn))return null;
@@ -7107,13 +7188,14 @@
         b.n+' prévisions · erreur moyenne '+(b.used/b.n).toFixed(3).replace('.',',')+
         ' (sans contexte '+(b.base/b.n).toFixed(3).replace('.',',')+')':'Observation des réponses en cours')).join('\n');
     }
-    observe(pair,rewards,previous,jobs){
+    observe(pair,rewards,previous,jobs,turn){
       let entry=this.words.find(w=>w.pair.every((a,i)=>pair[i]===a));
       if(!entry){
         entry={pair:pair.slice(),count:0,errors:0,links:{},scores:[0,1].map(()=>islandActions.map(()=>0))};
         this.words.push(entry);
       }
       entry.count=Math.min(1e9,entry.count+1);
+      if(Number.isSafeInteger(turn))this.sequence(previous,entry,pair,rewards,jobs,turn);
       if(!previous)return;
       // Une mauvaise issue pour les deux pénalise les deux réponses.
       const word=previous.word;
@@ -7928,7 +8010,7 @@
       });
       this.awayEnabled=o.awayEnabled!==false;
       this.awaySince=this.awayEnabled && Number.isSafeInteger(o.awaySince) && o.awaySince>0 ? o.awaySince : 0;
-      this.language=new PairLanguage(o.language);
+      this.language=new PairLanguage(o.language,this.turn);
       this.strategies=[0,1].map(i=>new IslandStrategy(o.strategies?.[i]||{},this.turn));
       this.minds=[0,1].map(i=>new IslandMind(o.minds?.[i]));
       this.profiles=[0,1].map(i=>new IslandProfile(i,o.profiles?.[i]));
@@ -8799,6 +8881,8 @@
       if(/conscien|ressens|sentiment/.test(q))return 'Je décris mon état numérique. Cela ne prouve pas que je ressens quelque chose. '+status;
       if(/qui es|ton nom|presente.toi|existe/.test(q))return greet+'Je suis '+me.name+'. Je partage l’île avec '+other.name+'. Actions suivies · '+profile.steps+'.';
       if(/\b(hiver|saisons?|reserves? hivernales?)\b/.test(q))return this.seasonalReport(i);
+      if(/langage neuronal|votre langage|signes appris|vos signes|vos sequences/.test(q))
+        return this.language.phraseReport([g.name,c.name],['explorer','manger','dormir','récolter','étudier','collecter','construire','consulter le PC'],1);
       if(topic==='strategy')return this.strategies[i].report(this);
       if(topic==='architecture'){
         const files=this.architectureFiles(i);
@@ -9184,7 +9268,11 @@
         const packet=this.minds[1-i].packet;
         const active=c.enabled && !g.sleeping && this.beds.every(b=>b===null) && !this.rail.tickets.some(Boolean);
         const sign=active && options.length>1 ? this.language.lookup(this.minds,this.turn) : null;
+        const phrase=this.language.activePhrase(sign,this.turn);
+        let modulated=false;
         if(sign)for(const task of options){
+          const influence=this.language.phraseDrive(phrase,i,task.action);
+          if(influence){task.drive+=influence;modulated=true;}
           task.drive+=.09*sign.word.scores[i][islandActions.indexOf(task.action)];
         }
         jobs[i]=this.minds[i].predict(options,[1,hungry,tired,+night,this.ripe/6,+!!this.project],
@@ -9193,6 +9281,7 @@
         const job=jobs[i];
         job.cue=options.find(task=>task.action===job.action)?.cue;
         if(sign)job.sign=sign.code;
+        if(modulated)job.phrase=this.language.phraseName(phrase);
         const selected=plans.find(p=>p.steps[0]===job.action);
         if(selected)job.routes=[selected,plans.find(p=>p!==selected)].map(p=>p.steps);
         job.turn=this.turn+1;
@@ -9219,6 +9308,7 @@
         const chosen=options.find(t=>t.action===job.action);
         job.socialTrial=options.length>1 && Math.abs(chosen.advice.social)>.005;
         if(job.sign)job.cause+=' · signe partagé '+job.sign;
+        if(job.phrase)job.cause+=' · séquence '+job.phrase;
         if(job.socialTrial)job.cause+=' · influence observée '+(chosen.advice.social>0?'+':'')+chosen.advice.social.toFixed(3);
         if(letter?.i===i && job.action==='computer'){
           job.letter=letter.m;
@@ -9362,7 +9452,7 @@
       // Échange après les deux décisions, sans fuite du résultat futur.
       if(jobs.every(j=>j.site!==null && j.action!=='sleep')){
         const previous=this.language.lookup(this.minds,this.turn-1);
-        this.language.observe(jobs.map(j=>j.action),this.minds.map(m=>m.memory[m.memory.length-1].reward),previous,jobs);
+        this.language.observe(jobs.map(j=>j.action),this.minds.map(m=>m.memory[m.memory.length-1].reward),previous,jobs,this.turn);
         for(let i=0;i<2;i++){
           const history=this.minds[1-i].memory;
           const own=this.minds[i].memory;
@@ -9372,6 +9462,7 @@
           this.profiles[i].observe(this.turn,i?g.name:c.name,history[history.length-1]);
         }
       }
+      else this.language.current=null;
       const finished=workers.length?this.project?.kind:null;
       if(this.project && workers.length) {
         const [w,m]=this.cost;
