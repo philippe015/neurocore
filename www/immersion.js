@@ -120,7 +120,37 @@ window.createIslandView=function(root,sites,regions){
     cone(x,y+.25*h,z,.21*h,.75*h,col,5,-1);
     cone(x,y+.25*h,z,.21*h,-.25*h,col,5,-.73);
   }
-  function house(x,z,kind,level,architecture){
+  function house(x,z,kind,level,architecture,plan){
+    if(plan){
+      const {frame,units:n}=plan;
+      const shell=[0xd38451,0x42a5d4,0x7067bc][frame],trim=[0xffde9a,0xabffff,0xe8c8ff][frame];
+      if(kind==='garden'){
+        oval(x,.03,z,1.9,.05,1.35,0x289bc1);
+        box(x,.66,z,3.8,.16,1.1,shell);
+        for(let j=0;j<=n;j++)for(const d of [-.5,.5]){
+          const u=x-1.7+3.4*j/n;
+          box(u,0,z+d,.13,1.2,.13,trim);
+          cone(u,1.2,z+d,.25,.5,0x57cc76);
+        }
+      }else if(kind==='mill'){
+        box(x,0,z,3.2,.3,2.4,shell);
+        for(let j=0;j<n;j++)for(const d of [-.85,.85])
+          box(x-1.3+2.6*j/(n-1),.3,z+d,.25,2.2,.25,trim);
+        box(x,2.5,z,3.2,.25,2.4,shell);
+        cone(x,2.75,z,1.7,.9,trim,4);
+      }else{
+        for(let j=0;j<n;j++){
+          box(x,j*.75,z,2.6,.75,2.2,shell);
+          box(x,j*.75+.24,z,2.64,.32,2.24,trim);
+          box(x,j*.75+.68,z,2.8,.08,2.4,wood);
+        }
+        if(kind==='tower'){
+          oval(x,n*.75,z,1.1,.85,1.1,0x53e1e6);
+          box(x,n*.75+.8,z,.12,.8,.12,trim);
+        }
+      }
+      return;
+    }
     if(kind==='garden'){
       if(architecture){
         for(const d of [-1,1])box(x+1.37*d,0,z,.14,2.05,.15,wood);
@@ -239,7 +269,7 @@ window.createIslandView=function(root,sites,regions){
     for(let j=0;j<6;j++){
       const [x,z]=place(j),p=w.plots[zone*6+j];
       if(!observer.air && Math.hypot(observer.x-x,observer.z-z)<2.25)continue;
-      if(p)house(x,z,p.kind,p.level,w.designs[zone*6+j]?.architecture);
+      if(p)house(x,z,p.kind,p.level,w.designs[zone*6+j]?.architecture,w.designs[zone*6+j]?.creation);
       else if(w.project?.site===zone*6+j){
         box(x,0,z,3,.18,3,wood);
         for(const a of [-1,1])for(const b of [-1,1])box(x+a,.18,z+b,.16,1.8,.16,trim);
@@ -400,7 +430,7 @@ window.createIslandView=function(root,sites,regions){
       notice(b.x,b.z,peer.name+' · '+verbs[jobs[j].action]);
     }
     if(!a.inside){
-      for(let k=0;k<6;k++){const p=w.plots[a.zone*6+k];if(p)notice(...place(k),(w.designs[a.zone*6+k]?.architecture?w.blueprints[p.kind].name:w.recipes[p.kind][0])+' niv. '+p.level,a.zone*6+k)}
+      for(let k=0;k<6;k++){const p=w.plots[a.zone*6+k];if(p)notice(...place(k),w.buildingName(a.zone*6+k)+' niv. '+p.level,a.zone*6+k)}
       notice(-15,1,'Bois');notice(15,1,'Cristal');
       if(w.rail.mines[a.zone])notice(-14,-5,'Mine');
       if(w.rail.end&&w.rail.end>=a.zone)notice(0,-11,'Quai');

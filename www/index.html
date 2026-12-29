@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover">
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 64 64%27%3E%3Crect width=%2764%27 height=%2764%27 rx=%2714%27 fill=%27%230b0f14%27/%3E%3Crect x=%273%27 y=%273%27 width=%2758%27 height=%2758%27 rx=%2712%27 fill=%27none%27 stroke=%27%2338bdf8%27 stroke-width=%274%27/%3E%3Ctext x=%2732%27 y=%2741%27 font-family=%27monospace%27 font-size=%2724%27 font-weight=%27bold%27 fill=%27%2338bdf8%27 text-anchor=%27middle%27%3ENC%3C/text%3E%3C/svg%3E">
-<title>NeuroCore v1.61.0 — Banc d'auto-apprentissage SNN</title>
+<title>NeuroCore v1.62.0 — Banc d'auto-apprentissage SNN</title>
 <style>
   :root {
     --bg: #0b0f14;
@@ -1301,8 +1301,8 @@
       <div class="brand">
         <div class="brand-mark">NC</div>
         <div>
-          <h1>NeuroCore <span class="badge accent">SNN v1.61.0</span></h1>
-          <div class="brand-sub">SNN v1.61.0 · Projets sur trois jours</div>
+          <h1>NeuroCore <span class="badge accent">SNN v1.62.0</span></h1>
+          <div class="brand-sub">SNN v1.62.0 · Architecture créative</div>
         </div>
       </div>
       <div class="actions">
@@ -1487,6 +1487,12 @@
               <div id="islandSkills"></div>
               <details id="pcPanel">
                 <summary>💻 Ordinateur · <span id="pcCount">Internet</span></summary>
+                <details id="gallery">
+                  <summary>Mes créations · <span id="planCount">0</span></summary>
+                  <label>Architecte <select id="creator"></select></label>
+                  <p>À partir du niveau 2, un compagnon qui connaît le plan peut le réinventer. Les ponts-jardins produisent des fruits. Les monuments se partagent le bonus de collecte des ateliers.</p>
+                  <div id="portfolio" style="max-height:42vh;overflow:auto;overflow-wrap:anywhere;white-space:pre-line"></div>
+                </details>
                 <details id="archDB">
                   <summary>Base de données d’architecture</summary>
                   <label>Dossier de <select id="archPerson"><option value="0">Gizmo</option><option value="1">Nova</option></select></label>
@@ -4187,7 +4193,7 @@ brain.importBrain(sauvegarde);</pre>
     $('planetReport').textContent=info.join('  /  ');
     planetButtons.forEach((b,j)=>{
       const i=z*6+j,p=w.plots[i],d=w.designs[i],building=w.project?.site===i;
-      const name=p?(d?.architecture?w.blueprints[p.kind].name:w.recipes[p.kind][0]):building?w.recipes[w.project.kind][0]:'Terrain libre';
+      const name=p?w.buildingName(i):building?w.recipes[w.project.kind][0]:'Terrain libre';
       b.textContent=(i+1)+' · '+name+'\n'+(building?'En chantier':p?'Niv. '+p.level+(d?' · '+w.styles[d.style]:''):'Voir la carte');
       b.style.borderColor=building?'#ffcd76':'';
     });
@@ -4204,7 +4210,7 @@ brain.importBrain(sauvegarde);</pre>
     }
     const w=engine.island,p=w.plots[i],z=Math.floor(i/6);
     flightSite=i;
-    $('flightName').textContent=regions[z]+' · '+(p?(w.designs[i]?.architecture?w.blueprints[p.kind].name:w.recipes[p.kind][0])+' · niv. '+p.level:w.project?.site===i?'Chantier':'Terrain '+(i+1));
+    $('flightName').textContent=regions[z]+' · '+(p?w.buildingName(i)+' · niv. '+p.level:w.project?.site===i?'Chantier':'Terrain '+(i+1));
     $('flightControls').hidden=false;
     $('orbitControls').hidden=true;
     globe.fly(i);
@@ -4276,6 +4282,40 @@ brain.importBrain(sauvegarde);</pre>
         const h=22+Math.min(3,p.level)*7;
         const style=w.designs[i]?.style;
         const roof=style===0?'#279c68':style===1?'#bd5939':style===2?'#3254a2':null;
+        const plan=w.designs[i]?.creation;
+        if(plan){
+          const {frame,units:n}=plan;
+          const shell=['#d38451','#42a5d4','#7067bc'][frame],trim=['#ffde9a','#abffff','#e8c8ff'][frame];
+          if(p.kind==='garden'){
+            oval(0,3,38,10,'#289bc1');
+            for(let j=0;j<=n;j++){
+              const u=-34+68*j/n;
+              line(u,4,u,-14,shell,5);
+              oval(u,-19,7,8,'#58d87c');
+              if(w.ripe)oval(u,-21,3,3,'#ffd680');
+            }
+            line(-37,-12,37,-12,trim,6);
+          }else if(p.kind==='mill'){
+            line(-30,2,30,2,shell,8);
+            for(let j=0;j<n;j++){
+              const u=-23+46*j/(n-1);
+              line(u,0,u,-35,trim,6);
+            }
+            poly(shell,-34,-34,0,-52,34,-34);
+            oval(0,-41,5,5,'#fff6b8');
+          }else{
+            for(let j=0;j<n;j++){
+              const v=-6-10*j;
+              line(-21,v,21,v,shell,10);
+              for(let u=-16;u<=16;u+=8)line(u,v-2,u,v+2,trim,4);
+              line(-24,v+5,24,v+5,roof,2);
+            }
+            if(p.kind==='tower'){
+              oval(0,-10*n,19,14,'#53e1e6');
+              line(0,-10*n,23,-10*n-16,'#3b5279',7);
+            }else line(-24,-10*n,24,-10*n,roof,5);
+          }
+        }else{
         if(p.kind==='garden'){
           for(let j=0;j<3;j++){
             const v=j*10-13;
@@ -4349,6 +4389,7 @@ brain.importBrain(sauvegarde);</pre>
             oval(0,-h-8,25,24,'#31519d');oval(-6,-h-15,11,10,'#60c9f5');
             line(-26,-h,26,-h,'#f6d389',4);label('✦',7,-h-10,'#fffac9',18);
           }
+        }
         }
         if(p.level<=3){
           for(let j=0;j<p.level;j++)oval((j-(p.level-1)/2)*10,13,3,3,'#ffe885');
@@ -4634,6 +4675,32 @@ brain.importBrain(sauvegarde);</pre>
   }
   let terminalRequest=null, terminalDue=0, nextReader=0;
   let archSnapshot='';
+  function showGallery(){
+    const w=engine.island;
+    $('planCount').textContent=w.designs.filter(d=>d?.creation).length+' en service';
+    if(!$('gallery').open)return;
+    const select=$('creator');
+    [engine.gremlin,engine.companion].forEach((a,i)=>{
+      if(!select.options[i])select.add(new Option(a.name,i));
+      select.options[i].textContent=a.name;
+    });
+    const entries=w.portfolio(Number(select.value));
+    const list=$('portfolio');
+    while(list.children.length>entries.length)list.lastChild.remove();
+    entries.forEach((a,i)=>{
+      const card=list.children[i]||list.appendChild(document.createElement('article'));
+      if(!card.children.length){
+        card.style.cssText='background:#0b2538;border-left:3px solid #6be4cf;padding:10px;margin:8px 0';
+        card.append(document.createElement('strong'),document.createElement('div'));
+      }
+      card.firstChild.textContent=a.name+' · '+(a.archived?'Démonté':regions[Math.floor(a.site/6)]+' · niv. '+a.level);
+      card.lastChild.textContent=[a.details,a.source,a.result].join('\n');
+    });
+    if(!entries.length)list.textContent='Aucun plan personnel pour le moment.';
+    else if(list.firstChild.nodeType===3)list.firstChild.remove();
+  }
+  $('gallery').ontoggle=showGallery;
+  $('creator').onchange=()=>{showGallery();$('portfolio').scrollTop=0;};
   function showArchitecture(){
     if(!$('archDB').open || !$('pcPanel').open)return;
     const w=engine.island,people=[engine.gremlin,engine.companion];
@@ -5007,6 +5074,7 @@ brain.importBrain(sauvegarde);</pre>
   $('digMine').onclick=()=>{if(engine.island.dig(Math.floor(islandSelected/6)))worldChange();};
   $('extendRail').onclick=()=>{if(engine.island.layTrack())worldChange();};
   function refreshIsland() {
+    showGallery();
     planetReport();
     eyes.sync(engine.gremlin,engine.companion);
     showMail();
@@ -5112,7 +5180,8 @@ brain.importBrain(sauvegarde);</pre>
     $('islandRecycle').hidden=w.archivedAt(islandSelected)||!plot;
     $('islandProject').textContent=plot?w.recipes[plot.kind][0]+' · niveau '+plot.level:'Terrain libre';
     const design=w.designs[islandSelected];
-    $('buildingDesign').textContent=(design?.architecture?w.blueprints[plot.kind].name+' · '+design.architecture+'\n':'')+(design?'Style '+w.styles[design.style]+' · Choix de '+(design.who?c:g).name+
+    const creative=design?.creation && w.creationInfo(plot.kind,islandSelected,design);
+    $('buildingDesign').textContent=(creative?creative.details+'\n'+creative.result+'\n':'')+(design?.architecture?w.buildingName(islandSelected)+' · '+design.architecture+'\n':'')+(design?'Style '+w.styles[design.style]+' · Choix de '+(design.who?c:g).name+
       (design.source?' · Lecture « '+design.source+' »':' · Expériences et usage du bâtiment'):'Style choisi au prochain chantier')+
       '\n'+[g,c].map((person,i)=>i&&!c.enabled?'':person.name+' préfère '+w.styles[w.designFor(plot?.kind||p?.kind||'home',i).style]).filter(Boolean).join(' · ');
     if(w.archivedAt(islandSelected))$('islandProject').textContent+=' · Archive réactivée';

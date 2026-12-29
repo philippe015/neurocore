@@ -63,6 +63,11 @@ with sync_playwright() as pw:
  assert p.input_value('#pcReader')=='1'
  assert p.input_value('#pcInput')==''
  assert not p.is_checked('#pcAuto')
+ p.click('#gallery > summary')
+ for creator in ['0','1']:
+  p.select_option('#creator',creator)
+  assert 'usages' in p.locator('#portfolio').text_content()
+ p.click('#gallery > summary')
  p.click('#pcPanel summary')
  assert 'Améliorer au niveau' in p.locator('#islandChoices button:visible').inner_text()
  assert 'maximum' not in p.locator('#islandProject').text_content()

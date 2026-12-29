@@ -7960,11 +7960,19 @@
       })):[];
       Object.defineProperty(this,'terminalUser',{value:null,writable:true});
       Object.defineProperty(this,'skipped',{value:new Set()});
+      const readCreation=a=>a && [0,1,2].includes(a.frame) && [2,3,4,5].includes(a.units)
+        ? {frame:a.frame,units:a.units,start:int(a.start,this.turn),uses:int(a.uses),output:int(a.output)} : null;
       const readDesign=(p,d)=>{
+        const creation=d?.architecture && readCreation(d.creation);
         return p && [0,1,2].includes(d?.style) && [0,1].includes(d.who)
           ? {...(typeof d.architecture==='string' && d.architecture.trim()?{architecture:d.architecture.slice(0,140)}:{}),
+             ...(creation && typeof d.architecture==='string' && d.architecture.trim()?{creation}:{}),
              style:d.style,who:d.who,source:typeof d.source==='string'?d.source.slice(0,120):''}:null;
       };
+      this.pastPlans=[0,1].map(who=>(Array.isArray(o.pastPlans?.[who])?o.pastPlans[who]:[]).slice(-48).flatMap(r=>{
+        const plot=readPlot(r),d=readDesign(plot,r?.design);
+        return d?.creation && d.who===who?[{...plot,site:int(r.site,47),end:Math.max(d.creation.start,int(r.end,this.turn)),design:d}]:[];
+      }));
       this.designs=this.plots.map((p,i)=>readDesign(p,o.designs?.[i]));
       // Avant la v1.58, toute parcelle extérieure provenait des archives.
       const current=Array.isArray(o.settled)?new Set(o.settled.slice(0,42)):null;
@@ -8068,6 +8076,12 @@
       const factor=level*(level+1)/4;
       this.wood=Math.min(Number.MAX_SAFE_INTEGER,this.wood+Math.floor(wood*factor));
       this.gems=Math.min(Number.MAX_SAFE_INTEGER,this.gems+Math.floor(gem*factor));
+      const design=this.designs[site];
+      if(design?.creation){
+        const history=this.pastPlans[design.who];
+        history.push({kind,level,site,end:this.turn,design});
+        if(history.length>48)history.shift();
+      }
       this.plots[site]=null;
       this.designs[site]=null;
       this.beds=this.beds.map(v=>v===site?null:v);
@@ -8200,6 +8214,7 @@
       if(!this.planning.done && !this.planning.active && !this.planning.changes)delete saved.planning;
       if(this.awayEnabled)delete saved.awayEnabled;
       if(!this.awaySince)delete saved.awaySince;
+      if(!this.pastPlans.some(a=>a.length))delete saved.pastPlans;
       if(!this.turn)delete saved.strategies;
       if(!this.language.words.length)delete saved.language;
       if(!this.turn)delete saved.minds;
@@ -8265,6 +8280,47 @@
         const item={kind,title,url:record.url,answer};
         if(importing)list.push(item);else list.unshift(item);
       }
+    }
+    creativeDesign(kind,site,design){
+      const {who,architecture,style}=design;
+      const reading=this.archives[who].find(a=>a.kind===kind);
+      const text=architecture+' '+(reading?.answer||'');
+      // La structure dépend des techniques lues et des stocks après paiement.
+      const frame=/bois|chalet|charpente/i.test(text)?0:/verre|solaire|astronomie/i.test(text)?1:
+        /vertical|métal|forge|hydroponie/i.test(text)?2:this.wood>2*this.gems?0:this.gems>2*this.wood?1:style;
+      const units=2+(site+Math.floor(site/6)+who+style+frame)%4;
+      return {...design,creation:{frame,units,start:this.turn,uses:0,output:0}};
+    }
+    creationInfo(kind,site,design,end=this.turn){
+      const {frame,units,start,uses,output}=design.creation;
+      const [type,module,metric]={
+        garden:['Pont-jardin','travées','portions récoltées'],
+        home:['Immeuble','étages','points d’énergie récupérés'],
+        mill:['Monument-atelier','piliers','unités de collecte partagées'],
+        tower:['Laboratoire','étages','points de recherche']
+      }[kind];
+      const technique=['Ossature bois et vitrages de cristal','Façade de cristal et poutres en bois','Treillis bois-cristal'][frame];
+      const name=type+' '+['Sylve','Aurore','Prisme'][frame]+' · T'+(site+1);
+      const age=end-start;
+      const rate=age>=10?(100*output/age).toFixed(1)+' par 100 tours':'Évaluation en cours';
+      return {name,details:units+' '+module+' · '+technique,
+        result:uses+' usages · '+output+' '+metric+' · '+rate};
+    }
+    buildingName(site){
+      const p=this.plots[site],d=this.designs[site];
+      if(!p)return '';
+      return d?.creation?this.creationInfo(p.kind,site,d).name:d?.architecture?this.blueprints[p.kind].name:this.recipes[p.kind][0];
+    }
+    portfolio(who){
+      const active=this.designs.flatMap((design,site)=>design?.creation && design.who===who?
+        [{...this.plots[site],site,design}]:[]);
+      return active.concat(this.pastPlans[who]).sort((a,b)=>b.design.creation.start-a.design.creation.start)
+        .map(r=>({...this.creationInfo(r.kind,r.site,r.design,r.end),site:r.site,level:r.level,
+          source:r.design.architecture,archived:r.end!==undefined}));
+    }
+    recordUse(site,gain){
+      const a=this.designs[site]?.creation;
+      if(a){a.uses++;a.output=Math.min(Number.MAX_SAFE_INTEGER,a.output+gain);}
     }
     architectureFiles(who){
       return Object.entries(this.blueprints).map(([kind,plan])=>{
@@ -9092,7 +9148,9 @@
       const k=options.sort((a,b)=>score(b)-score(a))[0];
       this.nextStudy[i]=this.turn+4;
       this.visits[i]++;
-      this.research[k]+=1+this.plots[site].level+Number(this.built('tower'));
+      const points=1+this.plots[site].level+Number(this.built('tower'));
+      this.recordUse(site,points);
+      this.research[k]+=points;
       const required=4+2*this.tech[k];
       const topic=this.findings[k];
       if(this.research[k]<required) return topic+' '+this.research[k]+'/'+required;
@@ -9130,6 +9188,7 @@
             notes.push(name+' entre au refuge '+(d+1));
           } else {
             actor.energy=clamp(actor.energy+0.15+0.24*this.plots[d].level/(7+this.plots[d].level)+this.restBonus,0,1);
+            this.recordUse(d,Math.round(100*(actor.energy-before)));
             if(actor.energy>=0.92){
               this.beds[i]=null;
               notes.push(name+' se réveille');
@@ -9151,6 +9210,7 @@
         } else if(action==='harvest') {
           const gain=Math.min(12-this.food,this.ripe);
           this.food+=gain;this.ripe-=gain;
+          this.recordUse(d,gain);
           notes.push(name+' récolte '+gain+' portions');
         } else if(action==='computer') {
           if(jobs[i].letter){
@@ -9169,6 +9229,11 @@
           const key=d===48?'wood':'gems';
           const gain=Math.min(Number.MAX_SAFE_INTEGER-this[key],amount);
           this[key]+=gain;
+          // Une seule unité bonus par collecte pour tout le réseau d’ateliers.
+          if(gain===amount){
+            const mills=this.plots.flatMap((p,j)=>p?.kind==='mill' && this.designs[j]?.architecture?[j]:[]);
+            if(mills.length)this.recordUse(mills[(this.turn+i)%mills.length],1);
+          }
           notes.push(name+' +'+gain+(d===48?' bois':' cristal'));
         }
         const gained=Math.max(0,this.wood+this.gems+this.food-resources);
@@ -9202,7 +9267,11 @@
         const design=this.designFor(kind,who);
         // Conserver le plan du premier architecte lors des rénovations.
         const prior=this.designs[site];
-        this.designs[site]=prior?.architecture?prior:design;
+        const original=prior?.architecture?prior:design;
+        this.designs[site]=level>=2 && !original.creation && design.architecture && !this.archivedAt(site)
+          ?this.creativeDesign(kind,site,design):original;
+        if(this.designs[site].creation && !prior?.creation)
+          notes.push((who?c:g).name+' crée '+this.creationInfo(kind,site,this.designs[site]).name);
         if(!prior?.architecture && design.architecture)
           notes.push((who?c:g).name+' · '+this.blueprints[kind].name+' · '+design.architecture);
         const restored=this.archivedAt(site);
