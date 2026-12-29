@@ -81,6 +81,8 @@
   });
 
   const versions = {
+    "v1.70.2": "Windows : reconnaissance des voix SAPI et OneCore, Gizemo masculin et Nova féminine en priorité, secours vocal et synthèse audio vérifiée.",
+    "v1.70.1": "Windows : sélection automatique des voix masculines de Gizemo et féminines de Nova, priorité au français.",
     "v1.70.0": "Société des Grimlis : échanges entre voisins, apprentissage parental, choix d’un métier et participation aux chantiers.",
     "v1.69.0": "Héritage neuronal : chaque Grimli hérite de préférences et apprend avec son propre réseau de décision.",
     "v1.68.0": "Naissance des Grimlis : ponte autonome dans les régions équipées, incubation de 36 tours et croissance des petits.",
