@@ -27,7 +27,7 @@ const htmlPatches=[
   ],
   [
     "      sel.appendChild(opt);\n      nova.add(new Option(opt.textContent + (v.local === false ? ' · réseau' : ''),v.voiceURI));",
-    "      if(v.gender==='male') sel.appendChild(opt);\n      if(v.gender==='female') nova.add(new Option(opt.textContent + (v.local === false ? ' · réseau' : ''),v.voiceURI));"
+    "      opt.textContent += v.voiceURI.startsWith('onecore:') ? ' · Windows OneCore' : v.voiceURI.startsWith('sapi:') ? ' · SAPI' : ''; \n      if(v.gender==='male') sel.appendChild(opt);\n      if(v.gender==='female') nova.add(new Option(opt.textContent + (v.local === false ? ' · réseau' : ''),v.voiceURI));"
   ],
   [
     "    const local = gremlinVoice.voices.filter(v=>/^fr/i.test(v.lang) && v.local !== false);\n    const mainId = vp.voiceURI || local[0]?.voiceURI || '';\n    const alt = local.find(v=>v.voiceURI !== mainId);\n    const novaId = comp.voiceURI || alt?.voiceURI || (local.length ? mainId : '');",
@@ -35,7 +35,7 @@ const htmlPatches=[
   ],
   [
     "    status.textContent = failed ? 'Lecture incomplète. Vérifie le moteur vocal Android et les voix françaises installées.'\n      : !played ? 'Les deux voix sont coupées.'\n      : mainId === novaId ? 'Même voix de base, hauteur et débit personnalisables.' : 'Lecture terminée.';",
-    "    status.textContent = failed ? 'Voix indisponible. Installe les voix masculine et féminine dans Paramètres Windows → Heure et langue → Voix, puis relance NeuroCore.'\n      : !played ? 'Les deux voix sont coupées.'\n      : 'Lecture terminée · Gizemo : '+(male?.name||'voix masculine')+' · Nova : '+(female?.name||'voix féminine')+((male&&!/^fr/i.test(male.lang)||female&&!/^fr/i.test(female.lang))?' · Voix française à installer.':'');"
+    "    status.textContent = failed ? 'Lecture incomplète. Vérifie la sortie audio Windows et les voix installées.'\n      : !played ? 'Les deux voix sont coupées.'\n      : 'Lecture terminée · Gizemo : '+(male?.name||'voix de secours grave')+' · Nova : '+(female?.name||'voix de secours aiguë')+((!male||!female)?' · Une voix homme/femme manque dans Windows.':(male&&!/^fr/i.test(male.lang)||female&&!/^fr/i.test(female.lang))?' · Voix française à installer.':'');"
   ],
   [
     "engine.gremlin.setVoicePrefs({rate:0.80, pitch:1.05});\n    engine.companion.setPrefs({rate:1.00, pitch:1.38});",
@@ -65,11 +65,15 @@ const enginePatches=[
   ],
   [
     "          let chosen = null;\n          if (voiceURI) chosen = allVoices.find(v => v.voiceURI === voiceURI || v.name === voiceURI) || null;\n          if (!chosen) chosen = allVoices.find(v => /^fr[-_]?FR/i.test(v.lang || '')) || allVoices.find(v => /^fr/i.test(v.lang || '')) || null;\n          if (chosen) utt.voice = chosen;",
-    "          const gender=this.currentSpeaker==='nova'?'female':'male';\n          const compatible=allVoices.filter(v=>windowsVoiceGender(v)===gender);\n          const chosen=compatible.find(v=>v.voiceURI===voiceURI||v.name===voiceURI)||compatible.find(v=>/^fr[-_]FR$/i.test(v.lang||''))||compatible.find(v=>/^fr/i.test(v.lang||''))||compatible[0];\n          if(!chosen){this._setSpeaking(false,'unavailable');return {ok:false,reason:'missing-gender-voice'};}\n          utt.voice=chosen; utt.lang=chosen.lang||lang;"
+    "          const gender=this.currentSpeaker==='nova'?'female':'male';\n          const compatible=allVoices.filter(v=>windowsVoiceGender(v)===gender);\n          const french=allVoices.find(v=>/^fr/i.test(v.lang||''));\n          const chosen=compatible.find(v=>v.voiceURI===voiceURI||v.name===voiceURI)||compatible.find(v=>/^fr[-_]FR$/i.test(v.lang||''))||compatible.find(v=>/^fr/i.test(v.lang||''))||compatible[0]||french||allVoices[0];\n          if(chosen){utt.voice=chosen;utt.lang=chosen.lang||lang;}\n          if(!chosen||windowsVoiceGender(chosen)!==gender)utt.pitch=gender==='male'?Math.min(pitch,0.72):Math.max(pitch,1.35);"
+  ],
+  [
+    "}, completion ? Math.max(15000, estMs*2) : estMs);",
+    "}, Math.max(30000,estMs*4));"
   ]
 ];
-html=patch(html,htmlPatches).replaceAll('v1.70.0','v1.70.1');
+html=patch(html,htmlPatches).replaceAll('v1.70.0','v1.70.2');
 fs.writeFileSync(path.join(dst,'index.html'),html);
 const enginePath=path.join(dst,'neurocore.js');
 fs.writeFileSync(enginePath,patch(fs.readFileSync(enginePath,'utf8'),enginePatches));
-console.log('NeuroCore Windows 1.70.1 : voix homme/femme, moteur de simulation Android conservé.');
+console.log('NeuroCore Windows 1.70.2 : voix homme/femme, moteur de simulation Android conservé.');

@@ -1,7 +1,7 @@
 {
   "name": "neurocore-desktop",
   "productName": "NeuroCore",
-  "version": "1.70.1",
+  "version": "1.70.2",
   "description": "NeuroCore — Société des Grimlis, version Windows portable",
   "author": "Philou Cyberpunk",
   "private": true,

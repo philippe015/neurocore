@@ -88,7 +88,7 @@ async function createWindow() {
     wc === win?.webContents && permission === 'media' &&
     isAppURL(requestingOrigin) && isAppURL(wc.getURL()));
   win = new BrowserWindow({
-    title: 'NeuroCore v1.70.1 — Société des Grimlis',
+    title: 'NeuroCore v1.70.2 — Société des Grimlis',
     width: 1280, height: 900, minWidth: 560, minHeight: 480,
     backgroundColor: '#080c14', show: false, autoHideMenuBar: true,
     webPreferences: {
@@ -118,10 +118,13 @@ async function createWindow() {
   await win.loadURL(indexURL);
   if (smoke) {
     const voiceReport = await win.webContents.executeJavaScript("(async()=>{if(!window.neurocoreWindowsVoice)throw Error('Bridge vocal absent');const r=await window.neurocoreWindowsVoice.getVoices();if(!Array.isArray(r.voices))throw Error('Catalogue SAPI invalide');return r.voices.map(v=>({name:v.name,lang:v.lang,gender:v.gender}));})()");
+    if (!voiceReport.length) throw Error('Aucune voix native Windows pour le test');
+    const probes = [await voices.probe('gremlin'),await voices.probe('nova')];
+    if(probes.some(v=>v.bytes<=44))throw Error('Synthèse vocale vide');
     const state = await win.webContents.executeJavaScript(
       "(function(){ const e=window.__neurocoreEngine;" +
       "if(!e||!window.NeuroCore||!e.island||typeof e.island.society!=='function')throw Error('Moteur non initialisé');" +
-      "if(!document.title.includes('1.70.1')||!document.getElementById('villageTrades')||!document.getElementById('nursery'))throw Error('Interface Grimlis absente');" +
+      "if(!document.title.includes('1.70.2')||!document.getElementById('villageTrades')||!document.getElementById('nursery'))throw Error('Interface Grimlis absente');" +
       "const saved=e.exportBrain(); const copy=new window.NeuroCore.NeuroCoreEngine({seed:2026}); copy.importBrain(saved);" +
       "if(JSON.stringify(copy.island.population())!==JSON.stringify(e.island.population()))throw Error('Restauration incohérente');" +
       "localStorage.setItem('desktop-smoke','ok'); return {title:document.title,origin:location.origin,population:e.island.population()};})()");
@@ -129,7 +132,7 @@ async function createWindow() {
     const restored = await win.webContents.executeJavaScript(
       "localStorage.getItem('desktop-smoke')==='ok' && !!window.__neurocoreEngine");
     if (!restored) throw Error('Le stockage local ne survit pas au rechargement');
-    finishSmoke({ok:true, state, restored, voiceReport});
+    finishSmoke({ok:true, state, restored, voiceReport, probes});
     return;
   }
   win.show();
