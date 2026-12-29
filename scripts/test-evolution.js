@@ -1,0 +1,52 @@
+'use strict';
+const assert=require('node:assert/strict');
+const Engine=require('../neurocore').NeuroCoreEngine;
+const e=new Engine({seed:2026}),w=e.island,g=e.gremlin,c=e.companion;
+c.enabled=true;
+let changed=0;
+for(let t=0;t<1000;t++){
+  const original=w.minds.map(m=>m.adaptive.links);
+  const enabled=w.decisions(g,c);
+  w.minds.forEach(m=>m.adaptive.links=[]);
+  const base=w.decisions(g,c);
+  w.minds.forEach((m,i)=>m.adaptive.links=original[i]);
+  if(enabled.some((job,i)=>job.action!==base[i].action))changed++;
+  w.step(g,c);
+}
+assert(changed>0);
+for(const mind of w.minds){
+  const a=mind.adaptive;
+  assert(a.links.length<=48 && a.pruned>0 && a.tests>0);
+  assert.equal(a.created-a.pruned,a.links.length);
+  assert(a.usedError<a.baseError);
+  console.log(a.report());
+}
+assert.notDeepEqual(w.minds[0].adaptive,w.minds[1].adaptive);
+const json=e.exportBrain(),copy=new Engine();
+copy.importBrain(json);
+assert.deepEqual(copy.island.minds,w.minds);
+const before=JSON.stringify(w);
+w.decisions(g,c);
+assert.match(w.mailAnswer({text:'Montre tes synapses'},0,g,c),/connexions spécialisées/);
+assert.equal(JSON.stringify(w),before);
+const legacy=JSON.parse(json);
+legacy.island.minds.forEach(m=>delete m.adaptive);
+copy.importBrain(JSON.stringify(legacy));
+assert(copy.island.minds.every(m=>!m.adaptive.links.length));
+assert.deepEqual(copy.island.language,w.language);
+const Links=w.minds[0].adaptive.constructor,a=new Links();
+for(let i=0;i<3;i++)a.observe(0,0,1);
+assert.equal(a.predict(0,0),0);
+a.observe(0,0,1);
+assert(a.predict(0,0)>0);
+assert.equal(a.predict(8,0),0);
+for(let i=0;i<12;i++)a.observe(0,0,-1);
+assert(a.predict(0,0)<0);
+for(let i=0;i<145;i++)a.observe(1,0,.5);
+a.prune();
+assert(!a.links.some(r=>r.key===0));
+for(let i=0;i<120;i++)a.observe(i,0,.2);
+assert.equal(a.links.length,48);
+const bad=new Links({links:[null,{key:768,n:1,weight:1,gain:1},{key:12,n:1,weight:NaN,gain:1}]});
+assert.equal(bad.links.length,0);
+console.log('Évolution neuronale · décisions modifiées sur',changed,'tours sur 1000');

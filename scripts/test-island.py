@@ -76,6 +76,17 @@ with sync_playwright() as pw:
  assert '8000 mots' in p.locator('#islandMinds').text_content()
  assert '4000 mots' in p.locator('#islandMinds').text_content()
  p.click('#islandPause')
+ snapshot=p.evaluate("JSON.stringify(window.__neurocoreEngine.island)")
+ p.click('#evolutionPanel > summary')
+ p.wait_for_function("document.querySelector('#evolutionStats').textContent.includes('prévisions comparées')")
+ assert p.locator('.synGrid button').count()==24
+ for who in ['0','1']:
+  p.select_option('#evolutionActor',who)
+  assert 'essais' in p.inner_text('#synDetail')
+  p.locator('#synNight button').last.click()
+  assert 'Nuit' in p.inner_text('#synLabel')
+ assert snapshot==p.evaluate("JSON.stringify(window.__neurocoreEngine.island)")
+ p.click('#evolutionPanel > summary')
  p.click('#neuralDialogue > summary')
  p.click('#phraseBook > summary')
  p.wait_for_function("document.getElementById('phraseList').textContent.includes('→')")

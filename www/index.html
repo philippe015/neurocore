@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover">
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 64 64%27%3E%3Crect width=%2764%27 height=%2764%27 rx=%2714%27 fill=%27%230b0f14%27/%3E%3Crect x=%273%27 y=%273%27 width=%2758%27 height=%2758%27 rx=%2712%27 fill=%27none%27 stroke=%27%2338bdf8%27 stroke-width=%274%27/%3E%3Ctext x=%2732%27 y=%2741%27 font-family=%27monospace%27 font-size=%2724%27 font-weight=%27bold%27 fill=%27%2338bdf8%27 text-anchor=%27middle%27%3ENC%3C/text%3E%3C/svg%3E">
-<title>NeuroCore v1.65.0 — Banc d'auto-apprentissage SNN</title>
+<title>NeuroCore v1.66.0 — Banc d'auto-apprentissage SNN</title>
 <style>
   :root {
     --bg: #0b0f14;
@@ -1226,6 +1226,9 @@
 #selfPanel select{width:100%;margin-top:8px}
 #selfStory{white-space:pre-line;overflow-wrap:anywhere;line-height:1.55;margin:10px 0;max-height:42vh;overflow:auto}
 #selfIdentity{color:#86f4d8;margin-top:8px}
+#islandPanel .synGrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:3px;margin-top:5px}
+#islandPanel .synGrid button{min-width:0;width:100%;margin:0;padding:0;height:42px;border:1px solid #518195;border-radius:7px;font-size:14px;color:white}
+#islandPanel .synGrid button[aria-pressed="true"]{outline:2px solid #ffdb96;outline-offset:-2px}
 #islandSignals,#islandMinds,#islandScience{border-left:3px solid #a78bfa;padding:3px 8px;margin:9px 0;font-size:13px;color:#c4b5fd;white-space:pre-line}
 #pcPanel{background:#101f36;color:#d9ebfc;border:1px solid #347283;border-radius:12px;padding:10px;margin:8px 0;overflow-wrap:anywhere}
 #islandPanel #mailOpen{box-sizing:border-box;width:100%;background:#123e4a;color:#98fff0;border-color:#308579}
@@ -1301,8 +1304,8 @@
       <div class="brand">
         <div class="brand-mark">NC</div>
         <div>
-          <h1>NeuroCore <span class="badge accent">SNN v1.65.0</span></h1>
-          <div class="brand-sub">SNN v1.65.0 · Langage neuronal évolutif</div>
+          <h1>NeuroCore <span class="badge accent">SNN v1.66.0</span></h1>
+          <div class="brand-sub">SNN v1.66.0 · Évolution neuronale</div>
         </div>
       </div>
       <div class="actions">
@@ -1590,6 +1593,19 @@
                 </details>
                 <details><summary>Consulter les signes appris</summary><div id="duoList" style="white-space:pre-line"></div></details>
                 <small>De gauche à droite, 1 indique une impulsion du neurone choisi et 0 un silence. Le bilan va de −1 à +1. Au tour suivant, chaque compagnon peut tenir compte du signal si plusieurs actions sont possibles. Son propre bilan ajuste la connexion utilisée.</small>
+              </details>
+              <details id="evolutionPanel" style="background:#0a2134;border:1px solid #356778;border-radius:12px;padding:10px;margin:10px 0">
+                <summary style="color:#a4f5e0">Évolution neuronale</summary>
+                <label>Compagnon <select id="evolutionActor"><option value="0">Gizmo</option><option value="1">Nova</option></select></label>
+                <div id="evolutionStats" style="white-space:pre-line;margin:10px 0;line-height:1.5"></div>
+                <small>Chaque case indique le nombre de connexions spécialisées actives d’un neurone de contexte. Touchez une case pour voir les actions associées. De gauche à droite, la faim augmente. De haut en bas, la fatigue augmente.</small>
+                <div style="display:flex;gap:8px;margin:10px 0">
+                  <div style="flex:1;min-width:0">Jour<div id="synDay" class="synGrid"></div></div>
+                  <div style="flex:1;min-width:0">Nuit<div id="synNight" class="synGrid"></div></div>
+                </div>
+                <strong id="synLabel" style="color:#ffe2a8"></strong>
+                <div id="synDetail" style="white-space:pre-line;max-height:32vh;overflow:auto;line-height:1.5;margin:8px 0"></div>
+                <small>Les 32 neurones restent en place. Chaque compagnon peut créer jusqu’à 48 connexions supplémentaires à la fois. Après quatre essais, une connexion peut corriger la prévision si elle a réduit les erreurs récentes. La comparaison porte sur les actions effectivement réalisées avec correction. Plus l’erreur est proche de zéro, plus la prévision est précise.</small>
               </details>
               <details><summary>Activité neuronale de l’île</summary>
                 <div id="islandMinds"></div>
@@ -5181,7 +5197,43 @@ brain.importBrain(sauvegarde);</pre>
   $('neuralDialogue').ontoggle=showPhrases;
   $('phraseBook').ontoggle=showPhrases;
   $('phraseLimit').onchange=showPhrases;
+  let selectedNeuron=null;
+  const synButtons=Array.from({length:24},(_,id)=>{
+    const b=document.createElement('button');
+    b.type='button';
+    b.onclick=()=>{selectedNeuron=id;showEvolution();};
+    $(id<12?'synDay':'synNight').appendChild(b);
+    return b;
+  });
+  function showEvolution(){
+    if(!$('evolutionPanel').open)return;
+    const selector=$('evolutionActor'),i=Number(selector.value);
+    [engine.gremlin,engine.companion].forEach((actor,j)=>selector.options[j].textContent=actor.name);
+    const adaptive=engine.island.minds[i].adaptive;
+    $('evolutionStats').textContent=adaptive.report();
+    const groups=synButtons.map(()=>[]);
+    for(const r of adaptive.links)groups[Math.floor(r.key/32)].push(r);
+    const counts=groups.map(rows=>rows.filter(r=>adaptive.reliable(r)).length);
+    const rank=counts.map((v,j)=>v*50+groups[j].length);
+    const current=selectedNeuron??rank.indexOf(Math.max(...rank));
+    synButtons.forEach((b,j)=>{
+      b.textContent=counts[j];
+      b.style.background=counts[j]?'hsl(173,65%,'+Math.min(30,16+counts[j]*4)+'%)':groups[j].length?'#514273':'#152c43';
+      b.setAttribute('aria-pressed',String(current===j));
+      b.setAttribute('aria-label','Neurone '+(j+1)+' · '+(j<12?'jour':'nuit')+' · '+counts[j]+' actives');
+    });
+    $('synLabel').textContent='Nº '+(current+1)+' · '+(current<12?'Jour':'Nuit')+' · Faim '+(current%4+1)+'/4 · Fatigue '+(Math.floor(current/4)%3+1)+'/3';
+    const actions=['Explorer','Manger','Dormir','Récolter','Étudier','Collecter','Construire','Ordinateur'];
+    $('synDetail').textContent=groups[current].map(r=>{
+      const flags=(r.key>>3)&3;
+      return actions[r.key%8]+' · '+(flags&1?'fruits mûrs':'sans fruit mûr')+' · '+(flags&2?'chantier':'sans chantier')+
+        '\n'+(adaptive.reliable(r)?'Active':'En observation')+' · '+r.n+' essais · poids '+r.weight.toFixed(3).replace('.',',');
+    }).join('\n\n')||'Aucune connexion spécialisée pour ce contexte.';
+  }
+  $('evolutionActor').onchange=()=>{selectedNeuron=null;showEvolution();};
+  $('evolutionPanel').ontoggle=showEvolution;
   function refreshIsland() {
+    showEvolution();
     showPhrases();
     showGallery();
     planetReport();

@@ -7235,10 +7235,85 @@
     }
     return false;
   }
+  // Une liaison associe un neurone de contexte, deux indices du monde
+  // (fruits mûrs et chantier) et une action. Les essais restent individuels.
+  class AdaptiveLinks {
+    constructor(data){
+      const count=n=>Number.isSafeInteger(n)?clamp(n,0,1e9):0;
+      this.age=count(data?.age);
+      this.created=count(data?.created);
+      this.pruned=count(data?.pruned);
+      this.tests=count(data?.tests);
+      const error=n=>Number.isFinite(n)?clamp(n,0,2*this.tests):0;
+      this.baseError=error(data?.baseError);
+      this.usedError=error(data?.usedError);
+      this.links=[];
+      for(const row of Array.isArray(data?.links)?data.links.slice(0,48):[]){
+        if(!Number.isInteger(row?.key)||row.key<0||row.key>=contextCount*4*8||
+           this.links.some(r=>r.key===row.key)||!count(row.n)||
+           !Number.isFinite(row.weight)||!Number.isFinite(row.gain))continue;
+        this.links.push({key:row.key,n:count(row.n),weight:clamp(row.weight,-1,1),
+          gain:clamp(row.gain,-2,2),last:Math.min(this.age,count(row.last))});
+      }
+    }
+    context(activity,x){
+      const peak=Math.max(...activity);
+      if(!(peak>0))return -1;
+      return 4*activity.indexOf(peak)+2*Number(x[5]>0)+Number(x[4]>0);
+    }
+    reliable(r){return r.n>=4 && r.gain>.005 && this.age-r.last<=144;}
+    correction(r,base){
+      return this.reliable(r)?clamp((r.weight-base)*Math.min(.8,r.gain*6),-.4,.4):0;
+    }
+    predict(key,base){
+      const r=this.links.find(row=>row.key===key);
+      return r?this.correction(r,base):0;
+    }
+    prune(){
+      const before=this.links.length;
+      this.links=this.links.filter(r=>this.age-r.last<=144 && !(r.n>=8 && r.gain<-.04));
+      this.pruned+=before-this.links.length;
+    }
+    observe(key,base,result){
+      if(key<0)return;
+      this.age++;
+      let r=this.links.find(row=>row.key===key);
+      if(!r){
+        if(this.links.length>=48){
+          const score=a=>(this.reliable(a)?144:0)+a.last+Math.min(12,a.n);
+          const weakest=this.links.reduce((a,b)=>score(a)<score(b)?a:b);
+          this.links.splice(this.links.indexOf(weakest),1);
+          this.pruned++;
+        }
+        this.links.push({key,n:1,weight:result,gain:0,last:this.age});
+        this.created++;
+        return;
+      }
+      // Évaluer le pronostic avant de mettre à jour le poids.
+      const delta=this.correction(r,base),err=Math.abs(result-base);
+      if(delta){
+        this.tests++;
+        this.baseError+=err;
+        this.usedError+=Math.abs(result-clamp(base+delta,-1,1));
+      }
+      r.gain+=(err-Math.abs(result-r.weight)-r.gain)/Math.min(8,r.n);
+      r.weight+=(result-r.weight)/Math.min(6,r.n+1);
+      r.n++;r.last=this.age;
+    }
+    report(){
+      const active=this.links.filter(r=>this.reliable(r)).length;
+      const mean=x=>(x/this.tests).toFixed(3).replace('.',',');
+      return active+' connexions spécialisées actives · '+(this.links.length-active)+' en observation'+
+        '\n'+this.created+' créées · '+this.pruned+' retirées'+
+        (this.tests?'\n'+this.tests+' prévisions comparées · erreur moyenne avec spécialisation '+mean(this.usedError)+
+          ' · sans '+mean(this.baseError):'\nEn attente de prévisions comparables');
+    }
+  }
   class IslandMind {
     constructor(o={}) {
       const num=(v,a,b)=>Number.isFinite(v)?clamp(v,a,b):0;
       const vector=(v,a,b)=>Array.from({length:6},(_,k)=>num(v?.[k],a,b));
+      this.adaptive=new AdaptiveLinks(o?.adaptive);
       this.weights=islandActions.map((_,j)=>vector(o?.weights?.[j],-.13,.13));
       // Une ligne par symbole reçu, une colonne par action possible.
       this.decoder=islandActions.map((_,j)=>islandActions.map((_,k)=>num(o?.decoder?.[j]?.[k],-.08,.08)));
@@ -7562,9 +7637,12 @@
         if(t===4){
           const total=activity.reduce((sum,v)=>sum+v,0)||1;
           activity.forEach((v,k)=>{activity[k]=v/total;});
+          const group=this.adaptive.context(activity,x);
           for(const task of options){
             const j=islandActions.indexOf(task.action);
-            inputs[j]+=this.estimate(task.action,activity)*.14;
+            const baseline=this.estimate(task.action,activity);
+            const delta=options.length>1 && group>=0?this.adaptive.predict(group*8+j,baseline):0;
+            inputs[j]+=clamp(baseline+delta,-1,1)*.14;
             if(context && options.length>1){
               const f=context.language.forecast(context.word,context.i,j,activity);
               inputs[j]+=clamp(.09*(f.used-f.base),-.06,.06);
@@ -7584,7 +7662,7 @@
         return votes[j]+net.neurons[j].v/1000;
       };
       const {action,site}=options.reduce((a,b)=>score(b)>score(a)?b:a);
-      return {action,site,x,activity,spikes,bits:patterns[islandActions.indexOf(action)],source,strength,state:net.neurons.map(n=>[n.sfa,n.theta,n.avgRate])};
+      return {action,site,x,activity,choice:options.length>1,spikes,bits:patterns[islandActions.indexOf(action)],source,strength,state:net.neurons.map(n=>[n.sfa,n.theta,n.avgRate])};
     }
     // Traces compactes des impulsions réellement observées. Les anciennes
     // sauvegardes ne permettent pas de reconstruire une activité absente.
@@ -7639,6 +7717,7 @@
       if(entering && this.memory.length){
         const salient=this.memory.reduce((a,b)=>Math.abs(a.reward)>Math.abs(b.reward)?a:b);
         this.reinforce(salient,.022);
+        this.adaptive.prune();
         this.replaySleep();
         this.replays++;
       }
@@ -7646,7 +7725,12 @@
         trace:job.activity.flatMap((v,k)=>v>0?[[k,v]]:[])};
       // Corriger uniquement les connexions actives de l’action exécutée.
       const row=this.contextWeights[islandActions.indexOf(m.action)];
-      const error=m.reward-this.estimate(m.action,job.activity);
+      const base=this.estimate(m.action,job.activity);
+      const error=m.reward-base;
+      if(job.choice && m.action!=='sleep'){
+        const group=this.adaptive.context(job.activity,m.x);
+        if(group>=0)this.adaptive.observe(group*8+islandActions.indexOf(m.action),base,m.reward);
+      }
       if(job.source>=0 && job.strength){
         const links=this.decoder[job.source], k=islandActions.indexOf(m.action);
         links[k]=clamp(links[k]+.04*job.strength*(error-job.strength*links[k]),-.08,.08);
@@ -8881,6 +8965,7 @@
       if(/conscien|ressens|sentiment/.test(q))return 'Je décris mon état numérique. Cela ne prouve pas que je ressens quelque chose. '+status;
       if(/qui es|ton nom|presente.toi|existe/.test(q))return greet+'Je suis '+me.name+'. Je partage l’île avec '+other.name+'. Actions suivies · '+profile.steps+'.';
       if(/\b(hiver|saisons?|reserves? hivernales?)\b/.test(q))return this.seasonalReport(i);
+      if(/evolution neuronale|tes connexions|tes synapses/.test(q))return this.minds[i].adaptive.report();
       if(/langage neuronal|votre langage|signes appris|vos signes|vos sequences/.test(q))
         return this.language.phraseReport([g.name,c.name],['explorer','manger','dormir','récolter','étudier','collecter','construire','consulter le PC'],1);
       if(topic==='strategy')return this.strategies[i].report(this);
