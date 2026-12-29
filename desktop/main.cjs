@@ -1,7 +1,8 @@
 'use strict';
-const { app, BrowserWindow, protocol, session, shell, ipcMain } = require('electron');
+const { app, BrowserWindow, protocol, session, shell, ipcMain, powerMonitor, dialog } = require('electron');
 const fs = require('node:fs');
 const {WindowsVoice} = require('./windows-voice.cjs');
+const {DesktopBackups,bounded,checked}=require('./backups.cjs');
 const path = require('node:path');
 
 const origin = 'neurocore://app';
@@ -12,7 +13,8 @@ const types = new Map([
   ['/index.html', 'text/html; charset=utf-8'],
   ['/neurocore.js', 'text/javascript; charset=utf-8'],
   ['/immersion.js', 'text/javascript; charset=utf-8'],
-  ['/planet.js', 'text/javascript; charset=utf-8']
+  ['/planet.js', 'text/javascript; charset=utf-8'],
+  ['/desktop-clock.js', 'text/javascript; charset=utf-8']
 ]);
 protocol.registerSchemesAsPrivileged([{ scheme: 'neurocore', privileges: {
   standard: true, secure: true, supportFetchAPI: true, corsEnabled: true
@@ -55,12 +57,37 @@ const csp = [
 ].join('; ');
 
 let win;
+let suspended=false,closing=false;
+const backups=new DesktopBackups(path.join(profile,'Backups'));
+const state=()=>({hidden:!win||win.isMinimized()||!win.isVisible(),suspended});
+function emitState(){if(win&&!win.isDestroyed())win.webContents.send('nc-window-state',state());}
 const voices = new WindowsVoice(state => { if(win && !win.isDestroyed()) win.webContents.send('nc-tts-state',state); });
 function assertVoiceSender(event){ if(!win || event.sender!==win.webContents || event.senderFrame!==win.webContents.mainFrame || !isAppURL(event.senderFrame.url)) throw Error('TTS sender not authorized'); }
 ipcMain.handle('nc-tts-available',async event=>{assertVoiceSender(event);return {available:(await voices.list()).length>0};});
 ipcMain.handle('nc-tts-voices',async event=>{assertVoiceSender(event);return {voices:await voices.list()};});
 ipcMain.handle('nc-tts-speak',(event,input)=>{assertVoiceSender(event);return voices.speak(input);});
 ipcMain.handle('nc-tts-stop',event=>{assertVoiceSender(event);return voices.stop();});
+
+function desktopIPC(name,handler){ipcMain.handle(name,(event,arg)=>{assertVoiceSender(event);return handler(arg);});}
+desktopIPC('nc-window-state',state);
+desktopIPC('nc-save',a=>backups.save(a?.key,a?.content));
+desktopIPC('nc-load',key=>backups.load(key));
+desktopIPC('nc-delete',key=>backups.remove(key));
+desktopIPC('nc-mirror',text=>backups.mirror(text));
+desktopIPC('nc-backup-status',()=>backups.status());
+desktopIPC('nc-history-list',()=>backups.list());
+desktopIPC('nc-history-archive',a=>{if(!['manual','pre'].includes(a?.kind))throw Error('Type invalide');return backups.archive(a.content,a.kind);});
+desktopIPC('nc-history-read',id=>backups.read(id));
+desktopIPC('nc-open-backups',async()=>{await backups.init();const error=await shell.openPath(backups.root);return {ok:!error,error};});
+desktopIPC('nc-pick-restore',async()=>{
+  const result=await dialog.showOpenDialog(win,{title:'Restaurer un cerveau NeuroCore',defaultPath:backups.root,properties:['openFile'],filters:[{name:'NeuroCore JSON',extensions:['json']}]});
+  if(result.canceled||!result.filePaths[0])return {ok:false,cancelled:true};
+  const content=await bounded(result.filePaths[0]);
+  const data=JSON.parse(content);
+  if(data?.format==='neurocore-snapshot')checked(content,'snapshot');else checked(content,'brain');
+  return {ok:true,name:path.basename(result.filePaths[0]),content};
+});
+
 app.on('before-quit',()=>voices.stop());
 function finishSmoke(result) {
   if (report) fs.writeFileSync(report, JSON.stringify(result, null, 2), 'utf8');
@@ -88,7 +115,7 @@ async function createWindow() {
     wc === win?.webContents && permission === 'media' &&
     isAppURL(requestingOrigin) && isAppURL(wc.getURL()));
   win = new BrowserWindow({
-    title: 'NeuroCore v1.70.2 — Société des Grimlis',
+    title: 'NeuroCore v1.71.0 — Windows Évolution',
     width: 1280, height: 900, minWidth: 560, minHeight: 480,
     backgroundColor: '#080c14', show: false, autoHideMenuBar: true,
     webPreferences: {
@@ -98,6 +125,10 @@ async function createWindow() {
     }
   });
   win.setMenu(null);
+  for(const name of ['show','hide','minimize','restore'])win.on(name,emitState);
+  powerMonitor.on('suspend',()=>{suspended=true;emitState();});
+  powerMonitor.on('resume',()=>{suspended=false;emitState();});
+  win.on('close',event=>{if(smoke||closing)return;event.preventDefault();closing=true;const target=win;const flush=target.webContents.executeJavaScript('window.__desktopPrepareClose?.()').catch(()=>{});Promise.race([flush,new Promise(resolve=>setTimeout(resolve,3500))]).finally(()=>{if(!target.isDestroyed())target.destroy();});});
   win.webContents.setWindowOpenHandler(({url}) => {
     openExternal(url);
     return {action: 'deny'};
@@ -124,15 +155,16 @@ async function createWindow() {
     const state = await win.webContents.executeJavaScript(
       "(function(){ const e=window.__neurocoreEngine;" +
       "if(!e||!window.NeuroCore||!e.island||typeof e.island.society!=='function')throw Error('Moteur non initialisé');" +
-      "if(!document.title.includes('1.70.2')||!document.getElementById('villageTrades')||!document.getElementById('nursery'))throw Error('Interface Grimlis absente');" +
+      "if(!document.title.includes('1.71.0')||!document.getElementById('villageTrades')||!document.getElementById('nursery'))throw Error('Interface Grimlis absente');" +
       "const saved=e.exportBrain(); const copy=new window.NeuroCore.NeuroCoreEngine({seed:2026}); copy.importBrain(saved);" +
       "if(JSON.stringify(copy.island.population())!==JSON.stringify(e.island.population()))throw Error('Restauration incohérente');" +
       "localStorage.setItem('desktop-smoke','ok'); return {title:document.title,origin:location.origin,population:e.island.population()};})()");
     await win.loadURL(indexURL);
+    const autonomy = await win.webContents.executeJavaScript("(async()=>{const e=window.__neurocoreEngine;const wait=ms=>new Promise(r=>setTimeout(r,ms));for(let i=0;i<30&&!window.__desktopReady;i++)await wait(200);if(!window.__desktopReady)throw Error('Restauration au démarrage inachevée');e.companion.enabled=true;const before=e.island.turn;await wait(6500);if(e.island.turn<=before)throw Error('Planète inactive en arrière-plan');const after=e.island.turn;const saved=await window.neurocoreDesktopSaves.archive(e.exportBrain(),'manual');const rows=await window.neurocoreDesktopSaves.list();if(!rows.some(v=>v.id===saved.id))throw Error('Historique absent');const copy=await window.neurocoreDesktopSaves.read(saved.id);if(JSON.parse(copy.content).island.turn!==after)throw Error('Archive incorrecte');return {before,after,archive:saved.id};})()");
     const restored = await win.webContents.executeJavaScript(
       "localStorage.getItem('desktop-smoke')==='ok' && !!window.__neurocoreEngine");
     if (!restored) throw Error('Le stockage local ne survit pas au rechargement');
-    finishSmoke({ok:true, state, restored, voiceReport, probes});
+    finishSmoke({ok:true, state, restored, voiceReport, probes, autonomy});
     return;
   }
   win.show();

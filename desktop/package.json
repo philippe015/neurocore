@@ -1,8 +1,8 @@
 {
   "name": "neurocore-desktop",
   "productName": "NeuroCore",
-  "version": "1.70.2",
-  "description": "NeuroCore — Société des Grimlis, version Windows portable",
+  "version": "1.71.0",
+  "description": "NeuroCore — Windows Évolution, autonomie et historique des sauvegardes",
   "author": "Philou Cyberpunk",
   "private": true,
   "main": "main.cjs",
@@ -27,7 +27,8 @@
       "www/**/*",
       "package.json",
       "preload.cjs",
-      "windows-voice.cjs"
+      "windows-voice.cjs",
+      "backups.cjs"
     ],
     "asar": true,
     "win": {
