@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover">
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 64 64%27%3E%3Crect width=%2764%27 height=%2764%27 rx=%2714%27 fill=%27%230b0f14%27/%3E%3Crect x=%273%27 y=%273%27 width=%2758%27 height=%2758%27 rx=%2712%27 fill=%27none%27 stroke=%27%2338bdf8%27 stroke-width=%274%27/%3E%3Ctext x=%2732%27 y=%2741%27 font-family=%27monospace%27 font-size=%2724%27 font-weight=%27bold%27 fill=%27%2338bdf8%27 text-anchor=%27middle%27%3ENC%3C/text%3E%3C/svg%3E">
-<title>NeuroCore v1.69.0 — Banc d'auto-apprentissage SNN</title>
+<title>NeuroCore v1.70.0 — Banc d'auto-apprentissage SNN</title>
 <style>
   :root {
     --bg: #0b0f14;
@@ -1304,8 +1304,8 @@
       <div class="brand">
         <div class="brand-mark">NC</div>
         <div>
-          <h1>NeuroCore <span class="badge accent">SNN v1.69.0</span></h1>
-          <div class="brand-sub">SNN v1.69.0 · Héritage neuronal</div>
+          <h1>NeuroCore <span class="badge accent">SNN v1.70.0</span></h1>
+          <div class="brand-sub">SNN v1.70.0 · Société des Grimlis</div>
         </div>
       </div>
       <div class="actions">
@@ -1473,11 +1473,20 @@
                 <label><input type="checkbox" id="layEggs"> Autoriser les pontes autonomes</label>
                 <p id="nestPlace" style="color:#ffdc97;margin:8px 0"></p>
                 <progress id="hatchTime" value="0" max="36" aria-label="Incubation" style="width:100%;accent-color:#efbb67"></progress>
+                <section style="background:#123343;border-radius:12px;padding:10px;margin:10px 0">
+                  <strong style="color:#8ff7d8">Société des Grimlis</strong>
+                  <div id="villageTrades" style="white-space:pre-line;line-height:1.6;margin:6px 0"></div>
+                  <small>Les voisins partagent leur activité et son bilan. Les petits et les adultes apprennent aussi en observant leur parent sur place. À l’âge adulte, chacun choisit un métier selon ses préférences, ses expériences et les métiers déjà présents.</small>
+                  <details><summary>Comment aident-ils au chantier ?</summary>
+                    <small>En journée, un adulte actif et suffisamment reposé peut aider à terminer un chantier local. Le charpentier économise un bois, le tailleur un cristal et le bâtisseur une unité du matériau le plus demandé. Une seule aide par chantier, au prix de 12 points d’énergie.</small>
+                  </details>
+                </section>
                 <div id="residents" style="white-space:pre-line;line-height:1.6;font-size:14px"></div>
                 <section id="childMind" hidden style="background:#091c30;margin:10px 0;padding:10px;border:1px solid #305572;border-radius:12px">
                   <strong style="color:#89f9dc">Héritage neuronal</strong>
                   <label style="display:block;margin:8px 0">Grimli <select id="childName" style="max-width:100%"></select></label>
                   <div id="childTraits" style="white-space:pre-line;line-height:1.55"></div>
+                  <div id="childSocial" style="color:#a1e7ff;white-space:pre-line;line-height:1.5;margin:8px 0"></div>
                   <div id="childVotes" style="margin:10px 0"></div>
                   <details id="childMemory"><summary>Dernières décisions</summary>
                     <div id="childEvents" style="white-space:pre-line;line-height:1.6;font-size:13px;overflow:auto;max-height:28vh"></div>
@@ -4782,6 +4791,12 @@ brain.importBrain(sauvegarde);</pre>
           if(!a.sleeping)oval(d*5-1,-17,1.6,1.6,'#fff');
         }
         if(a.sleeping)label('z',11,-30,'#fff',14);
+        if(a.helping){
+          oval(0,-24,12,6,'#ffbc42');
+          line(-15,-22,15,-22,'#ffe28a',4);
+          line(12,-5,20,-18,'#aa6d47',4);
+          line(15,-22,26,-15,'#d2def3',6);
+        }
         if(a.action==='Joue')oval(14,-5-12*Math.abs(sin(4*t+k)),4,4,'#ffba55');
         if(a.age<3)label('✦',0,-37,'#fff59b',18);
       }
@@ -5311,6 +5326,14 @@ brain.importBrain(sauvegarde);</pre>
     const k=select.selectedIndex,a=w.grimli(z,k),mind=w.nests[z][k].mind;
     const parent=(a.parent?engine.companion:engine.gremlin).name;
     $('childTraits').textContent=parent+' → '+a.name+' · '+a.age+' tours · '+a.action+'\n'+mind.report();
+    const s=mind.social,msg=s.message,work=s.work;
+    const sender=msg && w.nests[z][msg.from]?w.grimli(z,msg.from).name:'';
+    $('childSocial').textContent=[
+      a.trade+' · '+s.lessons+' observations de '+parent,
+      s.signals+' signaux reçus · '+(s.wood+s.gems)+' chantiers aidés',
+      sender?sender+' → '+a.name+' au tour '+msg.turn+' · '+mind.labels[msg.action]+' · bilan '+msg.reward.toFixed(2).replace('.',','):'En attente du premier signal',
+      work?'Dernière aide · terrain '+(work.site+1)+' au tour '+work.turn+' · 1 '+(work.material==='wood'?'bois':'cristal')+' économisé':''
+    ].filter(Boolean).join('\n');
     childBars.forEach(({line,bar},j)=>{
       line.textContent=mind.labels[j]+' · '+mind.counts[j]+' choix · '+mind.votes[j]+' impulsions';
       bar.max=Math.max(1,mind.decisions);bar.value=mind.counts[j];
@@ -5331,10 +5354,17 @@ brain.importBrain(sauvegarde);</pre>
     $('nestPlace').textContent=regions[z]+' · '+(w.nestStatus(z)||'En attente d’une visite favorable');
     $('hatchTime').hidden=!w.incubating(z);
     if(w.incubating(z))$('hatchTime').value=w.turn-w.nests[z].at(-1).laid;
+    const v=w.society(z);
+    $('villageTrades').textContent=[
+      regions[z]+' · '+v.trades.reduce((a,b)=>a+b,0)+' adultes avec un métier',
+      'Charpentiers '+v.trades[0]+' · Tailleurs de cristal '+v.trades[1]+' · Bâtisseurs '+v.trades[2],
+      v.signals+' signaux reçus · '+v.lessons+' observations du parent',
+      (v.wood+v.gems)+' chantiers aidés · Économies de '+v.wood+' bois et '+v.gems+' cristaux'
+    ].join('\n');
     $('residents').textContent=w.nests[z].map((_,k)=>{
       const a=w.grimli(z,k),parent=(a.parent?engine.companion:engine.gremlin).name;
       return a.age<0?'🥚 Œuf de '+parent+' · '+(36+a.age)+'/36 tours':
-        a.name+' · '+a.stage+' · '+a.action+' · Parent '+parent;
+        a.name+' · '+(a.age<72?a.stage:a.trade)+' · '+a.action+' · Parent '+parent;
     }).join('\n')||'Aucun Grimli dans cette région.';
     nestButtons.forEach((b,j)=>{
       const egg=w.incubating(j);

@@ -8068,6 +8068,7 @@
   const grimliActions=['Explore','Observe','Joue','Se repose'];
   // Quatre neurones LIF en concurrence, cinq entrées par neurone.
   // Les préférences parentales sont figées à la ponte, les poids restent privés.
+  const grimliTrades=['Charpentier','Tailleur de cristal','Bâtisseur'];
   class GrimlisMind {
     constructor(parent,seed,data){
       const valid=(v,lo,hi,fallback=0)=>Number.isFinite(v)?clamp(v,lo,hi):fallback;
@@ -8076,6 +8077,16 @@
         const i=islandActions.indexOf(action);
         return clamp(.7*parent.taste[i]+.3*parent.weights[i][0]/.13,-1,1);
       });
+      const s=data?.social;
+      const count=v=>Number.isSafeInteger(v)?clamp(v,0,1e9):0;
+      this.social={training:vector(s?.training,-1,1),lessons:count(s?.lessons),signals:count(s?.signals),
+        wood:count(s?.wood),gems:count(s?.gems),trade:[0,1,2].includes(s?.trade)?s.trade:null,
+        message:null,work:null};
+      const msg=s?.message,work=s?.work;
+      if(Number.isInteger(msg?.from)&&msg.from>=0&&msg.from<6&&[0,1,2,3].includes(msg.action))
+        this.social.message={from:msg.from,action:msg.action,turn:count(msg.turn),reward:valid(msg.reward,-1,1)};
+      if(Number.isInteger(work?.site)&&work.site>=0&&work.site<48&&['wood','gems'].includes(work.material))
+        this.social.work={site:work.site,material:work.material,turn:count(work.turn)};
       this.origin=vector(data?.origin,-1,1,j=>inherited[j]);
       this.traits=vector(data?.traits,-1,1,j=>.8*this.origin[j]+.2*Math.sin(seed*13.13+j*7.2));
       this.weights=grimliActions.map((_,j)=>Array.from({length:5},(_,k)=>valid(data?.weights?.[j]?.[k],-1,1)));
@@ -8087,11 +8098,29 @@
         Number.isInteger(m?.id)&&m.id>=0&&m.id<4&&Number.isSafeInteger(m.turn)&&m.turn>=0)
         .map(m=>({turn:m.turn,id:m.id,reward:valid(m.reward,-1,1),expected:valid(m.expected,-1,1)})):[];
     }
-    decide(turn,age,climate,company){
+    learnFromParent(action,reward){
+      const id={walk:0,gather:0,study:1,computer:1,build:2,harvest:2,sleep:3}[action];
+      if(!Number.isInteger(id)||!Number.isFinite(reward))return;
+      const s=this.social;
+      s.training[id]+=.18*(clamp(reward,-1,1)-s.training[id]);
+      s.lessons++;
+    }
+    chooseTrade(others){
+      const s=this.social;
+      if(s.trade!==null)return;
+      const scores=[0,1,2].map(j=>this.traits[j]*.35+s.training[j]*.35+
+        this.counts[j]/Math.max(1,this.decisions)-.55*others.filter(id=>id===j).length);
+      s.trade=scores.indexOf(Math.max(...scores));
+    }
+    decide(turn,age,climate,company,signal=null){
       if(turn%36>=24){
         this.energy=Math.min(1,this.energy+.11);
         this.potential.fill(0);this.votes.fill(0);
         return;
+      }
+      if(signal){
+        this.social.message=signal;
+        this.social.signals++;
       }
       const pleasant=climate.temp>=6&&climate.temp<30&&!['Pluie','Neige'].includes(climate.weather);
       const x=[1,this.energy*2-1,pleasant?1:-1,climate.green/50-1,company?1:-1];
@@ -8101,7 +8130,8 @@
       let winner=0,highest=-Infinity;
       for(let j=0;j<4;j++){
         const novelty=.22/Math.sqrt(1+this.counts[j]);
-        const current=.52+bias[j]+.18*this.traits[j]+.29*expected[j]+novelty-(last===j ? .17:0);
+        const advice=.1*this.social.training[j]+(signal?.action===j ? .13*signal.reward:0);
+        const current=.52+advice+bias[j]+.18*this.traits[j]+.29*expected[j]+novelty-(last===j ? .17:0);
         let voltage=this.potential[j],spikes=0;
         for(let t=0;t<8;t++){
           voltage=.78*voltage+Math.max(0,current);
@@ -8849,7 +8879,10 @@
       const night=this.turn%36>=24;
       const decision=this.nests[z][k].mind?.history.at(-1);
       const action=age<0?'Incubation':night?'Dort':decision?grimliActions[decision.id]:'Observe';
-      return {name,parent,age,stage,action};
+      const social=this.nests[z][k].mind?.social;
+      const trade=age<72?'Apprenti':grimliTrades[social?.trade]||'En orientation';
+      const helping=social?.work?.turn===this.turn;
+      return {name,parent,age,stage,trade,helping,action:helping?'Aide au chantier':action};
     }
     grimliPose(z,k,t){
       const resident=this.grimli(z,k),egg=resident.age<0,small=resident.age<72;
@@ -8858,6 +8891,10 @@
       const phase=t*(resident.action==='Joue'?1.35:small ? .94:.45)+k*1.73;
       const x=[129,205,267,340,404,473][k]+(moving?Math.sin(phase)*(small?12:24):0);
       const y=246+(k%2?21:-13)+(moving?Math.cos(phase*1.8)*10:0);
+      if(resident.helping){
+        const [u,v]=landmark(this.nests[z][k].mind.social.work.site);
+        return {...resident,x:u+36,y:v+30,egg,small,sleeping,moving};
+      }
       return {...resident,x,y,egg,small,sleeping,moving};
     }
     population(){
@@ -8865,17 +8902,68 @@
       const total=this.nests.reduce((n,rows)=>n+rows.length,0);
       return {eggs,residents:total-eggs};
     }
+    helpBuild(site,wood,gems,notes){
+      const z=Math.floor(site/6);
+      if(this.turn%36>=24||this.archivedAt(site))return;
+      const nest=this.nests[z];
+      // Un volontaire local, choisi parmi les adultes disponibles au tour précédent.
+      const volunteers=nest.map((r,k)=>({r,k,s:r.mind?.social})).filter(({r,s})=>{
+        const last=r.mind?.history.at(-1);
+        return this.turn-r.laid>=108 && s && s.trade!==null && r.mind.energy>=.4 &&
+          last?.turn===this.turn-1 && last.id!==3;
+      });
+      volunteers.sort((a,b)=>(a.s.wood+a.s.gems)-(b.s.wood+b.s.gems)||b.r.mind.energy-a.r.mind.energy);
+      if(!volunteers.length)return;
+      const {r,k,s}=volunteers[0];
+      const material=s.trade===0?'wood':s.trade===1?'gems':wood>=gems?'wood':'gems';
+      if((material==='wood'?wood:gems)<1)return;
+      this[material]++;
+      s[material]++;
+      s.work={site,turn:this.turn,material};
+      r.mind.energy=clamp(r.mind.energy-.12,0,1);
+      notes.push(this.grimli(z,k).name+' · terrain '+(site+1)+' · économie de 1 '+(material==='wood'?'bois':'cristal'));
+    }
+    society(z){
+      const nest=this.nests[z];
+      const summary={trades:[0,0,0],lessons:0,signals:0,wood:0,gems:0};
+      nest.forEach(r=>{
+        const s=r.mind?.social;
+        if(!s || this.turn-r.laid<36)return;
+        if(s.trade!==null)summary.trades[s.trade]++;
+        for(const key of ['lessons','signals','wood','gems'])summary[key]+=s[key];
+      });
+      return summary;
+    }
     advanceNests(jobs,g,c,notes){
       const last=[-36,-36];
       for(let z=0;z<8;z++){
         const nest=this.nests[z];
         if(!nest.length)continue;
-        const local=this.climate(z),company=nest.length-Number(this.incubating(z))>1;
+        const local=this.climate(z),size=nest.length-Number(this.incubating(z));
+        // Photographier les signaux avant toute décision, pour éviter un effet d’ordre.
+        const prior=nest.map(r=>r.mind?.history.at(-1));
+        const trades=nest.map(r=>r.mind?.social.trade).filter(Number.isInteger);
         nest.forEach((r,k)=>{
           last[r.parent]=Math.max(last[r.parent],r.laid);
           const age=this.turn-r.laid-36;
           if(!r.mind)r.mind=this.newGrimliMind(r,z,k);
-          if(age>=0)r.mind.decide(this.turn,age,local,company);
+          if(age<0)return;
+          const mind=r.mind,p=r.parent,job=jobs[p];
+          if(this.turn%36<24 && job.site!==null && this.zones[p]===z && !job.trip){
+            const example=this.minds[p].memory.at(-1);
+            if(example && example.action===job.action)mind.learnFromParent(job.action,example.reward);
+          }
+          if(age>=72 && mind.social.trade===null){
+            mind.chooseTrade(trades);
+            trades.push(mind.social.trade);
+          }
+          let signal=null;
+          if(size>1){
+            const from=(k+1+this.turn%(size-1))%size,source=prior[from];
+            if(source?.turn===this.turn-1)
+              signal={from,action:source.id,turn:this.turn,reward:source.reward};
+          }
+          mind.decide(this.turn,age,local,size>1,signal);
         });
         if(nest.length && this.turn-nest.at(-1).laid===36)
           notes.push('Éclosion · '+this.grimli(z,nest.length-1).name+' rejoint le secteur '+(z+1));
@@ -9120,6 +9208,11 @@
       if(/conscien|ressens|sentiment/.test(q))return 'Je décris mon état numérique. Cela ne prouve pas que je ressens quelque chose. '+status;
       if(/qui es|ton nom|presente.toi|existe/.test(q))return greet+'Je suis '+me.name+'. Je partage l’île avec '+other.name+'. Actions suivies · '+profile.steps+'.';
       if(/\b(hiver|saisons?|reserves? hivernales?)\b/.test(q))return this.seasonalReport(i);
+      if(/metiers?|societe des grimlis|aide des grimlis/.test(q)){
+        const all=this.nests.map((_,z)=>this.society(z));
+        return grimliTrades.map((job,k)=>job+' · '+all.reduce((n,a)=>n+a.trades[k],0)).join(' / ')+
+          '. Économies sur les chantiers · '+all.reduce((n,a)=>n+a.wood,0)+' bois et '+all.reduce((n,a)=>n+a.gems,0)+' cristaux.';
+      }
       if(/grimlis?|oeufs?|œufs?|eclosion|population/.test(q)){
         const {eggs,residents}=this.population();
         const own=this.nests.flat().filter(r=>r.parent===i).length;
@@ -9739,6 +9832,7 @@
         const [w,m]=this.cost;
         const {site,kind}=this.project;
         this.wood-=w; this.gems-=m;
+        this.helpBuild(site,w,m,notes);
         const level=(this.plots[site]?.level||0)+1;
         const builders=[0,1].filter(i=>jobs[i].action==='build');
         const who=builders[(site+level-1)%builders.length];

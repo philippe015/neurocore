@@ -83,6 +83,10 @@ with sync_playwright() as pw:
  before_child=p.evaluate('JSON.stringify(window.__neurocoreEngine.island.nests)')
  assert p.locator('#childName option').count()>=2
  assert p.locator('#childVotes progress').count()==4
+ assert 'Charpentiers' in p.inner_text('#villageTrades')
+ assert 'chantiers aidés' in p.inner_text('#villageTrades')
+ assert 'signaux reçus' in p.inner_text('#childSocial')
+ assert '→' in p.inner_text('#childSocial')
  p.select_option('#childName','1')
  assert 'Mika' not in p.inner_text('#childTraits') and 'Luka' in p.inner_text('#childTraits')
  p.click('#childMemory summary')

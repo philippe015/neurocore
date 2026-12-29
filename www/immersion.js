@@ -286,6 +286,11 @@ window.createIslandView=function(root,sites,regions){
       }
       if(a.action==='Joue')oval(x+.56,.15+.5*Math.abs(sin(t*4+k)),z,.13,.13,.13,0xffba55,1,6,4);
       const r=a.small ? .32:.45,y=r+.12+(a.moving ? .11*Math.abs(sin(t*5+k)):0);
+      if(a.helping){
+        oval(x,y+r*.85,z,r*1.05,r*.4,r*1.05,0xffbc42,1,8,4);
+        box(x+.45,y,z,.09,.57,.09,wood);
+        box(x+.45,y+.48,z,.33,.17,.17,steel);
+      }
       const dir=Math.atan2(observer.x-x,observer.z-z);
       oval(x,y,z,r,r,r,color,1,9,6);
       for(const d of [-1,1]){
