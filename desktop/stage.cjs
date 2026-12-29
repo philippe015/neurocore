@@ -10,7 +10,8 @@ fs.mkdirSync(dst, {recursive:true});
 for (const file of files) fs.copyFileSync(path.join(src,file),path.join(dst,file));
 let html = fs.readFileSync(path.join(dst,'index.html'),'utf8');
 if (!html.includes('v1.70.0') || !html.includes('villageTrades')) throw Error('Source NeuroCore inattendue');
-function patch(text, pairs){for(const [from,to] of pairs){if(!text.includes(from))throw Error('Source vocale inattendue : '+from.slice(0,80));text=text.replace(from,to);}return text;}
+// Git Windows peut extraire les fichiers en CRLF ; les motifs sont définis en LF.
+function patch(text, pairs){text=text.replace(/\r\n/g,'\n');for(const [from,to] of pairs){if(!text.includes(from))throw Error('Source vocale inattendue : '+from.slice(0,80));text=text.replace(from,to);}return text;}
 const htmlPatches=[
   [
     "const gremlinVoice = new window.NeuroCore.GremlinVoice({",
