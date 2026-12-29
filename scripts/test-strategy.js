@@ -3,6 +3,8 @@ const assert=require('node:assert/strict');
 const Engine=require('../neurocore.js').NeuroCoreEngine;
 const e=new Engine({seed:2026}),w=e.island,g=e.gremlin,c=e.companion;
 c.enabled=true;
+// Conserver le scénario initial sans trajet en train pour isoler les votes de chantier.
+w.rail.auto=false;
 let divergence=0,peer=0,changed=0;
 for(let n=0;n<1000;n++){
   if(!w.project){

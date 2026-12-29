@@ -324,7 +324,7 @@ window.createIslandView=function(root,sites,regions){
       box(0,0,-10,15,.2,2,steel);
       for(const d of [-1,1])box(0,.07,-13+d*.62,60,.09,.14,0xb7ccd5);
       for(let j=-22;j<=22;j++)box(j,0,-13,.28,.07,2,wood);
-      const x=36*(w.rail.station-zone+w.trainDirection()*fraction);
+      const x=36*w.trainOffset(zone,fraction);
       if(Math.abs(x)<30){
         for(let j=-1;j<=1;j++){
           const u=x+4.3*j;

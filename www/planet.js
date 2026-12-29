@@ -166,10 +166,12 @@ window.createPlanet=function(canvas,names,visit,onRegion,onZoom){
       }
       if(d>.32)badges.push({x,y,d,z});
     });
-    for(let j=1;j<=w.rail.end;j++){
-      const [a,b]=centers[j-1],[u,v]=centers[j];
+    for(let j=1;j<=w.rail.end+Number(w.rail.loop||w.rail.build>0);j++){
+      const [a,b]=centers[j-1],[u,v]=centers[j%8];
       const track=sample(36,t=>project(a+(u-a)*t/tau,b+(v-b)*t/tau));
-      path(track,'#162a46',5);ctx.setLineDash([4,5]);path(track,'#ffecaf',2);ctx.setLineDash([]);
+      const works=j>w.rail.end && !w.rail.loop;
+      if(!works)path(track,'#162a46',5);
+      ctx.setLineDash([4,5]);path(track,works?'#ff9645':'#ffecaf',works?4:2);ctx.setLineDash([]);
     }
     const shade=ctx.createRadialGradient(237,150,78,300,238,R);
     shade.addColorStop(0,'#14205500');shade.addColorStop(.67,'#090d351a');shade.addColorStop(.94,'#08132f78');shade.addColorStop(1,'#77cfff88');

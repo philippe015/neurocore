@@ -3478,7 +3478,8 @@ test7().then(async () => {
     const old=JSON.parse(e.exportBrain());
     const copy=new NeuroCoreEngine();copy.importBrain(old);
     assert.deepStrictEqual(copy.island.minds,w.minds);
-    for(let i=0;i<510;i++)w.step(g,c);
+    // Les tours à bord ne produisent pas de souvenir de décision.
+    for(let i=0;i<700;i++)w.step(g,c);
     assert(w.minds.every(m=>m.memory.length===512 && m.capacity===512));
     copy.importBrain(e.exportBrain());
     assert.deepStrictEqual(copy.island.minds,w.minds);
@@ -3947,10 +3948,13 @@ test7().then(async () => {
         assert(w.dig(z)&&w.layTrack());
         step();step();step();
       }
-      assert(!w.layTrack()&&w.rail.end===7);
+      assert(w.rail.end===7&&!w.rail.loop);
       const stops=new Set();
       for(let k=0;k<14;k++){step();stops.add(w.rail.station);}
       assert.strictEqual(stops.size,8);
+      assert(w.layTrack()&&!w.layTrack());
+      step();step();step();
+      assert(w.rail.loop&&!w.layTrack()&&w.rail.end===7);
       assert(w.dig(7)&&w.dig(7)&&!w.dig(7));
       assert(w.plots.every(p=>!p));
       check('Train · aller-retour complet, mines plafonnées et terrains préservés',true);
@@ -3981,8 +3985,10 @@ test7().then(async () => {
       step();step();step();
       assert.strictEqual(w.rail.end,1);
       for(let k=0;k<40;k++)step();
-      assert(w.rail.end===1 && w.rail.iron>=4 && !w.rail.build);
-      check('Rail automatique · collecte unique, coût, trois tours et arrêt à la mine',true);
+      assert(w.rail.end>1);
+      for(let k=0;k<120;k++)step();
+      assert(w.rail.loop && w.rail.end===7 && !w.rail.build);
+      check('Rail automatique · collecte unique, coût, trois tours et boucle au-delà de la mine',true);
       const far=new NeuroCoreEngine();
       far.island.dig(7);
       for(let t=0;t<150;t++)far.island.step(far.gremlin,far.companion);

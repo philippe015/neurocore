@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover">
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 64 64%27%3E%3Crect width=%2764%27 height=%2764%27 rx=%2714%27 fill=%27%230b0f14%27/%3E%3Crect x=%273%27 y=%273%27 width=%2758%27 height=%2758%27 rx=%2712%27 fill=%27none%27 stroke=%27%2338bdf8%27 stroke-width=%274%27/%3E%3Ctext x=%2732%27 y=%2741%27 font-family=%27monospace%27 font-size=%2724%27 font-weight=%27bold%27 fill=%27%2338bdf8%27 text-anchor=%27middle%27%3ENC%3C/text%3E%3C/svg%3E">
-<title>NeuroCore v1.66.0 — Banc d'auto-apprentissage SNN</title>
+<title>NeuroCore v1.67.0 — Banc d'auto-apprentissage SNN</title>
 <style>
   :root {
     --bg: #0b0f14;
@@ -1304,8 +1304,8 @@
       <div class="brand">
         <div class="brand-mark">NC</div>
         <div>
-          <h1>NeuroCore <span class="badge accent">SNN v1.66.0</span></h1>
-          <div class="brand-sub">SNN v1.66.0 · Évolution neuronale</div>
+          <h1>NeuroCore <span class="badge accent">SNN v1.67.0</span></h1>
+          <div class="brand-sub">SNN v1.67.0 · Train planétaire</div>
         </div>
       </div>
       <div class="actions">
@@ -1471,6 +1471,8 @@
               <details id="railPanel">
                 <summary>Expéditions · Mines et train</summary>
                 <label><input type="checkbox" id="railAuto"> Collecte et construction automatiques</label>
+                <div id="railProgressText" style="color:#8ef7d5;margin:6px 0"></div>
+                <progress id="railProgress" max="8" value="0" aria-label="Tronçons ouverts" style="width:100%;accent-color:#62dbb5"></progress>
                 <div id="railPlace"></div>
                 <div class="mapNav"><button id="goG" type="button"></button><button id="goN" type="button"></button></div>
                 <div id="railLine" aria-label="Gares, du Village à Aurore"></div>
@@ -1482,7 +1484,7 @@
                 </div>
                 <div id="railReport" aria-live="polite"></div>
                 <div class="mapNav"><button id="digMine" type="button"></button><button id="extendRail" type="button"></button></div>
-                <small>Touchez une gare sur la carte pour voir les choix des compagnons. La ligne avance jusqu’à la mine la plus éloignée. Chaque tronçon coûte 4 fers et prend 3 tours après livraison. Hors du Village, ouvrez votre première mine gratuitement. Tous les 3 tours, elle produit 1 lot par niveau. Un lot livré vaut 1 fer et 1 cristal. À pied, un compagnon ramène jusqu’à 6 lots. Le train dessert automatiquement les gares reliées.</small>
+                <small>Touchez une gare sur la carte pour voir les choix des compagnons. En mode automatique, une fois les six terrains du Village bâtis, un compagnon en collecte ouvre la première mine en Forêt si nécessaire. La voie continue au-delà des mines jusqu’à Aurore, puis rejoint le Village. Le train effectue alors un tour de planète en huit tours de simulation. Chaque tronçon coûte 4 fers et prend 3 tours après livraison. Hors du Village, ouvrez votre première mine gratuitement. Tous les 3 tours, elle produit 1 lot par niveau. Un lot livré vaut 1 fer et 1 cristal. À pied, un compagnon ramène jusqu’à 6 lots. Le train dessert automatiquement les gares reliées.</small>
               </details>
 
               <button type="button" id="mailOpen" aria-controls="pcPanel">✉ Chat de l’île</button>
@@ -4227,7 +4229,7 @@ brain.importBrain(sauvegarde);</pre>
     const w=engine.island,z=Number(globeRegion.value);
     const info=[engine.gremlin.name+' · '+regions[w.zones[0]]];
     if(engine.companion.enabled)info.push(engine.companion.name+' · '+regions[w.zones[1]]);
-    if(w.rail.end)info.push('Train · '+regions[w.rail.station]);
+    if(w.rail.end)info.push((w.rail.loop?'Boucle · ':'Train · ')+regions[w.rail.station]+' → '+regions[w.railMove().next]);
     if(w.rail.mines[z])info.push('Mine niv. '+w.rail.mines[z]);
     if(w.project)info.push('Chantier · '+regions[Math.floor(w.project.site/6)]+' nº '+(w.project.site+1));
     $('planetTotal').textContent=w.plots.filter(Boolean).length+' / 48 bâtiments';
@@ -4698,7 +4700,7 @@ brain.importBrain(sauvegarde);</pre>
       for(let x=12;x<600;x+=17)line(x,435,x,453,'#855538',7);
       for(const y of [439,449])line(0,y,600,y,'#c3cedb',4);
       const dir=w.trainDirection();
-      const x=300+600*(rail.station-zone+dir*f);
+      const x=300+600*w.trainOffset(zone,f);
       ctx.save();ctx.translate(x,438);ctx.scale(dir,1);
       ctx.fillStyle='#113753';ctx.fillRect(-95,-22,52,21);
       ctx.fillStyle='#43d6cc';ctx.fillRect(-94,-22,50,5);
@@ -5076,17 +5078,8 @@ brain.importBrain(sauvegarde);</pre>
   }
   function arrivalEstimate(w,i){
     const r=w.rail,t=r.tickets[i];
-    let on=t.onboard, station=r.station, dir=r.dir;
-    // Projection à ligne constante, en incluant le tronçon déjà en chantier.
-    for(let turns=1;turns<=21;turns++){
-      const end=r.end+Number(r.build>0&&turns>=r.build);
-      if(station===0)dir=1;
-      if(station===end)dir=-1;
-      if(station===w.zones[i]&&Math.sign(t.to-station)===dir)on=true;
-      station+=dir;
-      if(on&&station===t.to)return ' · ≈ '+turns+(turns===1?' tour':' tours');
-    }
-    return '';
+    const {duration}=w.railTrip(w.zones[i],t.to,0,t.onboard);
+    return duration?' · ≈ '+duration+(duration===1?' tour':' tours'):'';
   }
   function renderPassengers(w,z){
     const r=w.rail;
@@ -5107,14 +5100,20 @@ brain.importBrain(sauvegarde);</pre>
     renderPassengers(w,z);
     const r=w.rail;
     $('railAuto').checked=r.auto;
-    const goal=w.railGoal;
-    const status=r.build?'Rails vers '+regions[r.end+1]+' · '+r.build+' tours restants':
-      !goal?'Ouvrez une mine hors du Village':r.end>=goal?'Toutes les mines sont reliées':
-      !r.auto?'Mode manuel · livrez 4 fers et lancez la pose':
-      r.iron>=4?'Début de la pose au prochain tour':r.bags.some(Boolean)?'Livraison en cours':
-      w.pickupZone()?'Collecte prévue à '+regions[w.pickupZone()]:
-      'En attente de fer · '+r.iron+'/4 au Village · '+Math.max(...r.stock.slice(r.end+1))+' lots dans la mine la plus fournie';
-    $('railPanel').querySelector('summary').textContent='Expéditions · '+(r.build?status:'Mines et train · '+r.end+'/7');
+    const completed=r.end+Number(r.loop);
+    const next=regions[(r.end+1)%8],segment=regions[r.end]+' → '+next;
+    const pickup=w.pickupZone();
+    const status=r.loop?'Boucle complète · 8 gares · 1 circuit en 8 tours':
+      r.build?segment+' · Pose des rails · '+r.build+' tour(s) restant(s)':
+      !r.auto?'Mode manuel · '+segment+' · 4 fers nécessaires':
+      r.iron>=4?segment+' · Début de la pose au prochain tour':
+      !r.mines.some(Boolean)?(!w.auto?'Ouvrez une première mine ou activez les projets automatiques':
+        w.plots.slice(0,6).every(Boolean)?'Ouverture de la mine de Forêt à la prochaine collecte':'Première mine après construction des six terrains du Village'):
+      segment+' · Fer au Village '+r.iron+'/4 · '+(r.bags.some(Boolean)?'Livraison à pied':
+      pickup?'Collecte prévue à '+regions[pickup]:r.end?'Fret à bord · '+r.cargo+' lots':'Extraction en cours');
+    $('railProgress').value=completed;
+    $('railProgressText').textContent=completed+'/'+w.railGoal+' tronçons · '+(r.loop?'Aurore → Village ouvert':'Prochain tronçon · '+segment);
+    $('railPanel').querySelector('summary').textContent='Expéditions · '+(r.loop?'Boucle planétaire · 8/8':r.build?status:'Mines et train · '+completed+'/8');
     $('railPlace').textContent=regions[z]+' · terrain '+(islandSelected+1)+' · '+r.iron+' fer';
     [engine.gremlin,engine.companion].forEach((a,i)=>{
       const button=$(i?'goN':'goG');
@@ -5131,10 +5130,10 @@ brain.importBrain(sauvegarde);</pre>
     $('digMine').hidden=!z;
     $('digMine').disabled=level===3||r.iron<price;
     $('digMine').textContent=level===3?'Mine au maximum':(level?'Améliorer':'Ouvrir la mine')+' · '+(price?price+' fer':'gratuit');
-    $('extendRail').disabled=!!r.build||r.end===7||r.iron<4;
-    $('extendRail').textContent=r.end===7?'Ligne complète':r.build?'Pose des rails · '+r.build+' tours':'Rails vers '+regions[r.end+1]+' · 4 fer';
+    $('extendRail').disabled=!!r.build||r.loop||r.iron<4;
+    $('extendRail').textContent=r.loop?'Boucle complète':r.build?'Pose des rails · '+r.build+' tours':'Rails vers '+next+' · 4 fer';
     $('railReport').textContent=status+'\n'+(z?(level?'Mine niv. '+level+' · '+r.stock[z]+'/24 lots':'Gisement disponible'):'Dépôt du Village')+
-      (r.end?'\nTrain à '+regions[r.station]+' · '+r.cargo+' lots · '+r.end+'/7 tronçons':'');
+      (r.end?'\nTrain à '+regions[r.station]+' → '+regions[w.railMove().next]+' · '+r.cargo+' lots':'');
   }
   ['goG','goN'].forEach((id,i)=>$(id).onclick=()=>{
     const w=engine.island;

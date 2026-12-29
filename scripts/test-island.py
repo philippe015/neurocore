@@ -276,6 +276,13 @@ with sync_playwright() as pw:
  assert p.locator('#railLine button').count()==8
  p.locator('#railLine button').nth(7).click()
  assert p.is_checked('#railAuto')
+ assert p.locator('#railProgress').evaluate('el=>el.value')==8
+ assert 'Boucle complète' in p.inner_text('#railReport')
+ # Repartir sur une ligne vierge pour tester aussi la pose manuelle.
+ p.evaluate('''() => {
+   const w=window.__neurocoreEngine.island;
+   w.rail=new w.constructor().rail;
+ }''')
  p.uncheck('#railAuto')
  p.click('#digMine')
  assert 'Mode manuel' in p.inner_text('#railReport')

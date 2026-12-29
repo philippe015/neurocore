@@ -8072,7 +8072,7 @@
       const r=o.rail||{},end=int(r.end,7);
       const slots=(k,max)=>Array.from({length:8},(_,z)=>z?int(r[k]?.[z],max):0);
       this.rail={auto:r.auto!==false,end,station:int(r.station,end),dir:r.dir===-1?-1:1,iron:int(r.iron,1e9),
-        build:end===7?0:int(r.build,3),cargo:int(r.cargo,512),mines:slots('mines',3),stock:slots('stock',24),
+        loop:end===7&&r.loop===true,build:end===7&&r.loop===true?0:int(r.build,3),cargo:int(r.cargo,512),mines:slots('mines',3),stock:slots('stock',24),
         bags:[0,1].map(i=>int(r.bags?.[i],6)),
         dest:[0,1].map(i=>Number.isInteger(r.dest?.[i])&&r.dest[i]>=0&&r.dest[i]<48?r.dest[i]:null)};
       this.auto=o.auto!==false;
@@ -9035,18 +9035,9 @@
       let best=null,threshold=Math.max(.74,...options.filter(t=>t.action!=='walk').map(t=>t.drive));
       for(let to=0;to<=r.end;to++){
         if(to===from||to===this.zones[i])continue;
-        const direction=Math.sign(to-from);
         const approach=from===this.zones[i]?1:2;
-        let station=r.station,dir=this.trainDirection(),wait=0;
-        while(wait<=3){
-          if(station===from&&dir===direction&&wait>=approach)break;
-          station+=dir;
-          if(station===0)dir=1;
-          if(station>=r.end+Number(r.build>0&&r.build<=wait+1))dir=-1;
-          wait++;
-        }
-        if(wait>3)continue;
-        const duration=wait+Math.abs(to-from);
+        const {wait,duration}=this.railTrip(from,to,approach);
+        if(wait>3||!duration)continue;
         if(this.turn%36+duration>24||hunger+.018*duration>.54)continue;
         const fresh=!(this.explored[i]&(1<<to));
         const home=this.project && to===Math.floor(this.project.site/6);
@@ -9061,15 +9052,40 @@
       }
       return best;
     }
-    trainDirection(){
-      const r=this.rail;
-      const end=r.end+Number(r.build===1);
-      return !r.station?1:r.station===end?-1:r.dir;
+    // Même itinéraire pour le quai, la simulation, les prévisions et les deux vues.
+    railMove(station=this.rail.station,dir=this.rail.dir,step=1){
+      const r=this.rail,extension=r.build>0 && step>=r.build;
+      const loop=r.loop || (r.end===7 && extension);
+      const end=Math.min(7,r.end+Number(extension));
+      if(loop)return {dir:1,next:(station+1)%8,loop};
+      if(!end)return {dir:1,next:0,loop};
+      dir=station===0?1:station===end?-1:dir;
+      return {dir,next:station+dir,loop};
+    }
+    railTrip(from,to,approach=0,onboard=false){
+      let {station,dir}=this.rail,wait=onboard?0:Infinity;
+      for(let t=0;t<24;t++){
+        const move=this.railMove(station,dir,t+1);
+        if(!onboard && t>=approach && station===from &&
+            (move.loop||Math.sign(to-station)===move.dir)){
+          onboard=true;wait=t;
+        }
+        station=move.next;dir=move.dir;
+        if(onboard&&station===to)return {wait,duration:t+1};
+      }
+      return {wait:Infinity,duration:0};
+    }
+    trainDirection(){return this.railMove().dir;}
+    trainOffset(zone,f){
+      const r=this.rail,move=this.railMove();
+      return (move.next===0 && r.station===7 && zone===0?-1:r.station-zone)+move.dir*f;
     }
     boarding(i){
       const r=this.rail,t=r.tickets[i];
-      return !!t && t.from===undefined && (t.onboard || (r.station===this.zones[i] &&
-        Math.sign(t.to-r.station)===this.trainDirection()));
+      if(!t||t.from!==undefined)return false;
+      const move=this.railMove();
+      return t.onboard || (r.station===this.zones[i] &&
+        (move.loop||Math.sign(t.to-r.station)===move.dir));
     }
     reserveTrain(i,to,from=this.zones[i]){
       const r=this.rail;
@@ -9101,11 +9117,11 @@
       return true;
     }
     get railGoal(){
-      return Math.max(0,this.rail.mines.map(Boolean).lastIndexOf(true));
+      return 8;
     }
     pickupZone(){
       const r=this.rail;
-      if(!r.auto||r.end>=this.railGoal||r.iron>=4)return 0;
+      if(!r.auto||r.loop||r.end===7||r.iron>=4)return 0;
       let best=0;
       for(let z=r.end+1;z<8;z++){
         if(r.mines[z]&&r.stock[z]>r.stock[best])best=z;
@@ -9114,7 +9130,7 @@
     }
     layTrack(){
       const r=this.rail;
-      if(r.end>=7||r.build||r.iron<4)return false;
+      if(r.loop||r.build||r.iron<4)return false;
       r.iron-=4;
       r.build=3;
       return true;
@@ -9125,21 +9141,31 @@
       this.gems=Math.min(Number.MAX_SAFE_INTEGER,this.gems+amount);
       notes.push('Village · +'+amount+' fer et +'+amount+' cristal');
     }
-    advanceRail(notes,actors){
+    advanceRail(notes,actors,jobs){
       const r=this.rail;
       const riding=[0,1].map(i=>this.boarding(i));
+      const move=this.railMove();
+      // Un collecteur peut amorcer la filière après installation du Village.
+      if(r.auto && this.auto && !r.loop && !r.mines.some(Boolean) && this.plots.slice(0,6).every(Boolean)){
+        const miner=jobs?.findIndex(j=>j.action==='gather')??-1;
+        if(miner>=0 && this.dig(1))notes.push(actors[miner].name+' ouvre la mine de la Forêt pour le chemin de fer');
+      }
       if(r.build && --r.build===0){
-        r.end++;
-        notes.push('Gare ouverte · secteur '+(r.end+1));
+        if(r.end===7){
+          r.loop=true;
+          notes.push('Boucle ouverte · Aurore → Village · 8 gares');
+        }else{
+          r.end++;
+          notes.push('Gare ouverte · secteur '+(r.end+1));
+        }
       }
       if(this.turn%3===0)for(let z=1;z<8;z++)
         r.stock[z]=Math.min(24,r.stock[z]+r.mines[z]);
-      if(r.auto&&r.end<this.railGoal&&this.layTrack())
-        notes.push('Pose des rails · secteur '+(r.end+2)+' · 3 tours');
+      if(r.auto&&this.layTrack())
+        notes.push('Pose des rails · '+(r.end===7?'Aurore → Village':'secteur '+(r.end+2))+' · 3 tours');
       if(!r.end)return;
-      if(!r.station)r.dir=1;
-      if(r.station===r.end)r.dir=-1;
-      r.station+=r.dir;
+      r.dir=move.dir;
+      r.station=move.next;
       riding.forEach((moving,i)=>{
         const ticket=r.tickets[i];
         if(ticket?.from!==undefined){
@@ -9590,7 +9616,7 @@
         this.ripe=Math.min(6,this.ripe+1+this.level('garden'));
       }
       this.strategies.forEach((plan,i)=>plan.observe(this,i,jobs,g,finished));
-      this.advanceRail(notes,[g,c]);
+      this.advanceRail(notes,[g,c],jobs);
       jobs.forEach(({journey},i)=>{
         if(journey&&this.reserveTrain(i,journey.to,journey.from)){
           this.rail.journeys[i]={...journey,turn:this.turn};
