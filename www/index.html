@@ -5133,7 +5133,7 @@ brain.importBrain(sauvegarde);</pre>
     $('winterCount').textContent='Réserve commune · '+w.winterStock+'/6 portions hors du garde-manger';
     $('seasonReports').textContent=[engine.gremlin,engine.companion].map((actor,i)=>{
       const p=w.seasonalPlan(i),m=w.seasonMemory[i];
-      const stage=p.winter?'Hiver en cours':p.preparing?(p.missing?'Préparation de l’hiver':'Objectif atteint'):'Observation';
+      const stage=p.winter?'Hiver en cours':p.preparing?(p.missing?'Préparation de l’hiver':'Réserve suffisante'):'Observation';
       return actor.name+' · '+(i&&!actor.enabled?'En pause':stage)+' · Objectif '+p.target+'/6\n'+
         (p.n?p.n+' observations hivernales · '+p.cold+' de froid · '+p.lean+' de stocks bas':'Premier hiver à observer')+
         '\nPortions mises de côté · '+m.stored+' · Utilisées · '+m.used;
