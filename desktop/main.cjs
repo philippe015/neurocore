@@ -4,6 +4,8 @@ const fs = require('node:fs');
 const {WindowsVoice} = require('./windows-voice.cjs');
 const {DesktopBackups,bounded,checked}=require('./backups.cjs');
 const path = require('node:path');
+const {LocalAI}=require('./local-ai.cjs');
+const localAI=new LocalAI();
 
 const origin = 'neurocore://app';
 const indexURL = origin + '/index.html';
@@ -14,7 +16,8 @@ const types = new Map([
   ['/neurocore.js', 'text/javascript; charset=utf-8'],
   ['/immersion.js', 'text/javascript; charset=utf-8'],
   ['/planet.js', 'text/javascript; charset=utf-8'],
-  ['/desktop-clock.js', 'text/javascript; charset=utf-8']
+  ['/desktop-clock.js', 'text/javascript; charset=utf-8'],
+  ['/local-ai-ui.js', 'text/javascript; charset=utf-8']
 ]);
 protocol.registerSchemesAsPrivileged([{ scheme: 'neurocore', privileges: {
   standard: true, secure: true, supportFetchAPI: true, corsEnabled: true
@@ -70,6 +73,9 @@ ipcMain.handle('nc-tts-stop',event=>{assertVoiceSender(event);return voices.stop
 
 function desktopIPC(name,handler){ipcMain.handle(name,(event,arg)=>{assertVoiceSender(event);return handler(arg);});}
 desktopIPC('nc-window-state',state);
+desktopIPC('nc-ai-models',input=>localAI.models(input));
+desktopIPC('nc-ai-chat',input=>localAI.chat(input));
+desktopIPC('nc-ai-cancel',()=>localAI.cancel());
 desktopIPC('nc-save',a=>backups.save(a?.key,a?.content));
 desktopIPC('nc-load',key=>backups.load(key));
 desktopIPC('nc-delete',key=>backups.remove(key));
@@ -88,7 +94,7 @@ desktopIPC('nc-pick-restore',async()=>{
   return {ok:true,name:path.basename(result.filePaths[0]),content};
 });
 
-app.on('before-quit',()=>voices.stop());
+app.on('before-quit',()=>{localAI.cancel();voices.stop();});
 function finishSmoke(result) {
   if (report) fs.writeFileSync(report, JSON.stringify(result, null, 2), 'utf8');
   if (!result.ok) console.error(result.error);
@@ -115,7 +121,7 @@ async function createWindow() {
     wc === win?.webContents && permission === 'media' &&
     isAppURL(requestingOrigin) && isAppURL(wc.getURL()));
   win = new BrowserWindow({
-    title: 'NeuroCore v1.71.0 — Windows Évolution',
+    title: 'NeuroCore v1.72.0 — Intelligence artificielle locale',
     width: 1280, height: 900, minWidth: 560, minHeight: 480,
     backgroundColor: '#080c14', show: false, autoHideMenuBar: true,
     webPreferences: {
@@ -148,6 +154,20 @@ async function createWindow() {
   win.on('closed', () => { voices.stop(); win = undefined; });
   await win.loadURL(indexURL);
   if (smoke) {
+    const mock=require('node:http').createServer(async(req,res)=>{
+      res.setHeader('Content-Type','application/json');
+      if(req.url==='/v1/models')return res.end(JSON.stringify({data:[{id:'neurocore-test'}]}));
+      if(req.url!=='/v1/chat/completions'){res.writeHead(404);return res.end();}
+      let body='';for await(const chunk of req)body+=chunk;
+      const data=JSON.parse(body);
+      res.end(JSON.stringify({choices:[{message:{content:data.messages[0].content.includes('Nova')?'Bonjour de Nova':'Bonjour de Gizmo'},finish_reason:'stop'}]}));
+    });
+    await new Promise(resolve=>mock.listen(0,'127.0.0.1',resolve));
+    let aiReport;
+    try{
+      const port=mock.address().port;
+      aiReport=await win.webContents.executeJavaScript(`(async()=>{const a=window.neurocoreLocalAI;if(!a||!document.getElementById('localAIPanel'))throw Error('Interface IA absente');const models=await a.models({port:${port}});if(!models.models.includes('neurocore-test'))throw Error('Catalogue IA absent');const replies=[];for(const speaker of ['gizmo','nova']){const r=await a.chat({port:${port},model:'neurocore-test',speaker,prompt:'Bonjour',tokens:64,context:{turn:42}});replies.push(r.reply);}if(replies.join('|')!=='Bonjour de Gizmo|Bonjour de Nova')throw Error('Dialogue IA incorrect');return {models:models.models,replies};})()`);
+    }finally{mock.closeAllConnections();await new Promise(resolve=>mock.close(resolve));}
     const voiceReport = await win.webContents.executeJavaScript("(async()=>{if(!window.neurocoreWindowsVoice)throw Error('Bridge vocal absent');const r=await window.neurocoreWindowsVoice.getVoices();if(!Array.isArray(r.voices))throw Error('Catalogue SAPI invalide');return r.voices.map(v=>({name:v.name,lang:v.lang,gender:v.gender}));})()");
     if (!voiceReport.length) throw Error('Aucune voix native Windows pour le test');
     const probes = [await voices.probe('gremlin'),await voices.probe('nova')];
@@ -155,7 +175,7 @@ async function createWindow() {
     const state = await win.webContents.executeJavaScript(
       "(function(){ const e=window.__neurocoreEngine;" +
       "if(!e||!window.NeuroCore||!e.island||typeof e.island.society!=='function')throw Error('Moteur non initialisé');" +
-      "if(!document.title.includes('1.71.0')||!document.getElementById('villageTrades')||!document.getElementById('nursery'))throw Error('Interface Grimlis absente');" +
+      "if(!document.title.includes('1.72.0')||!document.getElementById('villageTrades')||!document.getElementById('nursery'))throw Error('Interface Grimlis absente');" +
       "const saved=e.exportBrain(); const copy=new window.NeuroCore.NeuroCoreEngine({seed:2026}); copy.importBrain(saved);" +
       "if(JSON.stringify(copy.island.population())!==JSON.stringify(e.island.population()))throw Error('Restauration incohérente');" +
       "localStorage.setItem('desktop-smoke','ok'); return {title:document.title,origin:location.origin,population:e.island.population()};})()");
@@ -164,7 +184,7 @@ async function createWindow() {
     const restored = await win.webContents.executeJavaScript(
       "localStorage.getItem('desktop-smoke')==='ok' && !!window.__neurocoreEngine");
     if (!restored) throw Error('Le stockage local ne survit pas au rechargement');
-    finishSmoke({ok:true, state, restored, voiceReport, probes, autonomy});
+    finishSmoke({ok:true, state, restored, voiceReport, probes, autonomy, aiReport});
     return;
   }
   win.show();
@@ -181,3 +201,4 @@ else {
   });
   app.on('window-all-closed', () => app.quit());
 }
+

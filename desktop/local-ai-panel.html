@@ -1,0 +1,23 @@
+  <details class="card" id="localAIPanel" style="margin:12px 0;padding:12px">
+    <summary style="color:#8bf7d8;font-weight:700">IA locale · Dialoguer avec Gizmo et Nova</summary>
+    <p class="hint">Connexion au modèle installé sur ce PC (llama.cpp ou Ollama compatible OpenAI). Le cerveau neuronal reste indépendant. Aucun appel automatique.</p>
+    <div class="row" style="gap:8px;flex-wrap:wrap;align-items:center">
+      <label>127.0.0.1 : <input id="localAIPort" type="number" min="1024" max="65535" value="8080" style="width:90px"></label>
+      <button type="button" class="btn btn-sm btn-primary" id="localAIConnect">Tester / détecter les modèles</button>
+      <label>Modèle <select id="localAIModel" style="max-width:240px"><option value="">Non connecté</option></select></label>
+    </div>
+    <div class="row" style="gap:10px;flex-wrap:wrap;align-items:center;margin-top:10px">
+      <label>Compagnon <select id="localAISpeaker"><option value="gizmo">Gizmo</option><option value="nova">Nova</option></select></label>
+      <label>Réponse <select id="localAITokens"><option value="64">Rapide · 64 jetons</option><option value="128" selected>Normale · 128 jetons</option><option value="256">Détaillée · 256 jetons</option></select></label>
+      <label><input type="checkbox" id="localAIContext" checked> État de la planète</label>
+      <label><input type="checkbox" id="localAIVoice" checked> Lecture vocale (si activée)</label>
+    </div>
+    <div id="localAILog" role="log" aria-live="polite" style="max-height:280px;min-height:48px;overflow:auto;border:1px solid rgba(148,163,184,.25);border-radius:8px;margin:10px 0;padding:6px"></div>
+    <textarea id="localAIPrompt" rows="2" maxlength="1200" placeholder="Ex. Nova, comment se porte notre planète ?" aria-label="Message au compagnon" style="width:100%;box-sizing:border-box;resize:vertical"></textarea>
+    <div class="row" style="gap:8px;flex-wrap:wrap;margin-top:8px;align-items:center">
+      <button class="btn btn-primary" type="button" id="localAISend" disabled>Envoyer</button>
+      <button class="btn btn-sm" type="button" id="localAICancel" disabled>Annuler</button>
+      <button class="btn btn-sm" type="button" id="localAIClear">Effacer ce dialogue</button>
+    </div>
+    <p id="localAIStatus" class="hint" role="status">Démarre ton serveur local, puis teste la connexion. Ollama : port 11434. Les dialogues IA restent dans cette session.</p>
+  </details>

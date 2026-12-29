@@ -26,8 +26,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Tester la société des Grimlis
-        run: node scripts/test-society.js && node desktop/test-voice.cjs && node desktop/test-desktop.cjs
+      - name: Tester la société des Grimlis et le serveur IA local
+        run: node scripts/test-society.js && node desktop/test-voice.cjs && node desktop/test-desktop.cjs && node desktop/test-local-ai.cjs
       - name: Vérifier la synthèse réelle des deux voix et le secours
         run: node desktop/test-native-voice.cjs
       - name: Installer Electron et le compilateur
@@ -52,27 +52,28 @@ jobs:
       - name: Générer SHA-256
         shell: pwsh
         run: |
-          $exe = 'desktop/dist/NeuroCore-1.71.0-Windows-x64.exe'
+          $exe = 'desktop/dist/NeuroCore-1.72.0-Windows-x64.exe'
           if (!(Test-Path $exe)) { throw "Portable absent : $exe" }
           $hash = (Get-FileHash $exe -Algorithm SHA256).Hash.ToLowerInvariant()
-          "$hash  NeuroCore-1.71.0-Windows-x64.exe" | Set-Content "$exe.sha256" -Encoding ascii
+          "$hash  NeuroCore-1.72.0-Windows-x64.exe" | Set-Content "$exe.sha256" -Encoding ascii
       - uses: actions/upload-artifact@v4
         with:
-          name: NeuroCore-Windows-v1.71.0-x64
+          name: NeuroCore-Windows-v1.72.0-x64
           path: |
-            desktop/dist/NeuroCore-1.71.0-Windows-x64.exe
-            desktop/dist/NeuroCore-1.71.0-Windows-x64.exe.sha256
+            desktop/dist/NeuroCore-1.72.0-Windows-x64.exe
+            desktop/dist/NeuroCore-1.72.0-Windows-x64.exe.sha256
           if-no-files-found: error
       - name: Publier sur GitHub Releases
         if: github.ref == 'refs/heads/main'
         shell: pwsh
         run: |
-          $tag = 'windows-v1.71.0'
-          $exe = 'desktop/dist/NeuroCore-1.71.0-Windows-x64.exe'
+          $tag = 'windows-v1.72.0'
+          $exe = 'desktop/dist/NeuroCore-1.72.0-Windows-x64.exe'
           gh release view $tag --repo "$env:GITHUB_REPOSITORY" 2>$null
           if ($LASTEXITCODE -eq 0) {
             gh release upload $tag $exe "$exe.sha256" --repo "$env:GITHUB_REPOSITORY" --clobber
           } else {
-            gh release create $tag $exe "$exe.sha256" --repo "$env:GITHUB_REPOSITORY" --target "$env:GITHUB_SHA" --title 'NeuroCore v1.71.0 — Windows portable x64' --notes 'Version Windows 10/11 64 bits portable, sans installation. Même moteur de simulation que la version Android 1.70.0. Sauvegardes locales dans %APPDATA%\NeuroCore ; import/export JSON. Exécutable non signé. Autonomie de la planète même fenêtre réduite, horloge indépendante du rendu, sauvegardes disque et historique SHA-256 (48 automatiques + manuelles). Voix SAPI et OneCore conservées. Caméra et microphone dépendent des capacités Windows.'
+            gh release create $tag $exe "$exe.sha256" --repo "$env:GITHUB_REPOSITORY" --target "$env:GITHUB_SHA" --title 'NeuroCore v1.72.0 — Windows portable x64' --notes 'Version Windows 10/11 64 bits portable, sans installation. Même moteur de simulation que la version Android 1.70.0. Sauvegardes locales dans %APPDATA%\NeuroCore ; import/export JSON. Exécutable non signé. Autonomie de la planète même fenêtre réduite, horloge indépendante du rendu, sauvegardes disque et historique SHA-256 (48 automatiques + manuelles). Voix SAPI et OneCore conservées. Dialogue IA local avec Gizmo et Nova via serveur compatible OpenAI (llama.cpp ou Ollama), port localhost configurable, contexte planète facultatif. Serveur et modèle non inclus. Caméra et microphone dépendent des capacités Windows.'
           }
           if ($LASTEXITCODE -ne 0) { throw 'Publication GitHub en échec' }
+

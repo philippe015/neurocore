@@ -27,3 +27,9 @@ contextBridge.exposeInMainWorld('neurocoreDesktopRuntime',{
   state:()=>ipcRenderer.invoke('nc-window-state'),
   onState:callback=>{if(typeof callback==='function')ipcRenderer.on('nc-window-state',(_event,state)=>callback(state));}
 });
+
+contextBridge.exposeInMainWorld('neurocoreLocalAI',{
+  models:input=>ipcRenderer.invoke('nc-ai-models',input),
+  chat:input=>ipcRenderer.invoke('nc-ai-chat',input),
+  cancel:()=>ipcRenderer.invoke('nc-ai-cancel')
+});

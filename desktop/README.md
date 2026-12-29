@@ -1,9 +1,9 @@
-# NeuroCore Windows v1.71.0
+# NeuroCore Windows v1.72.0
 
-Version portable Windows 10/11 x64, basée directement sur les quatre fichiers de `www/` utilisés par l’application Android. Le moteur de simulation et le schéma de sauvegarde Android 1.70.0 restent inchangés. Adaptation Windows de la synthèse vocale uniquement.
+Version portable Windows 10/11 x64, basée directement sur les quatre fichiers de `www/` utilisés par l’application Android. Le moteur de simulation et le schéma de sauvegarde Android 1.70.0 restent inchangés. Adaptations Windows : synthèse vocale, autonomie, sauvegardes et dialogue IA en option.
 
 ## Lancement
-Après compilation, ouvrir `NeuroCore-1.71.0-Windows-x64.exe`. Pas d'installation ni de compte. Le moteur et l'interface fonctionnent hors ligne ; la recherche Web nécessite Internet. F11 bascule le plein écran. Une seule instance du programme est autorisée.
+Après compilation, ouvrir `NeuroCore-1.72.0-Windows-x64.exe`. Pas d'installation ni de compte. Le moteur et l'interface fonctionnent hors ligne ; la recherche Web nécessite Internet. F11 bascule le plein écran. Une seule instance du programme est autorisée.
 
 Les sauvegardes automatiques sont dans `%APPDATA%\NeuroCore` (ne pas supprimer ce dossier). Pour transférer une partie Android, exporter le cerveau JSON dans Android, puis importer ce fichier dans NeuroCore Windows. Faire une sauvegarde avant toute mise à jour. La caméra, le microphone, la reconnaissance vocale et les voix dépendent de leur disponibilité dans Electron/Windows. L’EXE n’est pas signé ; Windows peut afficher SmartScreen. Ne télécharger que depuis la release officielle et vérifier SHA-256.
 
@@ -23,3 +23,9 @@ Les voix SAPI et OneCore sont détectées sans modifier le registre Windows. Giz
 
 ## Windows Évolution
 Le centre Windows permet d’activer l’autonomie de la planète même carte fermée ou fenêtre réduite. Un tour toutes les cinq secondes, sans rendu ni recherche Web en arrière-plan. Le bouton Pause de l'île reste prioritaire. Pas de progression lorsque le PC est en veille ou l'application fermée. Les sauvegardes natives sont dans `%APPDATA%\NeuroCore\Backups` : état courant, trois rotations, dernière copie JSON et historique de 48 archives automatiques espacées de cinq minutes. Les archives manuelles et pré-restauration sont conservées. SHA-256 vérifié avant restauration.
+
+
+## IA locale (facultative)
+Ouvrir « IA locale · Dialoguer avec Gizmo et Nova ». Démarrer au préalable un modèle de dialogue via llama-server (port 8080 par défaut) ou Ollama (11434). L’API doit exposer /v1/models et /v1/chat/completions sans authentification. Cliquer sur Tester / détecter les modèles, choisir Gizmo ou Nova et envoyer un message. Le mode rapide limite à 64 jetons ; les modes normal et détaillé autorisent 128 et 256. Annuler interrompt la requête côté NeuroCore ; le serveur peut continuer le calcul selon son implémentation. Délai maximum 90 secondes.
+
+Seule la boucle locale 127.0.0.1 est autorisée pour cette fonction, sans redirection ni proxy ; le serveur doit être de confiance et rester local. Le contexte facultatif envoie uniquement le tour, la population, les œufs, le bois et les cristaux avec le dialogue. Les conversations IA ne sont ni exportées ni stockées dans le cerveau : historique limité en mémoire pendant la session et séparé pour chaque personnage. Le dialogue ne commande pas la simulation et ne remplace pas le moteur neuronal. Le modèle et le serveur ne sont pas inclus dans le portable. Aucun appel IA en arrière-plan.

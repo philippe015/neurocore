@@ -9,6 +9,7 @@ fs.rmSync(dst, {recursive:true,force:true});
 fs.mkdirSync(dst, {recursive:true});
 for (const file of files) fs.copyFileSync(path.join(src,file),path.join(dst,file));
 fs.copyFileSync(path.join(__dirname,'desktop-clock.js'),path.join(dst,'desktop-clock.js'));
+fs.copyFileSync(path.join(__dirname,'local-ai-ui.js'),path.join(dst,'local-ai-ui.js'));
 let html = fs.readFileSync(path.join(dst,'index.html'),'utf8');
 if (!html.includes('v1.70.0') || !html.includes('villageTrades')) throw Error('Source NeuroCore inattendue');
 // Git Windows peut extraire les fichiers en CRLF ; les motifs sont définis en LF.
@@ -165,8 +166,26 @@ const enginePatches=[
     "label: 'Disque Windows',"
   ]
 ];
-html=patch(html,htmlPatches).replaceAll('v1.70.0','v1.71.0');
+html=patch(html,htmlPatches).replaceAll('v1.70.0','v1.72.0');
+html=patch(html,[
+  ['  <!-- Onglets fonctionnels -->',fs.readFileSync(path.join(__dirname,'local-ai-panel.html'),'utf8')+'\n  <!-- Onglets fonctionnels -->'],
+  ['<script src="desktop-clock.js"></script>','<script src="desktop-clock.js"></script>\n<script src="local-ai-ui.js"></script>'],
+  ['  renderCompanionUI();\n\n})();',`  renderCompanionUI();
+  window.NeuroCoreLocalAIUI.mount({
+    context:()=>{const w=engine.island,p=w.population();return {turn:w.turn,residents:p.residents,eggs:p.eggs,wood:w.wood,gems:w.gems};},
+    speak:async(who,text)=>{
+      if(appHidden||desktopIsHidden())return;
+      if(who==='gizmo'){speakGremlinText(text,false);return;}
+      const c=engine.companion;
+      if(!c?.voiceEnabled)return;
+      await gremlinVoice.speak(text,{speaker:'nova',voiceURI:c.voiceURI||'',lang:'fr-FR',pitch:c.pitch,rate:c.rate,waitForEnd:true,beepFallback:false});
+    }
+  });
+
+})();`]
+]);
 fs.writeFileSync(path.join(dst,'index.html'),html);
 const enginePath=path.join(dst,'neurocore.js');
 fs.writeFileSync(enginePath,patch(fs.readFileSync(enginePath,'utf8'),enginePatches));
-console.log('NeuroCore Windows 1.71.0 : horloge autonome, sauvegarde native, voix conservées.');
+console.log('NeuroCore Windows 1.72.0 : IA locale, horloge autonome, sauvegarde native, voix conservées.');
+
