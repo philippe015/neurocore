@@ -17,7 +17,8 @@ const types = new Map([
   ['/immersion.js', 'text/javascript; charset=utf-8'],
   ['/planet.js', 'text/javascript; charset=utf-8'],
   ['/desktop-clock.js', 'text/javascript; charset=utf-8'],
-  ['/local-ai-ui.js', 'text/javascript; charset=utf-8']
+  ['/local-ai-ui.js', 'text/javascript; charset=utf-8'],
+  ['/cognition-ui.js', 'text/javascript; charset=utf-8']
 ]);
 protocol.registerSchemesAsPrivileged([{ scheme: 'neurocore', privileges: {
   standard: true, secure: true, supportFetchAPI: true, corsEnabled: true
@@ -121,7 +122,7 @@ async function createWindow() {
     wc === win?.webContents && permission === 'media' &&
     isAppURL(requestingOrigin) && isAppURL(wc.getURL()));
   win = new BrowserWindow({
-    title: 'NeuroCore v1.72.0 — Intelligence artificielle locale',
+    title: 'NeuroCore v1.73.0 — Évolution cognitive',
     width: 1280, height: 900, minWidth: 560, minHeight: 480,
     backgroundColor: '#080c14', show: false, autoHideMenuBar: true,
     webPreferences: {
@@ -175,7 +176,8 @@ async function createWindow() {
     const state = await win.webContents.executeJavaScript(
       "(function(){ const e=window.__neurocoreEngine;" +
       "if(!e||!window.NeuroCore||!e.island||typeof e.island.society!=='function')throw Error('Moteur non initialisé');" +
-      "if(!document.title.includes('1.72.0')||!document.getElementById('villageTrades')||!document.getElementById('nursery'))throw Error('Interface Grimlis absente');" +
+      "if(!document.getElementById('cognitionPanel')||!e.island.profiles.every(p=>p.cognition.cells.length===16))throw Error('Cognition contextuelle absente');" +
+      "if(!document.title.includes('1.73.0')||!document.getElementById('villageTrades')||!document.getElementById('nursery'))throw Error('Interface Grimlis absente');" +
       "const saved=e.exportBrain(); const copy=new window.NeuroCore.NeuroCoreEngine({seed:2026}); copy.importBrain(saved);" +
       "if(JSON.stringify(copy.island.population())!==JSON.stringify(e.island.population()))throw Error('Restauration incohérente');" +
       "localStorage.setItem('desktop-smoke','ok'); return {title:document.title,origin:location.origin,population:e.island.population()};})()");

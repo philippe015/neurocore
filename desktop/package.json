@@ -1,8 +1,8 @@
 {
   "name": "neurocore-desktop",
   "productName": "NeuroCore",
-  "version": "1.72.0",
-  "description": "NeuroCore — IA locale, autonomie et sauvegardes Windows",
+  "version": "1.73.0",
+  "description": "NeuroCore — Évolution cognitive, IA locale, autonomie et sauvegardes Windows",
   "author": "Philou Cyberpunk",
   "private": true,
   "main": "main.cjs",

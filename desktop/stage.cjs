@@ -10,6 +10,7 @@ fs.mkdirSync(dst, {recursive:true});
 for (const file of files) fs.copyFileSync(path.join(src,file),path.join(dst,file));
 fs.copyFileSync(path.join(__dirname,'desktop-clock.js'),path.join(dst,'desktop-clock.js'));
 fs.copyFileSync(path.join(__dirname,'local-ai-ui.js'),path.join(dst,'local-ai-ui.js'));
+fs.copyFileSync(path.join(__dirname,'cognition-ui.js'),path.join(dst,'cognition-ui.js'));
 let html = fs.readFileSync(path.join(dst,'index.html'),'utf8');
 if (!html.includes('v1.70.0') || !html.includes('villageTrades')) throw Error('Source NeuroCore inattendue');
 // Git Windows peut extraire les fichiers en CRLF ; les motifs sont définis en LF.
@@ -166,7 +167,7 @@ const enginePatches=[
     "label: 'Disque Windows',"
   ]
 ];
-html=patch(html,htmlPatches).replaceAll('v1.70.0','v1.72.0');
+html=patch(html,htmlPatches).replaceAll('v1.70.0','v1.73.0');
 html=patch(html,[
   ['  <!-- Onglets fonctionnels -->',fs.readFileSync(path.join(__dirname,'local-ai-panel.html'),'utf8')+'\n  <!-- Onglets fonctionnels -->'],
   ['<script src="desktop-clock.js"></script>','<script src="desktop-clock.js"></script>\n<script src="local-ai-ui.js"></script>'],
@@ -184,8 +185,35 @@ html=patch(html,[
 
 })();`]
 ]);
+html=patch(html,[
+  ['  <!-- Onglets fonctionnels -->',fs.readFileSync(path.join(__dirname,'cognition-panel.html'),'utf8')+'\n  <!-- Onglets fonctionnels -->'],
+  ['<script src="local-ai-ui.js"></script>','<script src="local-ai-ui.js"></script>\n<script src="cognition-ui.js"></script>'],
+  ['  window.NeuroCoreLocalAIUI.mount({','  window.NeuroCoreCognitionUI.mount(()=>engine,()=>scheduleAutoSave());\n  window.NeuroCoreLocalAIUI.mount({']
+]);
 fs.writeFileSync(path.join(dst,'index.html'),html);
 const enginePath=path.join(dst,'neurocore.js');
-fs.writeFileSync(enginePath,patch(fs.readFileSync(enginePath,'utf8'),enginePatches));
-console.log('NeuroCore Windows 1.72.0 : IA locale, horloge autonome, sauvegarde native, voix conservées.');
+const cognitionPatches=[
+  ['  class IslandProfile {',fs.readFileSync(path.join(__dirname,'context-cognition.js'),'utf8')+'\n  class IslandProfile {'],
+  ['      this.steps=count(o.steps);','      this.steps=count(o.steps);\n      this.cognition=new ContextCognition(o.cognition);'],
+  ['      this.auto=o.auto!==false;\n      this.turn=int(o.turn);','      this.auto=o.auto!==false;\n      this.cognitionEnabled=o.cognitionEnabled!==false;\n      this.turn=int(o.turn);'],
+  ['        jobs[i]=this.minds[i].predict(options,[1,hungry,tired,+night,this.ripe/6,+!!this.project],',`        const cognitiveX=[1,hungry,tired,+night,this.ripe/6,+!!this.project];
+        if(this.cognitionEnabled && options.length>1 && hungry<.45 && actor.energy>.5){
+          for(const task of options){
+            if(task.action==='eat'||task.action==='sleep')continue;
+            const k=islandActions.indexOf(task.action)+(night?8:0);
+            const estimate=profile.cognition.estimate(this.minds[i].memory,task.action,cognitiveX);
+            task.drive+=profile.cognition.bias(k,estimate,profile.outcomes[k].own);
+          }
+        }
+        jobs[i]=this.minds[i].predict(options,cognitiveX,`],
+  ['        job.expected=job.prediction.expected;',`        job.expected=job.prediction.expected;
+        if(this.cognitionEnabled){
+          const estimate=profile.cognition.estimate(this.minds[i].memory,job.action,cognitiveX);
+          job.contextForecast=profile.cognition.forecast(job.prediction.k,job.expected,estimate);
+          if(job.contextForecast)job.expected=job.contextForecast.used;
+        }`],
+  ['      if(job.prediction)this.checkResult(turn,job.prediction,reward);','      if(job.prediction)this.checkResult(turn,job.prediction,reward);\n      if(job.contextForecast)this.cognition.observe(turn,job.contextForecast,reward);']
+];
+fs.writeFileSync(enginePath,patch(patch(fs.readFileSync(enginePath,'utf8'),enginePatches),cognitionPatches));
+console.log('NeuroCore Windows 1.73.0 : mémoire contextuelle, IA locale, autonomie et sauvegardes.');
 
