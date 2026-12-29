@@ -79,6 +79,15 @@ with sync_playwright() as pw:
  p.click('#nestCount')
  p.wait_for_function("document.getElementById('residents').textContent.includes('Parent')")
  assert p.locator('#nestRegions button').count()==8
+ p.locator('#nestRegions button').first.click()
+ before_child=p.evaluate('JSON.stringify(window.__neurocoreEngine.island.nests)')
+ assert p.locator('#childName option').count()>=2
+ assert p.locator('#childVotes progress').count()==4
+ p.select_option('#childName','1')
+ assert 'Mika' not in p.inner_text('#childTraits') and 'Luka' in p.inner_text('#childTraits')
+ p.click('#childMemory summary')
+ assert 'Tour ' in p.inner_text('#childEvents')
+ assert before_child==p.evaluate('JSON.stringify(window.__neurocoreEngine.island.nests)')
  assert p.is_checked('#layEggs')
  p.uncheck('#layEggs')
  assert not p.evaluate('window.__neurocoreEngine.island.laying')

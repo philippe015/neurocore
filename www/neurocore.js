@@ -8065,6 +8065,75 @@
     }
   }
 
+  const grimliActions=['Explore','Observe','Joue','Se repose'];
+  // Quatre neurones LIF en concurrence, cinq entrées par neurone.
+  // Les préférences parentales sont figées à la ponte, les poids restent privés.
+  class GrimlisMind {
+    constructor(parent,seed,data){
+      const valid=(v,lo,hi,fallback=0)=>Number.isFinite(v)?clamp(v,lo,hi):fallback;
+      const vector=(source,lo,hi,init=()=>0)=>grimliActions.map((_,j)=>valid(source?.[j],lo,hi,init(j)));
+      const inherited=['walk','study','harvest','sleep'].map(action=>{
+        const i=islandActions.indexOf(action);
+        return clamp(.7*parent.taste[i]+.3*parent.weights[i][0]/.13,-1,1);
+      });
+      this.origin=vector(data?.origin,-1,1,j=>inherited[j]);
+      this.traits=vector(data?.traits,-1,1,j=>.8*this.origin[j]+.2*Math.sin(seed*13.13+j*7.2));
+      this.weights=grimliActions.map((_,j)=>Array.from({length:5},(_,k)=>valid(data?.weights?.[j]?.[k],-1,1)));
+      this.counts=vector(data?.counts,0,1e9).map(Math.floor);
+      this.potential=vector(data?.potential,0,1);
+      this.energy=valid(data?.energy,0,1,1);
+      this.votes=vector(data?.votes,0,8).map(Math.floor);
+      this.history=Array.isArray(data?.history)?data.history.slice(-12).filter(m=>
+        Number.isInteger(m?.id)&&m.id>=0&&m.id<4&&Number.isSafeInteger(m.turn)&&m.turn>=0)
+        .map(m=>({turn:m.turn,id:m.id,reward:valid(m.reward,-1,1),expected:valid(m.expected,-1,1)})):[];
+    }
+    decide(turn,age,climate,company){
+      if(turn%36>=24){
+        this.energy=Math.min(1,this.energy+.11);
+        this.potential.fill(0);this.votes.fill(0);
+        return;
+      }
+      const pleasant=climate.temp>=6&&climate.temp<30&&!['Pluie','Neige'].includes(climate.weather);
+      const x=[1,this.energy*2-1,pleasant?1:-1,climate.green/50-1,company?1:-1];
+      const last=this.history.at(-1)?.id;
+      const expected=this.weights.map(row=>clamp(row.reduce((s,w,k)=>s+w*x[k],0),-1,1));
+      const bias=[.15*this.energy,.08,age<72 ? .22:.05,.8*(.55-this.energy)];
+      let winner=0,highest=-Infinity;
+      for(let j=0;j<4;j++){
+        const novelty=.22/Math.sqrt(1+this.counts[j]);
+        const current=.52+bias[j]+.18*this.traits[j]+.29*expected[j]+novelty-(last===j ? .17:0);
+        let voltage=this.potential[j],spikes=0;
+        for(let t=0;t<8;t++){
+          voltage=.78*voltage+Math.max(0,current);
+          if(voltage>=1){spikes++;voltage=0;}
+        }
+        this.votes[j]=spikes;this.potential[j]=voltage;
+        const score=spikes+voltage*.5+current*.1;
+        if(score>highest){winner=j;highest=score;}
+      }
+      if(this.energy<.13)winner=3;
+      const costs=[.14,.045,.11,-.32];
+      const outcomes=[(pleasant ? .48:-.38)+.003*climate.green,
+        pleasant ? .21:.55,(company ? .58:-.1)+(age<72 ? .15:0),.9-1.5*this.energy];
+      const reward=clamp(outcomes[winner]-(winner!==3&&this.energy<.28 ? .5:0),-1,1);
+      this.energy=clamp(this.energy-costs[winner],0,1);
+      const delta=(reward-expected[winner])*.24/x.reduce((s,v)=>s+v*v,0);
+      const row=this.weights[winner];
+      for(let k=0;k<5;k++)row[k]=clamp(row[k]+delta*x[k],-1,1);
+      this.counts[winner]++;
+      this.history.push({turn,id:winner,reward,expected:expected[winner]});
+      if(this.history.length>12)this.history.shift();
+    }
+    get labels(){return grimliActions;}
+    get decisions(){return this.counts.reduce((sum,n)=>sum+n,0);}
+    get preference(){return grimliActions[this.traits.indexOf(Math.max(...this.traits))];}
+    report(){
+      const last=this.history.at(-1);
+      return 'Prédisposition · '+this.preference+' · '+this.decisions+' décisions · énergie '+Math.round(this.energy*100)+' %'+
+        (last?'\nDernier essai · '+grimliActions[last.id]+' · prévision '+last.expected.toFixed(2)+' · bilan '+last.reward.toFixed(2):'\nPremière décision en attente');
+    }
+  }
+
   class Island {
     constructor(data) {
       const o=data || {};
@@ -8107,6 +8176,11 @@
       this.language=new PairLanguage(o.language,this.turn);
       this.strategies=[0,1].map(i=>new IslandStrategy(o.strategies?.[i]||{},this.turn));
       this.minds=[0,1].map(i=>new IslandMind(o.minds?.[i]));
+      this.nests.forEach((nest,z)=>nest.forEach((r,k)=>{
+        const rows=o.nests[z];
+        const saved=rows.slice(0,6).find(a=>a?.laid===r.laid && a.parent===r.parent);
+        r.mind=this.newGrimliMind(r,z,k,saved?.mind);
+      }));
       this.profiles=[0,1].map(i=>new IslandProfile(i,o.profiles?.[i]));
       this.wood=int(o.wood);
       this.gems=int(o.gems);
@@ -8765,19 +8839,23 @@
       if(this.food<4)return 'En attente de 4 provisions';
       return '';
     }
+    newGrimliMind(r,z,k,data){
+      return new GrimlisMind(this.minds[r.parent],r.laid+z*101+k*17,data);
+    }
     grimli(z,k){
       const {parent,laid}=this.nests[z][k],age=this.turn-laid-36;
       const name=['Lu','Mi','Ki','No','Zi','Ti','Fa','Ro'][z]+['mi','ka','lo','na','ri','zo'][k];
       const stage=age<0?'Œuf':age<72?'Petit':'Adulte';
       const night=this.turn%36>=24;
-      const action=age<0?'Incubation':night?'Dort':age<72?'Joue':['Explore','Observe','Se promène'][(Math.floor(this.turn/6)+k)%3];
+      const decision=this.nests[z][k].mind?.history.at(-1);
+      const action=age<0?'Incubation':night?'Dort':decision?grimliActions[decision.id]:'Observe';
       return {name,parent,age,stage,action};
     }
     grimliPose(z,k,t){
       const resident=this.grimli(z,k),egg=resident.age<0,small=resident.age<72;
-      const sleeping=resident.action==='Dort';
+      const sleeping=resident.action==='Dort'||resident.action==='Se repose';
       const moving=!egg&&!sleeping&&resident.action!=='Observe';
-      const phase=t*(small ? .94:.45)+k*1.73;
+      const phase=t*(resident.action==='Joue'?1.35:small ? .94:.45)+k*1.73;
       const x=[129,205,267,340,404,473][k]+(moving?Math.sin(phase)*(small?12:24):0);
       const y=246+(k%2?21:-13)+(moving?Math.cos(phase*1.8)*10:0);
       return {...resident,x,y,egg,small,sleeping,moving};
@@ -8791,7 +8869,14 @@
       const last=[-36,-36];
       for(let z=0;z<8;z++){
         const nest=this.nests[z];
-        for(const r of nest)last[r.parent]=Math.max(last[r.parent],r.laid);
+        if(!nest.length)continue;
+        const local=this.climate(z),company=nest.length-Number(this.incubating(z))>1;
+        nest.forEach((r,k)=>{
+          last[r.parent]=Math.max(last[r.parent],r.laid);
+          const age=this.turn-r.laid-36;
+          if(!r.mind)r.mind=this.newGrimliMind(r,z,k);
+          if(age>=0)r.mind.decide(this.turn,age,local,company);
+        });
         if(nest.length && this.turn-nest.at(-1).laid===36)
           notes.push('Éclosion · '+this.grimli(z,nest.length-1).name+' rejoint le secteur '+(z+1));
       }
@@ -8801,7 +8886,9 @@
         if(job.site===null||job.trip||job.journey||this.rail.tickets[i]||
            !['walk','harvest','build','study','gather'].includes(job.action)||
            actor.energy<.48||this.hunger(i,g)>.45||this.turn-last[i]<36||this.nestStatus(z))continue;
-        this.nests[z].push({parent:i,laid:this.turn});
+        const egg={parent:i,laid:this.turn};
+        egg.mind=this.newGrimliMind(egg,z,this.nests[z].length);
+        this.nests[z].push(egg);
         notes.push(actor.name+' pond un œuf · secteur '+(z+1)+' · éclosion dans 36 tours');
       }
     }
@@ -9532,7 +9619,7 @@
     step(g,c) {
       this.choose(g,c);
       const jobs=this.decisions(g,c);
-      if(jobs.every(j=>j.site===null) && !this.rail.mines.some(Boolean) && !this.rail.end && !this.rail.build && !this.nests.some(n=>n.length && this.turn-n.at(-1).laid<108)) return false;
+      if(jobs.every(j=>j.site===null) && !this.rail.mines.some(Boolean) && !this.rail.end && !this.rail.build && !this.nests.some(n=>n.length)) return false;
       const planning=this.planning;
       if(this.project && !planning.active)planning.active=this.forecast(g,c);
       if(this.project)this.noteNeeds(jobs,g);

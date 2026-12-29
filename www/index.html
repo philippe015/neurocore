@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover">
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 64 64%27%3E%3Crect width=%2764%27 height=%2764%27 rx=%2714%27 fill=%27%230b0f14%27/%3E%3Crect x=%273%27 y=%273%27 width=%2758%27 height=%2758%27 rx=%2712%27 fill=%27none%27 stroke=%27%2338bdf8%27 stroke-width=%274%27/%3E%3Ctext x=%2732%27 y=%2741%27 font-family=%27monospace%27 font-size=%2724%27 font-weight=%27bold%27 fill=%27%2338bdf8%27 text-anchor=%27middle%27%3ENC%3C/text%3E%3C/svg%3E">
-<title>NeuroCore v1.68.0 — Banc d'auto-apprentissage SNN</title>
+<title>NeuroCore v1.69.0 — Banc d'auto-apprentissage SNN</title>
 <style>
   :root {
     --bg: #0b0f14;
@@ -1304,8 +1304,8 @@
       <div class="brand">
         <div class="brand-mark">NC</div>
         <div>
-          <h1>NeuroCore <span class="badge accent">SNN v1.68.0</span></h1>
-          <div class="brand-sub">SNN v1.68.0 · Naissance des Grimlis</div>
+          <h1>NeuroCore <span class="badge accent">SNN v1.69.0</span></h1>
+          <div class="brand-sub">SNN v1.69.0 · Héritage neuronal</div>
         </div>
       </div>
       <div class="actions">
@@ -1474,6 +1474,16 @@
                 <p id="nestPlace" style="color:#ffdc97;margin:8px 0"></p>
                 <progress id="hatchTime" value="0" max="36" aria-label="Incubation" style="width:100%;accent-color:#efbb67"></progress>
                 <div id="residents" style="white-space:pre-line;line-height:1.6;font-size:14px"></div>
+                <section id="childMind" hidden style="background:#091c30;margin:10px 0;padding:10px;border:1px solid #305572;border-radius:12px">
+                  <strong style="color:#89f9dc">Héritage neuronal</strong>
+                  <label style="display:block;margin:8px 0">Grimli <select id="childName" style="max-width:100%"></select></label>
+                  <div id="childTraits" style="white-space:pre-line;line-height:1.55"></div>
+                  <div id="childVotes" style="margin:10px 0"></div>
+                  <details id="childMemory"><summary>Dernières décisions</summary>
+                    <div id="childEvents" style="white-space:pre-line;line-height:1.6;font-size:13px;overflow:auto;max-height:28vh"></div>
+                  </details>
+                  <small>Chaque Grimli possède 4 neurones de décision et 20 poids ajustables. Les barres indiquent la fréquence des choix depuis le début de son apprentissage. Les préférences du parent sont combinées à une variation individuelle. Le sommeil nocturne est automatique.</small>
+                </section>
                 <div id="nestRegions" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;margin:10px 0"></div>
                 <small>Un refuge et un jardin dans la région, au moins 4 provisions en commun et une visite d’un compagnon reposé et rassasié permettent une ponte. Chaque parent attend 36 tours entre deux œufs. Un seul œuf à la fois par région. L’incubation dure 36 tours et la croissance 72 tours. Suspendre les pontes laisse éclore les œufs déjà présents. Chaque région accueille jusqu’à 6 Grimlis.</small>
               </details>
@@ -4772,6 +4782,7 @@ brain.importBrain(sauvegarde);</pre>
           if(!a.sleeping)oval(d*5-1,-17,1.6,1.6,'#fff');
         }
         if(a.sleeping)label('z',11,-30,'#fff',14);
+        if(a.action==='Joue')oval(14,-5-12*Math.abs(sin(4*t+k)),4,4,'#ffba55');
         if(a.age<3)label('✦',0,-37,'#fff59b',18);
       }
       ctx.restore();
@@ -5278,11 +5289,44 @@ brain.importBrain(sauvegarde);</pre>
     $('nestRegions').appendChild(b);
     return b;
   });
+  const childBars=Array.from({length:4},()=>{
+    const line=document.createElement('div'),bar=document.createElement('progress');
+    line.style.fontSize='13px';
+    bar.style.cssText='display:block;width:100%;height:8px;margin:4px 0 8px;accent-color:#75e3c6';
+    $('childVotes').append(line,bar);
+    return {line,bar};
+  });
+  function showChild(){
+    const w=engine.island,z=Math.floor(islandSelected/6),select=$('childName');
+    const n=w.nests[z].length-Number(w.incubating(z));
+    $('childMind').hidden=!n;
+    if(!n)return;
+    if(select.dataset.zone!==String(z)||select.options.length!==n){
+      const previous=select.dataset.zone===String(z)?select.value:'0';
+      select.replaceChildren();
+      for(let k=0;k<n;k++)select.add(new Option(w.grimli(z,k).name,String(k)));
+      select.dataset.zone=String(z);
+      select.value=Number(previous)<n?previous:'0';
+    }
+    const k=select.selectedIndex,a=w.grimli(z,k),mind=w.nests[z][k].mind;
+    const parent=(a.parent?engine.companion:engine.gremlin).name;
+    $('childTraits').textContent=parent+' → '+a.name+' · '+a.age+' tours · '+a.action+'\n'+mind.report();
+    childBars.forEach(({line,bar},j)=>{
+      line.textContent=mind.labels[j]+' · '+mind.counts[j]+' choix · '+mind.votes[j]+' impulsions';
+      bar.max=Math.max(1,mind.decisions);bar.value=mind.counts[j];
+      bar.setAttribute('aria-label',mind.labels[j]);
+    });
+    $('childEvents').textContent=mind.history.slice().reverse().map(r=>
+      'Tour '+r.turn+' · '+mind.labels[r.id]+' · bilan '+r.reward.toFixed(2).replace('.',',')
+    ).join('\n')||'Aucune décision en journée pour le moment.';
+  }
+  $('childName').onchange=showChild;
   function showNests(){
     const w=engine.island,z=Math.floor(islandSelected/6);
     const pop=w.population();
     $('nestCount').textContent='Nids · '+pop.eggs+' œuf'+(pop.eggs===1?'':'s')+' · '+pop.residents+' Grimlis';
     if(!$('nursery').open)return;
+    showChild();
     $('layEggs').checked=w.laying;
     $('nestPlace').textContent=regions[z]+' · '+(w.nestStatus(z)||'En attente d’une visite favorable');
     $('hatchTime').hidden=!w.incubating(z);

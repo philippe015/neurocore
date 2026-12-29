@@ -25,8 +25,8 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  APK_NAME: neurocore-v1.68.0-debug.apk
-  RELEASE_TAG: android-v1.68.0
+  APK_NAME: neurocore-v1.69.0-debug.apk
+  RELEASE_TAG: android-v1.69.0
   EXPECTED_CERT_SHA256: fc606624d16c02855ec1e1138552b072a46906815e48a2db2f13c6bd34d6fc09
 
 jobs:
@@ -56,7 +56,7 @@ jobs:
         run: npx cap --version
 
       - name: Benchmarks NeuroCore (toutes les vérifications requises)
-        run: node scripts/test-grimlis.js && node scripts/test-rail-loop.js && node scripts/test-evolution.js && node scripts/test-language.js && node scripts/test-adaptation.js && node scripts/test-planet.js && node scripts/test-creative.js && node scripts/test-strategy.js && node scripts/test-journals.js --live && node scripts/test-architecture.js && node scripts/test-sight.js && node scripts/test-context.js && node scripts/test-associations.js && node scripts/test-dialogue.js && node bench.js
+        run: node scripts/test-inheritance.js && node scripts/test-grimlis.js && node scripts/test-rail-loop.js && node scripts/test-evolution.js && node scripts/test-language.js && node scripts/test-adaptation.js && node scripts/test-planet.js && node scripts/test-creative.js && node scripts/test-strategy.js && node scripts/test-journals.js --live && node scripts/test-architecture.js && node scripts/test-sight.js && node scripts/test-context.js && node scripts/test-associations.js && node scripts/test-dialogue.js && node bench.js
 
       - name: Tester le plein écran de l’île sur Chrome
         run: |
@@ -71,7 +71,7 @@ jobs:
             npx cap add android
           fi
 
-      - name: Appliquer la version 1.68.0 et les réglages Android
+      - name: Appliquer la version 1.69.0 et les réglages Android
         run: node scripts/patch-android.js
 
       - name: Copier les fichiers web dans Android (cap sync)
@@ -123,7 +123,7 @@ jobs:
           BT="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)"
           echo "--- aapt dump badging ($BT) ---"
           "$BT/aapt" dump badging "dist/$APK_NAME" | grep -E "^package:|sdkVersion|targetSdkVersion|uses-permission|launchable-activity|application-debuggable" || true
-          "$BT/aapt" dump badging "dist/$APK_NAME" | grep -q "package: name='fr.neurocore.app' versionCode='78' versionName='1.68.0'"
+          "$BT/aapt" dump badging "dist/$APK_NAME" | grep -q "package: name='fr.neurocore.app' versionCode='79' versionName='1.69.0'"
           "$BT/aapt" dump badging "dist/$APK_NAME" | grep -q "sdkVersion:'23'"
           "$BT/aapt" dump badging "dist/$APK_NAME" | grep -q "targetSdkVersion:'35'"
           "$BT/aapt" dump badging "dist/$APK_NAME" | grep -q "uses-permission: name='android.permission.CAMERA'"
@@ -143,14 +143,14 @@ jobs:
       - name: Publier l'artefact (zip, 30 jours)
         uses: actions/upload-artifact@v4
         with:
-          name: neurocore-v1.68.0-debug-apk
+          name: neurocore-v1.69.0-debug-apk
           path: |
-            dist/neurocore-v1.68.0-debug.apk
-            dist/neurocore-v1.68.0-debug.apk.sha256
+            dist/neurocore-v1.69.0-debug.apk
+            dist/neurocore-v1.69.0-debug.apk.sha256
           retention-days: 30
           if-no-files-found: error
 
-      - name: Publier l'APK dans la Release GitHub android-v1.68.0
+      - name: Publier l'APK dans la Release GitHub android-v1.69.0
         if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')
         env:
           GH_TOKEN: ${{ github.token }}
@@ -159,11 +159,11 @@ jobs:
           set -euo pipefail
           SHA="$(cut -d' ' -f1 "dist/$APK_NAME.sha256")"
           printf '%s\n' \
-            'APK Android de **NeuroCore v1.68.0** (versionCode 78), compilé automatiquement par GitHub Actions.' \
+            'APK Android de **NeuroCore v1.69.0** (versionCode 79), compilé automatiquement par GitHub Actions.' \
             '' \
-            '**Naissance des Grimlis**' \
-            '- Gizmo et Nova peuvent pondre des œufs dans les régions dotées de refuges et de jardins. Les petits éclosent après 36 tours.' \
-            '- Ouvrez Nids pour voir les parents, suivre les éclosions et retrouver les Grimlis dans les huit villages.' \
+            '**Héritage neuronal**' \
+            '- Chaque Grimli hérite de préférences et apprend à explorer, observer, jouer ou se reposer avec ses propres neurones.' \
+            '- Dans Nids, sélectionnez un Grimli pour consulter ses choix, ses impulsions et ses douze derniers bilans.' \
             '' \
             "- Paquet : \`fr.neurocore.app\` — Android 6.0 (API 23) minimum, cible API 35." \
             "- Commit : \`$GITHUB_SHA\`" \
@@ -175,7 +175,7 @@ jobs:
             gh release edit "$RELEASE_TAG" --notes-file dist/notes.md --target "$GITHUB_SHA"
           else
             gh release create "$RELEASE_TAG" "dist/$APK_NAME" "dist/$APK_NAME.sha256" \
-              --title "NeuroCore v1.68.0 — APK Android" \
+              --title "NeuroCore v1.69.0 — APK Android" \
               --notes-file dist/notes.md \
               --target "$GITHUB_SHA" \
               --latest
