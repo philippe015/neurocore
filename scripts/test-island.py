@@ -130,6 +130,9 @@ with sync_playwright() as pw:
  assert 'Aurore 6/6' in p.inner_text('#zoneInfo')
  p.click('#climateNow')
  assert p.locator('#climateList button').count()==8
+ assert p.inner_text('#seasonReports').count('Objectif')==2
+ assert 'observations hivernales' in p.inner_text('#seasonReports')
+ assert 'Aurore' in p.inner_text('#seasonBuildings')
  assert 'Aurore' in p.inner_text('#biomeStats')
  p.locator('#climateList button').nth(5).click()
  assert 'Dunes' in p.inner_text('#biomeStats')

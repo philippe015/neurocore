@@ -1,0 +1,50 @@
+'use strict';
+const assert=require('node:assert/strict');
+const Engine=require('../neurocore').NeuroCoreEngine;
+const e=new Engine({seed:2026}),w=e.island;
+e.companion.enabled=true;
+const run=n=>{
+  for(let k=0;k<n;k++){
+    w.step(e.gremlin,e.companion);
+    assert(w.winterStock>=0 && w.winterStock<=6);
+    assert(w.food>=0&&w.food<=12);
+    assert.equal(w.winterStock,w.seasonMemory.reduce((sum,m)=>sum+m.stored-m.used,0));
+  }
+};
+run(432);
+assert(w.winterStock>0);
+const snapshot=e.exportBrain(),other=new Engine();
+other.importBrain(snapshot);
+assert.deepEqual(other.island.seasonMemory,w.seasonMemory);
+assert.equal(other.island.winterStock,w.winterStock);
+other.island.leaveIslandRunning(1000);
+other.island.resumeIsland(other.gremlin,other.companion,1000+144*5000);
+assert(other.island.seasonMemory.some(m=>m.used>0));
+run(144);
+assert(w.seasonMemory.every(m=>m.used>0));
+assert(w.seasonalPlan(0).n>0);
+assert.match(w.mailAnswer({text:'Comment prépares-tu l’hiver ?'},0,e.gremlin,e.companion),/Réserve commune/);
+const before=JSON.stringify(w);
+w.decisions(e.gremlin,e.companion);
+w.seasonalReport(0);
+assert.equal(JSON.stringify(w),before);
+const trial=new Engine().island;
+trial.turn=340;
+trial.seasonMemory[0].cells[24]={n:20,cold:20,hot:0,lean:20};
+trial.seasonMemory[1].cells[24]={n:20,cold:0,hot:0,lean:0};
+assert(trial.seasonalPlan(0).preparing&&!trial.seasonalPlan(1).preparing);
+trial.seasonMemory[1].cells[8]={n:20,cold:0,hot:20,lean:0};
+assert.equal(trial.protectionFor(0,0),'insulation');
+assert.equal(trial.protectionFor(1,0),'shade');
+for(const protection of ['insulation','shade'])
+  assert(w.designs.some(d=>d?.creation?.protection===protection));
+const saved=new Engine();
+saved.importBrain(e.exportBrain());
+assert.deepEqual(saved.island.designs,w.designs);
+const legacy=JSON.parse(snapshot);
+delete legacy.island.winterStock;
+delete legacy.island.seasonMemory;
+saved.importBrain(JSON.stringify(legacy));
+assert.equal(saved.island.winterStock,0);
+assert.equal(saved.island.seasonalPlan(0).n,0);
+console.log('Adaptation cognitive · mémoire individuelle, réserves, protections, veille et migration validées');

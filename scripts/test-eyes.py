@@ -16,6 +16,10 @@ with sync_playwright() as pw:
       e.companion.enabled=true;
       w.plots[0]={kind:'home',level:1};w.plots[1]={kind:'garden',level:1};
       w.plots[2]={kind:'tower',level:1};w.ripe=4;w.food=2;
+      for(const [site,protection] of [[1,'shade'],[2,'insulation']]){
+        w.plots[site].level=2;
+        w.designs[site]={style:1,who:0,architecture:'Test',creation:{frame:1,units:3,start:0,uses:0,output:0,protection}};
+      }
       e.gremlin.hunger=.95;w.novaHunger=.45;w.pos=[3,4];w.zones=[0,0];
       w.rail.end=3;w.rail.mines[3]=1;
     }""")

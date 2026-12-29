@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover">
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 64 64%27%3E%3Crect width=%2764%27 height=%2764%27 rx=%2714%27 fill=%27%230b0f14%27/%3E%3Crect x=%273%27 y=%273%27 width=%2758%27 height=%2758%27 rx=%2712%27 fill=%27none%27 stroke=%27%2338bdf8%27 stroke-width=%274%27/%3E%3Ctext x=%2732%27 y=%2741%27 font-family=%27monospace%27 font-size=%2724%27 font-weight=%27bold%27 fill=%27%2338bdf8%27 text-anchor=%27middle%27%3ENC%3C/text%3E%3C/svg%3E">
-<title>NeuroCore v1.63.0 — Banc d'auto-apprentissage SNN</title>
+<title>NeuroCore v1.64.0 — Banc d'auto-apprentissage SNN</title>
 <style>
   :root {
     --bg: #0b0f14;
@@ -1301,8 +1301,8 @@
       <div class="brand">
         <div class="brand-mark">NC</div>
         <div>
-          <h1>NeuroCore <span class="badge accent">SNN v1.63.0</span></h1>
-          <div class="brand-sub">SNN v1.63.0 · Planète vivante</div>
+          <h1>NeuroCore <span class="badge accent">SNN v1.64.0</span></h1>
+          <div class="brand-sub">SNN v1.64.0 · Adaptation cognitive</div>
         </div>
       </div>
       <div class="actions">
@@ -1455,6 +1455,13 @@
                 <summary id="climateNow" style="color:#a7fce0">Planète vivante</summary>
                 <div id="biomeStats" style="white-space:pre-line;line-height:1.6"></div>
                 <small>Chaque saison dure quatre jours. Pluie et fonte des neiges alimentent le sol. Les jardins favorisent la végétation, les mines la réduisent. En journée, les pollinisateurs peuvent ajouter une portion par récolte si le garde-manger a de la place.</small>
+                <section style="background:#101b32;padding:10px;border-radius:10px;margin:10px 0">
+                  <strong style="color:#ffdc97">Adaptation cognitive</strong>
+                  <div id="winterCount" style="margin:6px 0"></div>
+                  <progress id="winterGauge" aria-label="Réserve commune pour l’hiver" max="6" value="0" style="width:100%;accent-color:#77e5c5"></progress>
+                  <div id="seasonReports" style="white-space:pre-line;line-height:1.5;margin:8px 0"></div>
+                  <small id="seasonBuildings"></small>
+                </section>
                 <div id="climateList" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;margin-top:8px"></div>
               </details>
               <div id="zoneInfo"></div>
@@ -4323,6 +4330,15 @@ brain.importBrain(sauvegarde);</pre>
               line(0,-10*n,23,-10*n-16,'#3b5279',7);
             }else line(-24,-10*n,24,-10*n,roof,5);
           }
+          if(plan.protection){
+            const y=p.kind==='garden'?-11:p.kind==='mill'?-32:-10*n;
+            if(plan.protection==='shade'){
+              for(let j=0;j<6;j++)line(-27+9*j,y,-19+9*j,y,j%2?'#ff9553':'#ffedbe',6);
+            }else{
+              line(-25,y,25,y,'#e5ffff',5);
+              line(-25,y+4,25,y+4,'#6be5ef',3);
+            }
+          }
         }else{
         if(p.kind==='garden'){
           for(let j=0;j<3;j++){
@@ -5111,8 +5127,21 @@ brain.importBrain(sauvegarde);</pre>
   });
   function showClimate(w,z){
     const c=w.climate(z),next=w.climate(z,w.turn+12-w.turn%12);
-    $('climateNow').textContent=c.icon+' '+c.season+' · '+c.weather+' · '+c.temp+' °C';
+    $('climateNow').textContent=c.icon+' '+c.season+' · '+c.weather+' · '+c.temp+' °C · Réserve '+w.winterStock+'/6';
     if(!$('climatePanel').open)return;
+    $('winterGauge').value=w.winterStock;
+    $('winterCount').textContent='Réserve commune · '+w.winterStock+'/6 portions hors du garde-manger';
+    $('seasonReports').textContent=[engine.gremlin,engine.companion].map((actor,i)=>{
+      const p=w.seasonalPlan(i),m=w.seasonMemory[i];
+      const stage=p.winter?'Hiver en cours':p.preparing?(p.missing?'Préparation de l’hiver':'Objectif atteint'):'Observation';
+      return actor.name+' · '+(i&&!actor.enabled?'En pause':stage)+' · Objectif '+p.target+'/6\n'+
+        (p.n?p.n+' observations hivernales · '+p.cold+' de froid · '+p.lean+' de stocks bas':'Premier hiver à observer')+
+        '\nPortions mises de côté · '+m.stored+' · Utilisées · '+m.used;
+    }).join('\n\n');
+    const features=w.designs.slice(6*z,6*z+6).map(d=>d?.creation?.protection);
+    $('seasonBuildings').textContent=regions[z]+' · Isolation renforcée '+features.filter(f=>f==='insulation').length+
+      ' · Brise-soleil '+features.filter(f=>f==='shade').length+
+      '. Ces protections économisent de l’énergie pendant les activités sur place et améliorent le repos quand le climat le justifie.';
     $('biomeStats').textContent=[regions[z]+' · Jour '+c.day+'/4 · '+c.season,
       'Humidité du sol '+c.water+' % · Végétation '+c.green+' %',
       'Enneigement '+c.snow+' % · Pollinisateurs actifs '+c.pollinators,

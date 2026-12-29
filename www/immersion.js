@@ -123,6 +123,16 @@ window.createIslandView=function(root,sites,regions){
   function house(x,z,kind,level,architecture,plan){
     if(plan){
       const {frame,units:n}=plan;
+      if(plan.protection){
+        const y=kind==='garden'?.78:kind==='mill'?2.5:n*.75;
+        const depth=kind==='garden'?1.3:2.6;
+        if(plan.protection==='shade'){
+          for(let j=0;j<6;j++)box(x-1.5+j*.6,y,z,.6,.1,depth+.6,j%2?0xff9553:0xffedbe);
+        }else{
+          box(x,y,z,3.4,.12,depth,0xdfffff);
+          box(x,y-.08,z,3.42,.08,depth+.02,0x6be5ef);
+        }
+      }
       const shell=[0xd38451,0x42a5d4,0x7067bc][frame],trim=[0xffde9a,0xabffff,0xe8c8ff][frame];
       if(kind==='garden'){
         oval(x,.03,z,1.9,.05,1.35,0x289bc1);

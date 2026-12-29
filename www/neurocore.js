@@ -7911,6 +7911,14 @@
         dest:[0,1].map(i=>Number.isInteger(r.dest?.[i])&&r.dest[i]>=0&&r.dest[i]<48?r.dest[i]:null)};
       this.auto=o.auto!==false;
       this.turn=int(o.turn);
+      this.winterStock=int(o.winterStock,6);
+      this.seasonMemory=[0,1].map(i=>{
+        const m=o.seasonMemory?.[i];
+        return {stored:int(m?.stored),used:int(m?.used),cells:Array.from({length:32},(_,k)=>{
+          const r=m?.cells?.[k],n=int(r?.n,120);
+          return {n,cold:int(r?.cold,n),hot:int(r?.hot,n),lean:int(r?.lean,n)};
+        })};
+      });
       // État régional borné. Les anciennes îles reprennent au jour courant.
       this.biomes=[62,83,80,40,78,19,43,59].map((base,z)=>{
         const b=o.biomes?.[z];
@@ -7968,7 +7976,7 @@
       Object.defineProperty(this,'terminalUser',{value:null,writable:true});
       Object.defineProperty(this,'skipped',{value:new Set()});
       const readCreation=a=>a && [0,1,2].includes(a.frame) && [2,3,4,5].includes(a.units)
-        ? {frame:a.frame,units:a.units,start:int(a.start,this.turn),uses:int(a.uses),output:int(a.output)} : null;
+        ? {...(['insulation','shade'].includes(a.protection)?{protection:a.protection}:{}),frame:a.frame,units:a.units,start:int(a.start,this.turn),uses:int(a.uses),output:int(a.output)} : null;
       const readDesign=(p,d)=>{
         const creation=d?.architecture && readCreation(d.creation);
         return p && [0,1,2].includes(d?.style) && [0,1].includes(d.who)
@@ -8223,6 +8231,8 @@
       if(!this.awaySince)delete saved.awaySince;
       if(!this.pastPlans.some(a=>a.length))delete saved.pastPlans;
       if(!this.turn)delete saved.biomes;
+      if(!this.winterStock)delete saved.winterStock;
+      if(!this.seasonMemory.some(m=>m.stored||m.used||m.cells.some(r=>r.n)))delete saved.seasonMemory;
       if(!this.turn)delete saved.strategies;
       if(!this.language.words.length)delete saved.language;
       if(!this.turn)delete saved.minds;
@@ -8297,7 +8307,8 @@
       const frame=/bois|chalet|charpente/i.test(text)?0:/verre|solaire|astronomie/i.test(text)?1:
         /vertical|métal|forge|hydroponie/i.test(text)?2:this.wood>2*this.gems?0:this.gems>2*this.wood?1:style;
       const units=2+(site+Math.floor(site/6)+who+style+frame)%4;
-      return {...design,creation:{frame,units,start:this.turn,uses:0,output:0}};
+      const protection=this.protectionFor(who,site);
+      return {...design,creation:{frame,units,start:this.turn,uses:0,output:0,...(protection?{protection}:{})}};
     }
     creationInfo(kind,site,design,end=this.turn){
       const {frame,units,start,uses,output}=design.creation;
@@ -8311,7 +8322,8 @@
       const name=type+' '+['Sylve','Aurore','Prisme'][frame]+' · T'+(site+1);
       const age=end-start;
       const rate=age>=10?(100*output/age).toFixed(1)+' par 100 tours':'Évaluation en cours';
-      return {name,details:units+' '+module+' · '+technique,
+      const feature={insulation:' · Isolation renforcée',shade:' · Brise-soleil'}[design.creation.protection]||'';
+      return {name,details:units+' '+module+' · '+technique+feature,
         result:uses+' usages · '+output+' '+metric+' · '+rate};
     }
     buildingName(site){
@@ -8559,6 +8571,49 @@
     get findings() {
       return ['Irrigation','Isolation','Outils'];
     }
+    observeSeason(i){
+      // Une cellule par saison et région, uniquement lors des visites effectives.
+      const zone=this.zones[i],season=Math.floor(this.turn/144)%4;
+      const cell=this.seasonMemory[i].cells[season*8+zone],c=this.climate(zone);
+      if(cell.n>=120)for(const key of ['n','cold','hot','lean'])cell[key]=Math.floor(cell[key]/2);
+      cell.n++;
+      if(c.temp<=4)cell.cold++;
+      if(c.temp>=26 || c.water<25)cell.hot++;
+      if(this.food<4)cell.lean++;
+    }
+    seasonalPlan(i){
+      const memory=this.seasonMemory[i],winter=memory.cells.slice(24);
+      let n=0,cold=0,lean=0;
+      for(const r of winter){n+=r.n;cold+=r.cold;lean+=r.lean;}
+      // Première année prudente, puis ajustement selon le froid et les pénuries vécus.
+      const target=2+Math.round((2*cold+2*lean+4)/(n+2));
+      const cycle=this.turn%576;
+      const preparing=cycle>=432-36*(target>=5?3:2) && cycle<432;
+      return {target,n,cold,lean,preparing,winter:cycle>=432,
+        missing:preparing?Math.max(0,target-this.winterStock):0};
+    }
+    seasonalReport(i){
+      const p=this.seasonalPlan(i),m=this.seasonMemory[i];
+      const evidence=p.n?'Hiver · '+p.n+' observations, dont '+p.cold+' de froid et '+p.lean+' avec moins de 4 portions.':'Je n’ai pas encore observé d’hiver.';
+      const state=p.winter?'Je puise dans la réserve pour les repas.':p.preparing?
+        (p.missing?'Je peux encore mettre '+p.missing+' portions de côté.':'Mon objectif est atteint.'):'Je surveille les saisons.';
+      return evidence+' '+state+' Objectif personnel · '+p.target+'/6. Réserve commune · '+this.winterStock+'/6. Mes dépôts · '+m.stored+' · Mes repas avec réserve · '+m.used+'.';
+    }
+    protectionFor(i,site){
+      const zone=Math.floor(site/6),local=this.climate(zone);
+      const cells=this.seasonMemory[i].cells;
+      const frost=cells[24+zone],heat=cells[8+zone];
+      const cold=(frost.cold+Number(local.temp<=4)*2)/(frost.n+2);
+      const hot=(heat.hot+Number(local.temp>=26||local.water<25)*2)/(heat.n+2);
+      if(Math.max(cold,hot)<.3)return null;
+      return cold>=hot?'insulation':'shade';
+    }
+    sheltered(site){
+      const feature=this.designs[site]?.creation?.protection;
+      if(!feature)return false;
+      const c=this.climate(Math.floor(site/6));
+      return feature==='insulation'?c.temp<=4:c.temp>=26||c.water<25;
+    }
     climate(zone,turn=this.turn){
       const day=Math.floor(turn/36),season=Math.floor(day/4)%4,period=Math.floor(turn/12);
       // Un front se déplace entre les régions. Aucun tirage du moteur neuronal.
@@ -8743,6 +8798,7 @@
       if(/dernier message|ai[- ]je dit|demande avant/.test(q))return prior.length?'Ton précédent message était « '+prior[0].text+' ».':'C’est notre premier échange ici.';
       if(/conscien|ressens|sentiment/.test(q))return 'Je décris mon état numérique. Cela ne prouve pas que je ressens quelque chose. '+status;
       if(/qui es|ton nom|presente.toi|existe/.test(q))return greet+'Je suis '+me.name+'. Je partage l’île avec '+other.name+'. Actions suivies · '+profile.steps+'.';
+      if(/\b(hiver|saisons?|reserves? hivernales?)\b/.test(q))return this.seasonalReport(i);
       if(topic==='strategy')return this.strategies[i].report(this);
       if(topic==='architecture'){
         const files=this.architectureFiles(i);
@@ -9088,8 +9144,11 @@
         else {
           if(stock>0 && hungry>.34)add('eat',garden>=0?garden:50,.15+.72*hungry);
           if(home>=0 && tired>.37)add('sleep',home,.14+.58*tired);
-          if(garden>=0 && this.ripe>0 && this.food<10 && !jobs.some(j=>j.action==='harvest'))
-            add('harvest',garden,.38+.32/(1+this.food)+.04*this.ripe);
+          if(garden>=0 && this.ripe>0 && !jobs.some(j=>j.action==='harvest')){
+            const missing=this.seasonalPlan(i).missing;
+            if(this.food<10 || missing)
+              add('harvest',garden,.38+.32/(1+this.food)+.04*this.ripe+(missing ? .20+.05*missing:0));
+          }
           if(tower>=0 && actor.energy>.35
             && this.turn>=this.nextStudy[i] && !jobs.some(j=>j.action==='study'))
             add('study',tower,.55+.11*actor.energy+Math.min(.5,.04*(this.turn-this.nextStudy[i])));
@@ -9147,6 +9206,8 @@
         }[job.action]):
           options.find(t=>t.action===job.action).aligned?'objectif · '+intent.reason:
           'choix du réseau parmi '+options.length+' possibilités';
+        if(job.action==='harvest' && !prevention && this.seasonalPlan(i).missing)
+          job.cause+=' · préparation de l’hiver';
         if(job.action==='walk'&&(haul||this.rail.bags[i]||this.rail.dest[i]!==null)){
           job.trip=true;
           job.cause=haul?'collecte du fer pour les rails':this.rail.bags[i]?'livraison au Village':'destination demandée';
@@ -9202,6 +9263,7 @@
       if(this.project && !planning.active)planning.active=this.forecast(g,c);
       if(this.project)this.noteNeeds(jobs,g);
       planning.changes+=jobs.filter(j=>j.redirected).length;
+      const seasonal=[0,1].map(i=>this.seasonalPlan(i));
       this.turn++;
       this.advanceBiomes();
       const workers=[], notes=[];
@@ -9211,9 +9273,10 @@
         this.zones[i]=this.zoneFor(i,d);
         this.explored[i]|=1<<this.zones[i];
         this.pos[i]=d;
+        this.observeSeason(i);
         const actor=i?c:g, name=actor.name;
         let hunger=this.hunger(i,g);
-        const before=actor.energy, need=hunger, resources=this.wood+this.gems+this.food;
+        const before=actor.energy, need=hunger, resources=this.wood+this.gems+this.food+this.winterStock;
         const mind=this.minds[i];
         if(jobs[i].trip)this.travel(i,d,name,notes);
         if(action==='sleep') {
@@ -9223,7 +9286,7 @@
             this.observed[1]+=3;
             notes.push(name+' entre au refuge '+(d+1));
           } else {
-            actor.energy=clamp(actor.energy+0.15+0.24*this.plots[d].level/(7+this.plots[d].level)+this.restBonus,0,1);
+            actor.energy=clamp(actor.energy+0.15+0.24*this.plots[d].level/(7+this.plots[d].level)+this.restBonus+(this.sheltered(d) ? .02:0),0,1);
             this.recordUse(d,Math.round(100*(actor.energy-before)));
             if(actor.energy>=0.92){
               this.beds[i]=null;
@@ -9235,15 +9298,26 @@
           continue;
         }
         actor.energy=clamp(actor.energy-(action==='walk'?0.024:i?0.048:0.055),0,1);
+        if(['harvest','study','build'].includes(action) && this.sheltered(d))actor.energy+=.01;
         hunger=clamp(hunger+(i?0.037:0.045),0,1);
         if(hunger>=0.55) this.observed[0]++;
         if(actor.energy<=0.4) this.observed[1]++;
         if(action==='eat') {
           this.food--;
+          if(this.winterStock && (seasonal[i].winter || this.food<2)){
+            this.winterStock--;this.food++;this.seasonMemory[i].used++;
+            notes.push(name+' utilise une portion en réserve');
+          }
           hunger=clamp(hunger-0.64-this.mealBonus,0,1);
           actor.energy=clamp(actor.energy+0.09,0,1);
           notes.push(name+' mange une portion');
         } else if(action==='harvest') {
+          // Servir d’abord le garde-manger courant, puis conserver le surplus.
+          const saved=Math.min(seasonal[i].missing,Math.max(0,this.ripe-Math.max(0,8-this.food)));
+          if(saved){
+            this.ripe-=saved;this.winterStock+=saved;this.seasonMemory[i].stored+=saved;
+            notes.push(name+' conserve '+saved+' portions pour l’hiver');
+          }
           const gain=Math.min(12-this.food,this.ripe);
           this.food+=gain;this.ripe-=gain;
           const region=Math.floor(d/6);
@@ -9252,7 +9326,7 @@
             this.food++;this.biomes[region].fruit++;
             notes.push('Pollinisation · secteur '+(region+1)+' · une portion supplémentaire');
           }
-          this.recordUse(d,gain+Number(bonus));
+          this.recordUse(d,gain+saved+Number(bonus));
           notes.push(name+' récolte '+gain+' portions');
         } else if(action==='computer') {
           if(jobs[i].letter){
@@ -9278,7 +9352,7 @@
           }
           notes.push(name+' +'+gain+(d===48?' bois':' cristal'));
         }
-        const gained=Math.max(0,this.wood+this.gems+this.food-resources);
+        const gained=Math.max(0,this.wood+this.gems+this.food+this.winterStock-resources);
         const progress=action==='study' ? .48 : action==='build' ? .65 : Math.min(.7,gained*.32);
         mind.finish(jobs[i],actor,need-hunger+actor.energy-before+progress-jobs[i].spikes*.00012,false);
         this.profiles[i].record(this.turn,jobs[i],actor.energy,hunger,mind.memory[mind.memory.length-1].reward,jobs[1-i].action==='build');
@@ -9312,6 +9386,11 @@
         const original=prior?.architecture?prior:design;
         this.designs[site]=level>=2 && !original.creation && design.architecture && !this.archivedAt(site)
           ?this.creativeDesign(kind,site,design):original;
+        const creation=this.designs[site].creation;
+        if(creation && !creation.protection && !this.archivedAt(site)){
+          const protection=this.protectionFor(who,site);
+          if(protection)creation.protection=protection;
+        }
         if(this.designs[site].creation && !prior?.creation)
           notes.push((who?c:g).name+' crée '+this.creationInfo(kind,site,this.designs[site]).name);
         if(!prior?.architecture && design.architecture)
