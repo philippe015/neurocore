@@ -8077,6 +8077,16 @@
         dest:[0,1].map(i=>Number.isInteger(r.dest?.[i])&&r.dest[i]>=0&&r.dest[i]<48?r.dest[i]:null)};
       this.auto=o.auto!==false;
       this.turn=int(o.turn);
+      this.laying=o.laying!==false;
+      this.nests=Array.from({length:8},(_,z)=>{
+        const rows=o.nests?.[z],nest=[];
+        if(Array.isArray(rows))for(const r of rows.slice(0,6)){
+          if(![0,1].includes(r?.parent)||!Number.isSafeInteger(r.laid)||r.laid<1||
+             r.laid>this.turn||(nest.length && r.laid<nest[nest.length-1].laid+36))continue;
+          nest.push({parent:r.parent,laid:r.laid});
+        }
+        return nest;
+      });
       this.winterStock=int(o.winterStock,6);
       this.seasonMemory=[0,1].map(i=>{
         const m=o.seasonMemory?.[i];
@@ -8396,6 +8406,8 @@
       if(this.awayEnabled)delete saved.awayEnabled;
       if(!this.awaySince)delete saved.awaySince;
       if(!this.pastPlans.some(a=>a.length))delete saved.pastPlans;
+      if(this.laying)delete saved.laying;
+      if(!this.nests.some(n=>n.length))delete saved.nests;
       if(!this.turn)delete saved.biomes;
       if(!this.winterStock)delete saved.winterStock;
       if(!this.seasonMemory.some(m=>m.stored||m.used||m.cells.some(r=>r.n)))delete saved.seasonMemory;
@@ -8737,6 +8749,62 @@
     get findings() {
       return ['Irrigation','Isolation','Outils'];
     }
+    // Le tour de ponte suffit pour retrouver l’âge exact après restauration.
+    incubating(z){
+      const last=this.nests[z].at(-1);
+      return !!last && this.turn-last.laid<36;
+    }
+    nestStatus(z){
+      const nest=this.nests[z];
+      if(this.incubating(z))return 'Éclosion dans '+(36-this.turn+nest.at(-1).laid)+' tour(s)';
+      if(nest.length>=6)return 'Village peuplé · 6 Grimlis';
+      if(!this.laying)return 'Pontes suspendues';
+      const plots=this.plots.slice(6*z,6*z+6);
+      if(!plots.some(p=>p?.kind==='home'))return 'Refuge nécessaire';
+      if(!plots.some(p=>p?.kind==='garden'))return 'Jardin nécessaire';
+      if(this.food<4)return 'En attente de 4 provisions';
+      return '';
+    }
+    grimli(z,k){
+      const {parent,laid}=this.nests[z][k],age=this.turn-laid-36;
+      const name=['Lu','Mi','Ki','No','Zi','Ti','Fa','Ro'][z]+['mi','ka','lo','na','ri','zo'][k];
+      const stage=age<0?'Œuf':age<72?'Petit':'Adulte';
+      const night=this.turn%36>=24;
+      const action=age<0?'Incubation':night?'Dort':age<72?'Joue':['Explore','Observe','Se promène'][(Math.floor(this.turn/6)+k)%3];
+      return {name,parent,age,stage,action};
+    }
+    grimliPose(z,k,t){
+      const resident=this.grimli(z,k),egg=resident.age<0,small=resident.age<72;
+      const sleeping=resident.action==='Dort';
+      const moving=!egg&&!sleeping&&resident.action!=='Observe';
+      const phase=t*(small ? .94:.45)+k*1.73;
+      const x=[129,205,267,340,404,473][k]+(moving?Math.sin(phase)*(small?12:24):0);
+      const y=246+(k%2?21:-13)+(moving?Math.cos(phase*1.8)*10:0);
+      return {...resident,x,y,egg,small,sleeping,moving};
+    }
+    population(){
+      const eggs=this.nests.reduce((n,_,z)=>n+Number(this.incubating(z)),0);
+      const total=this.nests.reduce((n,rows)=>n+rows.length,0);
+      return {eggs,residents:total-eggs};
+    }
+    advanceNests(jobs,g,c,notes){
+      const last=[-36,-36];
+      for(let z=0;z<8;z++){
+        const nest=this.nests[z];
+        for(const r of nest)last[r.parent]=Math.max(last[r.parent],r.laid);
+        if(nest.length && this.turn-nest.at(-1).laid===36)
+          notes.push('Éclosion · '+this.grimli(z,nest.length-1).name+' rejoint le secteur '+(z+1));
+      }
+      if(!this.laying||this.food<4)return;
+      for(const i of [this.turn%2,1-this.turn%2]){
+        const job=jobs[i],actor=i?c:g,z=this.zones[i];
+        if(job.site===null||job.trip||job.journey||this.rail.tickets[i]||
+           !['walk','harvest','build','study','gather'].includes(job.action)||
+           actor.energy<.48||this.hunger(i,g)>.45||this.turn-last[i]<36||this.nestStatus(z))continue;
+        this.nests[z].push({parent:i,laid:this.turn});
+        notes.push(actor.name+' pond un œuf · secteur '+(z+1)+' · éclosion dans 36 tours');
+      }
+    }
     observeSeason(i){
       // Une cellule par saison et région, uniquement lors des visites effectives.
       const zone=this.zones[i],season=Math.floor(this.turn/144)%4;
@@ -8965,6 +9033,11 @@
       if(/conscien|ressens|sentiment/.test(q))return 'Je décris mon état numérique. Cela ne prouve pas que je ressens quelque chose. '+status;
       if(/qui es|ton nom|presente.toi|existe/.test(q))return greet+'Je suis '+me.name+'. Je partage l’île avec '+other.name+'. Actions suivies · '+profile.steps+'.';
       if(/\b(hiver|saisons?|reserves? hivernales?)\b/.test(q))return this.seasonalReport(i);
+      if(/grimlis?|oeufs?|œufs?|eclosion|population/.test(q)){
+        const {eggs,residents}=this.population();
+        const own=this.nests.flat().filter(r=>r.parent===i).length;
+        return 'La planète compte '+residents+' Grimlis et '+eggs+' œuf(s) en incubation. Mes pontes · '+own+'. Un œuf éclot en 36 tours.';
+      }
       if(/evolution neuronale|tes connexions|tes synapses/.test(q))return this.minds[i].adaptive.report();
       if(/langage neuronal|votre langage|signes appris|vos signes|vos sequences/.test(q))
         return this.language.phraseReport([g.name,c.name],['explorer','manger','dormir','récolter','étudier','collecter','construire','consulter le PC'],1);
@@ -9459,7 +9532,7 @@
     step(g,c) {
       this.choose(g,c);
       const jobs=this.decisions(g,c);
-      if(jobs.every(j=>j.site===null) && !this.rail.mines.some(Boolean) && !this.rail.end && !this.rail.build) return false;
+      if(jobs.every(j=>j.site===null) && !this.rail.mines.some(Boolean) && !this.rail.end && !this.rail.build && !this.nests.some(n=>n.length && this.turn-n.at(-1).laid<108)) return false;
       const planning=this.planning;
       if(this.project && !planning.active)planning.active=this.forecast(g,c);
       if(this.project)this.noteNeeds(jobs,g);
@@ -9616,6 +9689,7 @@
         this.ripe=Math.min(6,this.ripe+1+this.level('garden'));
       }
       this.strategies.forEach((plan,i)=>plan.observe(this,i,jobs,g,finished));
+      this.advanceNests(jobs,g,c,notes);
       this.advanceRail(notes,[g,c],jobs);
       jobs.forEach(({journey},i)=>{
         if(journey&&this.reserveTrain(i,journey.to,journey.from)){

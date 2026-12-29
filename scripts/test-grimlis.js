@@ -1,0 +1,58 @@
+'use strict';
+const assert=require('node:assert/strict');
+const Engine=require('../neurocore').NeuroCoreEngine;
+const e=new Engine({seed:2026}),w=e.island,g=e.gremlin,c=e.companion;
+c.enabled=true;
+const tick=()=>w.step(g,c);
+for(let t=0;t<200&&!w.population().eggs;t++)tick();
+assert(w.population().eggs);
+const z=w.nests.findIndex(n=>n.length),egg=w.nests[z][0];
+assert.equal(egg.laid,w.turn);
+w.laying=false;
+for(let t=0;t<35;t++)tick();
+assert(w.incubating(z));
+assert.equal(w.grimli(z,0).age,-1);
+const copy=new Engine();
+copy.importBrain(e.exportBrain());
+const a=copy.island;
+assert.equal(a.laying,false);
+assert.deepEqual(a.nests,w.nests);
+a.leaveIslandRunning(5000);
+assert.equal(a.resumeIsland(copy.gremlin,copy.companion,10000).turns,1);
+assert.equal(a.grimli(z,0).age,0);
+assert.equal(a.grimli(z,0).stage,'Petit');
+assert(a.log.some(s=>s.includes('Éclosion')));
+a.step(copy.gremlin,copy.companion);
+assert.equal(a.log.filter(s=>s.includes('Éclosion')).length,1);
+for(let t=0;t<73;t++)tick();
+assert.equal(w.grimli(z,0).stage,'Adulte');
+assert.equal(w.population().eggs,0);
+const idle=new Engine(),b=idle.island;
+b.auto=false;b.turn=11;b.nests[2].push({parent:0,laid:11});
+for(let t=0;t<36;t++)assert(b.step(idle.gremlin,idle.companion));
+assert.equal(b.grimli(2,0).age,0);
+const empty=new Engine();
+empty.island.laying=false;
+for(let t=0;t<250;t++)empty.island.step(empty.gremlin,empty.companion);
+assert.deepEqual(empty.island.population(),{residents:0,eggs:0});
+const full=new Engine({seed:2026}),v=full.island;
+full.companion.enabled=true;
+for(let t=0;t<2500;t++){
+  v.step(full.gremlin,full.companion);
+  if(t===999){
+    assert(v.nests.every((n,j)=>n.length>Number(v.incubating(j))));
+    console.log('Population à 1000 tours',v.population());
+  }
+}
+assert.deepEqual(v.population(),{residents:48,eggs:0});
+const all=v.nests.flatMap((nest,j)=>nest.map((_,k)=>v.grimli(j,k)));
+assert.equal(new Set(all.map(x=>x.name)).size,48);
+assert.equal(new Set(all.map(x=>x.parent)).size,2);
+assert.match(v.mailAnswer({text:'Combien de Grimlis ?'},0,full.gremlin,full.companion),/48 Grimlis/);
+const saved=JSON.parse(full.exportBrain());
+delete saved.island.nests;
+copy.importBrain(saved);
+assert.equal(copy.island.population().residents,0);
+const invalid=new w.constructor({turn:20,nests:[[{parent:1,laid:12},{parent:1,laid:13},{parent:2,laid:19},{parent:0,laid:21}]]});
+assert.equal(invalid.nests[0].length,1);
+console.log('Grimlis · ponte, incubation, éclosion, croissance, veille et migration validées');

@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover">
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 64 64%27%3E%3Crect width=%2764%27 height=%2764%27 rx=%2714%27 fill=%27%230b0f14%27/%3E%3Crect x=%273%27 y=%273%27 width=%2758%27 height=%2758%27 rx=%2712%27 fill=%27none%27 stroke=%27%2338bdf8%27 stroke-width=%274%27/%3E%3Ctext x=%2732%27 y=%2741%27 font-family=%27monospace%27 font-size=%2724%27 font-weight=%27bold%27 fill=%27%2338bdf8%27 text-anchor=%27middle%27%3ENC%3C/text%3E%3C/svg%3E">
-<title>NeuroCore v1.67.0 — Banc d'auto-apprentissage SNN</title>
+<title>NeuroCore v1.68.0 — Banc d'auto-apprentissage SNN</title>
 <style>
   :root {
     --bg: #0b0f14;
@@ -1304,8 +1304,8 @@
       <div class="brand">
         <div class="brand-mark">NC</div>
         <div>
-          <h1>NeuroCore <span class="badge accent">SNN v1.67.0</span></h1>
-          <div class="brand-sub">SNN v1.67.0 · Train planétaire</div>
+          <h1>NeuroCore <span class="badge accent">SNN v1.68.0</span></h1>
+          <div class="brand-sub">SNN v1.68.0 · Naissance des Grimlis</div>
         </div>
       </div>
       <div class="actions">
@@ -1468,6 +1468,15 @@
                 <div id="climateList" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;margin-top:8px"></div>
               </details>
               <div id="zoneInfo"></div>
+              <details id="nursery" style="background:#11243a;border:1px solid #477a86;border-radius:12px;padding:10px;margin:9px 0">
+                <summary id="nestCount" style="color:#97fbe0">Nids et Grimlis</summary>
+                <label><input type="checkbox" id="layEggs"> Autoriser les pontes autonomes</label>
+                <p id="nestPlace" style="color:#ffdc97;margin:8px 0"></p>
+                <progress id="hatchTime" value="0" max="36" aria-label="Incubation" style="width:100%;accent-color:#efbb67"></progress>
+                <div id="residents" style="white-space:pre-line;line-height:1.6;font-size:14px"></div>
+                <div id="nestRegions" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;margin:10px 0"></div>
+                <small>Un refuge et un jardin dans la région, au moins 4 provisions en commun et une visite d’un compagnon reposé et rassasié permettent une ponte. Chaque parent attend 36 tours entre deux œufs. Un seul œuf à la fois par région. L’incubation dure 36 tours et la croissance 72 tours. Suspendre les pontes laisse éclore les œufs déjà présents. Chaque région accueille jusqu’à 6 Grimlis.</small>
+              </details>
               <details id="railPanel">
                 <summary>Expéditions · Mines et train</summary>
                 <label><input type="checkbox" id="railAuto"> Collecte et construction automatiques</label>
@@ -4233,6 +4242,7 @@ brain.importBrain(sauvegarde);</pre>
     if(w.rail.mines[z])info.push('Mine niv. '+w.rail.mines[z]);
     if(w.project)info.push('Chantier · '+regions[Math.floor(w.project.site/6)]+' nº '+(w.project.site+1));
     $('planetTotal').textContent=w.plots.filter(Boolean).length+' / 48 bâtiments';
+    info.push(regions[z]+' · '+(w.nests[z].length-Number(w.incubating(z)))+' Grimlis'+(w.incubating(z)?' · 1 œuf':''));
     const local=w.climate(z);
     info.unshift(regions[z]+' · '+local.season+' · '+local.icon+' '+local.weather+' '+local.temp+' °C · Végétation '+local.green+' %');
     $('planetReport').textContent=info.join('  /  ');
@@ -4737,6 +4747,35 @@ brain.importBrain(sauvegarde);</pre>
       const q=r*r*(3-2*r);
       return [a[0]+(b[0]-a[0])*q+(i?25:-25),a[1]+(b[1]-a[1])*q+19-10*sin(r*Math.PI)];
     });
+    w.nests[zone].forEach((_,k)=>{
+      const a=w.grimliPose(zone,k,t),color=a.parent?'#d698ff':'#57eed4';
+      ctx.save();ctx.translate(a.x,a.y);
+      oval(0,2,15,5,'#0c203e88');
+      if(a.egg){
+        oval(0,0,17,7,'#bd8150');oval(0,-2,14,5,'#65412d');
+        ctx.rotate(.09*sin(t*4));
+        oval(0,-11,10,14,'#fff4d3');oval(-3,-15,4,4,color);oval(4,-8,3,3,color);
+        if(a.age>=-9){line(-9,-9,-2,-6,'#8e6653');line(-2,-6,2,-12,'#8e6653');line(2,-12,9,-10,'#8e6653');}
+      }else{
+        const scale=a.small ? .78:1;
+        ctx.scale(scale,scale);
+        if(a.moving)ctx.translate(0,-Math.abs(sin(t*5+k))*4);
+        for(const d of [-1,1]){
+          oval(6*d,0,5,3,'#203856');
+          poly(color,4*d,-20,17*d,-29,12*d,-11);
+          poly('#ffc5bd',9*d,-19,14*d,-25,11*d,-16);
+        }
+        oval(0,-12,14,14,'#182c49');oval(0,-12,12,12,color);
+        oval(0,-6,7,4,'#fff0cc');
+        for(const d of [-1,1]){
+          oval(d*5,-15,4,a.sleeping?1:5,'#172340');
+          if(!a.sleeping)oval(d*5-1,-17,1.6,1.6,'#fff');
+        }
+        if(a.sleeping)label('z',11,-30,'#fff',14);
+        if(a.age<3)label('✦',0,-37,'#fff59b',18);
+      }
+      ctx.restore();
+    });
     drawPair(ctx,points);
     if(local.weather==='Pluie'||local.weather==='Neige'||local.weather==='Vent'){
       const rain=local.weather==='Pluie',wind=local.weather==='Vent';
@@ -5231,7 +5270,39 @@ brain.importBrain(sauvegarde);</pre>
   }
   $('evolutionActor').onchange=()=>{selectedNeuron=null;showEvolution();};
   $('evolutionPanel').ontoggle=showEvolution;
+  const nestButtons=regions.map((name,z)=>{
+    const b=document.createElement('button');
+    b.type='button';
+    b.style.cssText='white-space:pre-line;height:auto;min-width:0;padding:8px 2px;font-size:13px';
+    b.onclick=()=>pickSite(z*6);
+    $('nestRegions').appendChild(b);
+    return b;
+  });
+  function showNests(){
+    const w=engine.island,z=Math.floor(islandSelected/6);
+    const pop=w.population();
+    $('nestCount').textContent='Nids · '+pop.eggs+' œuf'+(pop.eggs===1?'':'s')+' · '+pop.residents+' Grimlis';
+    if(!$('nursery').open)return;
+    $('layEggs').checked=w.laying;
+    $('nestPlace').textContent=regions[z]+' · '+(w.nestStatus(z)||'En attente d’une visite favorable');
+    $('hatchTime').hidden=!w.incubating(z);
+    if(w.incubating(z))$('hatchTime').value=w.turn-w.nests[z].at(-1).laid;
+    $('residents').textContent=w.nests[z].map((_,k)=>{
+      const a=w.grimli(z,k),parent=(a.parent?engine.companion:engine.gremlin).name;
+      return a.age<0?'🥚 Œuf de '+parent+' · '+(36+a.age)+'/36 tours':
+        a.name+' · '+a.stage+' · '+a.action+' · Parent '+parent;
+    }).join('\n')||'Aucun Grimli dans cette région.';
+    nestButtons.forEach((b,j)=>{
+      const egg=w.incubating(j);
+      b.textContent=regions[j]+' · '+(w.nests[j].length-Number(egg))+'/6'+(egg?' 🥚':'');
+      b.setAttribute('aria-pressed',String(j===z));
+      b.style.borderColor=j===z?'#97fbe0':'#386482';
+    });
+  }
+  $('nursery').ontoggle=showNests;
+  $('layEggs').onchange=e=>{engine.island.laying=e.target.checked;showNests();scheduleAutoSave();};
   function refreshIsland() {
+    showNests();
     showEvolution();
     showPhrases();
     showGallery();

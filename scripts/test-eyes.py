@@ -22,6 +22,8 @@ with sync_playwright() as pw:
       }
       e.gremlin.hunger=.95;w.novaHunger=.45;w.pos=[3,4];w.zones=[0,0];
       w.rail.end=3;w.rail.mines[3]=1;
+      w.turn=220;
+      w.nests[0]=[1,40,80,120,160,200].map((laid,k)=>({laid,parent:k%2}));
     }""")
     views=p.locator('#eyeButtons button')
     def scene(name):
@@ -81,7 +83,7 @@ with sync_playwright() as pw:
     scene('PEER')
     p.click('#eyeReset')
     p.evaluate("""()=>{const w=window.__neurocoreEngine.island;
-      w.rail.tickets=[null,null];w.beds=[0,null];w.pos[0]=0;w.turn=28}""")
+      w.rail.tickets=[null,null];w.beds=[0,null];w.pos[0]=0;w.turn=244}""")
     p.wait_for_function("document.getElementById('eyeTitle').textContent.includes('Refuge')")
     scene('HOME')
     p.click('#islandFullscreen')

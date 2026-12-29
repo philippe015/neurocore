@@ -274,6 +274,26 @@ window.createIslandView=function(root,sites,regions){
       for(let l=-1;l<=1;l++)oval(x+3*l,9+k%4, z,4,1.6-.6*Math.abs(l),2.3,0xe3eefb,1,8,4);
     }
     if(train)return;
+    w.nests[zone].forEach((_,k)=>{
+      const a=w.grimliPose(zone,k,t),x=(a.x-300)/16,z=(246-a.y)/16;
+      const color=a.parent?0xd698ff:0x57eed4;
+      shadow(x,z,.52);
+      if(a.egg){
+        oval(x,.14,z,.61,.16,.52,0xb97942,1,8,4);
+        oval(x,.54,z,.34,.47,.34,0xfff2d2,1,9,5);
+        oval(x,.53,z,.36,.13,.36,color,1,8,4);
+        return;
+      }
+      const r=a.small ? .32:.45,y=r+.12+(a.moving ? .11*Math.abs(sin(t*5+k)):0);
+      const dir=Math.atan2(observer.x-x,observer.z-z);
+      oval(x,y,z,r,r,r,color,1,9,6);
+      for(const d of [-1,1]){
+        const u=d*cos(dir),v=-d*sin(dir);
+        cone(x+r*.7*u,y+r*.5,z+r*.7*v,r*.4,r*.85,color,6);
+        oval(x+r*(.42*u+.83*sin(dir)),y+.07,z+r*(.42*v+.83*cos(dir)),r*.21,r*(a.sleeping ? .06:.28),r*.21,0x172340,1,6,4);
+        oval(x+r*.48*u,.15,z+r*.48*v,.15,.11,.14,0x293456,1,6,4);
+      }
+    });
     if(!train && (local.weather==='Pluie'||local.weather==='Neige')){
       const rain=local.weather==='Pluie';
       for(let j=0;j<125;j++){
