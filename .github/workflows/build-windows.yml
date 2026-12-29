@@ -1,0 +1,76 @@
+name: Build Windows portable
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'desktop/**'
+      - '.github/workflows/build-windows.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: windows-neurocore
+  cancel-in-progress: false
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    env:
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Tester la société des Grimlis
+        run: node scripts/test-society.js
+      - name: Installer Electron et le compilateur
+        working-directory: desktop
+        run: npm install --no-audit --no-fund
+      - name: Compiler le portable x64
+        working-directory: desktop
+        run: npm run dist
+      - name: Tester l'exécutable Windows et la sauvegarde
+        shell: pwsh
+        run: |
+          $report = Join-Path $env:RUNNER_TEMP 'neurocore-smoke.json'
+          $exe = (Resolve-Path 'desktop/dist/win-unpacked/NeuroCore.exe').Path
+          $p = Start-Process -FilePath $exe -ArgumentList @('--smoke-test', ('--smoke-report="' + $report + '"')) -PassThru
+          if (-not $p.WaitForExit(120000)) {
+            Stop-Process -Id $p.Id -Force
+            throw 'Délai dépassé pendant le test Windows'
+          }
+          if (!(Test-Path $report)) { throw 'Rapport du test absent' }
+          Get-Content $report
+          if ($p.ExitCode -ne 0 -or -not (Get-Content $report -Raw | ConvertFrom-Json).ok) { throw 'Test Windows en échec' }
+      - name: Générer SHA-256
+        shell: pwsh
+        run: |
+          $exe = 'desktop/dist/NeuroCore-1.70.0-Windows-x64.exe'
+          if (!(Test-Path $exe)) { throw "Portable absent : $exe" }
+          $hash = (Get-FileHash $exe -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  NeuroCore-1.70.0-Windows-x64.exe" | Set-Content "$exe.sha256" -Encoding ascii
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NeuroCore-Windows-v1.70.0-x64
+          path: |
+            desktop/dist/NeuroCore-1.70.0-Windows-x64.exe
+            desktop/dist/NeuroCore-1.70.0-Windows-x64.exe.sha256
+          if-no-files-found: error
+      - name: Publier sur GitHub Releases
+        if: github.ref == 'refs/heads/main'
+        shell: pwsh
+        run: |
+          $tag = 'windows-v1.70.0'
+          $exe = 'desktop/dist/NeuroCore-1.70.0-Windows-x64.exe'
+          gh release view $tag --repo "$env:GITHUB_REPOSITORY" 2>$null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload $tag $exe "$exe.sha256" --repo "$env:GITHUB_REPOSITORY" --clobber
+          } else {
+            gh release create $tag $exe "$exe.sha256" --repo "$env:GITHUB_REPOSITORY" --target "$env:GITHUB_SHA" --title 'NeuroCore v1.70.0 — Windows portable x64' --notes 'Version Windows 10/11 64 bits portable, sans installation. Même moteur et interface que la version Android 1.70.0. Sauvegardes locales dans %APPDATA%\NeuroCore ; import/export JSON. Exécutable non signé. Les fonctions vocales et caméra dépendent des capacités Windows.'
+          }
+          if ($LASTEXITCODE -ne 0) { throw 'Publication GitHub en échec' }

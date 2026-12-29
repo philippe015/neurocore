@@ -1,0 +1,48 @@
+{
+  "name": "neurocore-desktop",
+  "productName": "NeuroCore",
+  "version": "1.70.0",
+  "description": "NeuroCore — Société des Grimlis, version Windows portable",
+  "author": "Philou Cyberpunk",
+  "private": true,
+  "main": "main.cjs",
+  "scripts": {
+    "start": "electron .",
+    "stage": "node stage.cjs",
+    "dist": "npm run stage && electron-builder --win portable --x64 --publish never"
+  },
+  "devDependencies": {
+    "electron": "45.8.2",
+    "electron-builder": "26.18.1"
+  },
+  "build": {
+    "appId": "fr.neurocore.desktop",
+    "productName": "NeuroCore",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "main.cjs",
+      "www/**/*",
+      "package.json"
+    ],
+    "asar": true,
+    "win": {
+      "target": [
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.ico",
+      "executableName": "NeuroCore",
+      "artifactName": "NeuroCore-${version}-Windows-x64.${ext}"
+    },
+    "portable": {
+      "artifactName": "NeuroCore-${version}-Windows-x64.${ext}"
+    }
+  }
+}

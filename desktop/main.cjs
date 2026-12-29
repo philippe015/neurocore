@@ -1,0 +1,139 @@
+'use strict';
+const { app, BrowserWindow, protocol, session, shell } = require('electron');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const origin = 'neurocore://app';
+const indexURL = origin + '/index.html';
+const smoke = process.argv.includes('--smoke-test');
+const report = process.argv.find(a => a.startsWith('--smoke-report='))?.slice('--smoke-report='.length);
+const types = new Map([
+  ['/index.html', 'text/html; charset=utf-8'],
+  ['/neurocore.js', 'text/javascript; charset=utf-8'],
+  ['/immersion.js', 'text/javascript; charset=utf-8'],
+  ['/planet.js', 'text/javascript; charset=utf-8']
+]);
+protocol.registerSchemesAsPrivileged([{ scheme: 'neurocore', privileges: {
+  standard: true, secure: true, supportFetchAPI: true, corsEnabled: true
+} }]);
+
+// Un emplacement stable, même si l'EXE portable est déplacé ou remplacé.
+const profile = smoke ? fs.mkdtempSync(path.join(app.getPath('temp'), 'neurocore-smoke-'))
+  : path.join(app.getPath('appData'), 'NeuroCore');
+fs.mkdirSync(profile, {recursive: true});
+app.setPath('userData', profile);
+app.setPath('sessionData', profile);
+
+function isAppURL(value) {
+  try {
+    const u = new URL(value);
+    return u.protocol === 'neurocore:' && u.hostname === 'app' && !u.port &&
+      !u.username && !u.password;
+  } catch { return false; }
+}
+function openExternal(value) {
+  try {
+    const u = new URL(value);
+    if (u.protocol === 'https:' || u.protocol === 'http:') {
+      void shell.openExternal(u.href).catch(console.error);
+    }
+  } catch { /* unsupported URL */ }
+}
+const csp = [
+  "default-src 'self'",
+  "script-src 'self' 'unsafe-inline'",
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data: blob: https: http:",
+  "connect-src 'self' https: http:",
+  "media-src 'self' data: blob:",
+  "font-src 'self' data:",
+  "worker-src 'self' blob:",
+  "object-src 'none'",
+  "base-uri 'none'",
+  "frame-src 'none'"
+].join('; ');
+
+let win;
+function finishSmoke(result) {
+  if (report) fs.writeFileSync(report, JSON.stringify(result, null, 2), 'utf8');
+  if (!result.ok) console.error(result.error);
+  app.exit(result.ok ? 0 : 1);
+}
+async function createWindow() {
+  protocol.handle('neurocore', async request => {
+    const u = new URL(request.url);
+    if (!isAppURL(request.url) || !types.has(u.pathname) || request.method !== 'GET') {
+      return new Response('Not found', {status: 404});
+    }
+    const bytes = await fs.promises.readFile(path.join(__dirname, 'www', u.pathname.slice(1)));
+    return new Response(bytes, {headers: {'Content-Type': types.get(u.pathname),
+      'Content-Security-Policy': csp, 'X-Content-Type-Options': 'nosniff'}});
+  });
+
+  const ses = session.defaultSession;
+  // Seule l'interface locale peut demander caméra ou microphone.
+  ses.setPermissionRequestHandler((wc, permission, callback, details) => {
+    callback(wc === win?.webContents && permission === 'media' &&
+      isAppURL(details.requestingUrl || wc.getURL()) && isAppURL(wc.getURL()));
+  });
+  ses.setPermissionCheckHandler((wc, permission, requestingOrigin) =>
+    wc === win?.webContents && permission === 'media' &&
+    isAppURL(requestingOrigin) && isAppURL(wc.getURL()));
+  win = new BrowserWindow({
+    title: 'NeuroCore v1.70.0 — Société des Grimlis',
+    width: 1280, height: 900, minWidth: 560, minHeight: 480,
+    backgroundColor: '#080c14', show: false, autoHideMenuBar: true,
+    webPreferences: {
+      nodeIntegration: false, contextIsolation: true, sandbox: true,
+      webSecurity: true, backgroundThrottling: false,
+      spellcheck: false
+    }
+  });
+  win.setMenu(null);
+  win.webContents.setWindowOpenHandler(({url}) => {
+    openExternal(url);
+    return {action: 'deny'};
+  });
+  win.webContents.on('will-navigate', (event, url) => {
+    if (!isAppURL(url)) { event.preventDefault(); openExternal(url); }
+  });
+  win.webContents.on('will-attach-webview', event => event.preventDefault());
+  win.webContents.on('before-input-event', (event, input) => {
+    if (input.type !== 'keyDown') return;
+    if (input.key === 'F11') { event.preventDefault(); win.setFullScreen(!win.isFullScreen()); }
+    if (input.key === 'F5' || ((input.control || input.meta) && input.key.toLowerCase() === 'r')) {
+      // Ne pas recharger par erreur et interrompre une simulation.
+      event.preventDefault();
+    }
+  });
+  win.on('closed', () => { win = undefined; });
+  await win.loadURL(indexURL);
+  if (smoke) {
+    const state = await win.webContents.executeJavaScript(
+      "(function(){ const e=window.__neurocoreEngine;" +
+      "if(!e||!window.NeuroCore||!e.island||typeof e.island.society!=='function')throw Error('Moteur non initialisé');" +
+      "if(!document.title.includes('1.70.0')||!document.getElementById('villageTrades')||!document.getElementById('nursery'))throw Error('Interface Grimlis absente');" +
+      "const saved=e.exportBrain(); const copy=new window.NeuroCore.NeuroCoreEngine({seed:2026}); copy.importBrain(saved);" +
+      "if(JSON.stringify(copy.island.population())!==JSON.stringify(e.island.population()))throw Error('Restauration incohérente');" +
+      "localStorage.setItem('desktop-smoke','ok'); return {title:document.title,origin:location.origin,population:e.island.population()};})()");
+    await win.loadURL(indexURL);
+    const restored = await win.webContents.executeJavaScript(
+      "localStorage.getItem('desktop-smoke')==='ok' && !!window.__neurocoreEngine");
+    if (!restored) throw Error('Le stockage local ne survit pas au rechargement');
+    finishSmoke({ok:true, state, restored});
+    return;
+  }
+  win.show();
+}
+
+if (!smoke && !app.requestSingleInstanceLock()) app.quit();
+else {
+  app.on('second-instance', () => {
+    if (win) { if (win.isMinimized()) win.restore(); win.focus(); }
+  });
+  app.whenReady().then(createWindow).catch(error => {
+    if (smoke) finishSmoke({ok:false,error:String(error.stack || error)});
+    else { console.error(error); app.exit(1); }
+  });
+  app.on('window-all-closed', () => app.quit());
+}
