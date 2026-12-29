@@ -1,6 +1,7 @@
 'use strict';
-const { app, BrowserWindow, protocol, session, shell } = require('electron');
+const { app, BrowserWindow, protocol, session, shell, ipcMain } = require('electron');
 const fs = require('node:fs');
+const {WindowsVoice} = require('./windows-voice.cjs');
 const path = require('node:path');
 
 const origin = 'neurocore://app';
@@ -54,6 +55,13 @@ const csp = [
 ].join('; ');
 
 let win;
+const voices = new WindowsVoice(state => { if(win && !win.isDestroyed()) win.webContents.send('nc-tts-state',state); });
+function assertVoiceSender(event){ if(!win || event.sender!==win.webContents || event.senderFrame!==win.webContents.mainFrame || !isAppURL(event.senderFrame.url)) throw Error('TTS sender not authorized'); }
+ipcMain.handle('nc-tts-available',async event=>{assertVoiceSender(event);return {available:(await voices.list()).length>0};});
+ipcMain.handle('nc-tts-voices',async event=>{assertVoiceSender(event);return {voices:await voices.list()};});
+ipcMain.handle('nc-tts-speak',(event,input)=>{assertVoiceSender(event);return voices.speak(input);});
+ipcMain.handle('nc-tts-stop',event=>{assertVoiceSender(event);return voices.stop();});
+app.on('before-quit',()=>voices.stop());
 function finishSmoke(result) {
   if (report) fs.writeFileSync(report, JSON.stringify(result, null, 2), 'utf8');
   if (!result.ok) console.error(result.error);
@@ -80,13 +88,13 @@ async function createWindow() {
     wc === win?.webContents && permission === 'media' &&
     isAppURL(requestingOrigin) && isAppURL(wc.getURL()));
   win = new BrowserWindow({
-    title: 'NeuroCore v1.70.0 — Société des Grimlis',
+    title: 'NeuroCore v1.70.1 — Société des Grimlis',
     width: 1280, height: 900, minWidth: 560, minHeight: 480,
     backgroundColor: '#080c14', show: false, autoHideMenuBar: true,
     webPreferences: {
       nodeIntegration: false, contextIsolation: true, sandbox: true,
       webSecurity: true, backgroundThrottling: false,
-      spellcheck: false
+      spellcheck: false, preload:path.join(__dirname,'preload.cjs')
     }
   });
   win.setMenu(null);
@@ -106,13 +114,14 @@ async function createWindow() {
       event.preventDefault();
     }
   });
-  win.on('closed', () => { win = undefined; });
+  win.on('closed', () => { voices.stop(); win = undefined; });
   await win.loadURL(indexURL);
   if (smoke) {
+    const voiceReport = await win.webContents.executeJavaScript("(async()=>{if(!window.neurocoreWindowsVoice)throw Error('Bridge vocal absent');const r=await window.neurocoreWindowsVoice.getVoices();if(!Array.isArray(r.voices))throw Error('Catalogue SAPI invalide');return r.voices.map(v=>({name:v.name,lang:v.lang,gender:v.gender}));})()");
     const state = await win.webContents.executeJavaScript(
       "(function(){ const e=window.__neurocoreEngine;" +
       "if(!e||!window.NeuroCore||!e.island||typeof e.island.society!=='function')throw Error('Moteur non initialisé');" +
-      "if(!document.title.includes('1.70.0')||!document.getElementById('villageTrades')||!document.getElementById('nursery'))throw Error('Interface Grimlis absente');" +
+      "if(!document.title.includes('1.70.1')||!document.getElementById('villageTrades')||!document.getElementById('nursery'))throw Error('Interface Grimlis absente');" +
       "const saved=e.exportBrain(); const copy=new window.NeuroCore.NeuroCoreEngine({seed:2026}); copy.importBrain(saved);" +
       "if(JSON.stringify(copy.island.population())!==JSON.stringify(e.island.population()))throw Error('Restauration incohérente');" +
       "localStorage.setItem('desktop-smoke','ok'); return {title:document.title,origin:location.origin,population:e.island.population()};})()");
@@ -120,7 +129,7 @@ async function createWindow() {
     const restored = await win.webContents.executeJavaScript(
       "localStorage.getItem('desktop-smoke')==='ok' && !!window.__neurocoreEngine");
     if (!restored) throw Error('Le stockage local ne survit pas au rechargement');
-    finishSmoke({ok:true, state, restored});
+    finishSmoke({ok:true, state, restored, voiceReport});
     return;
   }
   win.show();
