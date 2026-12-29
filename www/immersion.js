@@ -240,9 +240,12 @@ window.createIslandView=function(root,sites,regions){
       box(u,y+.34+.24*sin(7*t),v,.4,.18,.2,steel);
     }
   }
+  function foliage(local){
+    return local.snow>=15?0xe7f9ff:local.green<32?0xcf9d51:local.season==='Automne'?0xe47e35:0x32a485;
+  }
   function terrain(zone,t,train){
     const local=w.climate(zone),snow=local.snow>=15,dry=local.green<32;
-    const leaf=snow?0xe7f9ff:dry?0xcf9d51:local.season==='Automne'?0xe47e35:0x32a485;
+    const leaf=foliage(local);
     const earth=snow?0xd4e7ef:dry?0xd8ad68:[0x54af85,0x268567,0x5abab3,0x768997,0x4a9f79,0xe7b976,0x86859f,0x438d93][zone];
     box(0,train?-.65:-.3,0,120,.29,120,earth);
     for(let j=0;j<26;j++){
@@ -261,7 +264,7 @@ window.createIslandView=function(root,sites,regions){
       for(let l=-1;l<=1;l++)oval(x+3*l,9+k%4, z,4,1.6-.6*Math.abs(l),2.3,0xe3eefb,1,8,4);
     }
     if(train)return;
-    if(local.weather==='Pluie'||local.weather==='Neige'){
+    if(!train && (local.weather==='Pluie'||local.weather==='Neige')){
       const rain=local.weather==='Pluie';
       for(let j=0;j<125;j++){
         const x=observer.x+((j*7.33+t*.8)%26)-13,z=observer.z+(j*13.39%26)-13;
@@ -352,6 +355,7 @@ window.createIslandView=function(root,sites,regions){
       }
     }
     if(train)for(let j=-3;j<=3;j++)box(j,.003,0,.04,.008,9,0x5e302c);
+    const leaf=train?foliage(w.climate(w.rail.station)):null;
     if(train)for(let i=0;i<18;i++)pine(((i*4+fraction*36*w.trainDirection()+72)%36)-18,i%2?10:-10,3+i%5,leaf);
     else if(mine)for(let j=-2;j<=2;j++)box(j*1.5,0,4,.35,3.5,.3,wood);
     else{box(0,0,3,2,.94,.95,wood);box(0,.94,3,2.2,.1,1.07,trim);gem(0,1.04,3,.7)}
