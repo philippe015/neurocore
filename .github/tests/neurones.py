@@ -21,7 +21,8 @@ with sync_playwright() as pw:
     page.locator("#depth").fill("54")
     page.tap("#ascend")
     page.wait_for_selector("#descend",state="visible")
-    assert page.locator('a[href$="neurocore-v1.60.0-debug.apk"]').count()>=2
+    assert page.locator('a[href$="neurocore-v1.72.0-debug.apk"]').count()>=2
+    assert page.locator('a[href="app/"]').count()>=3
     for width in (320,390,920,1440):
         page.set_viewport_size({"width":width,"height":800})
         assert page.locator("#planete").evaluate("el=>el.scrollWidth<=el.clientWidth+1")
