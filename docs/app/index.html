@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover">
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 64 64%27%3E%3Crect width=%2764%27 height=%2764%27 rx=%2714%27 fill=%27%230b0f14%27/%3E%3Crect x=%273%27 y=%273%27 width=%2758%27 height=%2758%27 rx=%2712%27 fill=%27none%27 stroke=%27%2338bdf8%27 stroke-width=%274%27/%3E%3Ctext x=%2732%27 y=%2741%27 font-family=%27monospace%27 font-size=%2724%27 font-weight=%27bold%27 fill=%27%2338bdf8%27 text-anchor=%27middle%27%3ENC%3C/text%3E%3C/svg%3E">
-<title>NeuroCore Web v1.72.0 — Planète Nova</title>
+<title>NeuroCore Web v1.74.0 — Planète Nova</title>
 <meta name="theme-color" content="#0b0f14">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -1319,8 +1319,8 @@
       <div class="brand">
         <div class="brand-mark">NC</div>
         <div>
-          <h1>NeuroCore <span class="badge accent">SNN v1.72.0</span></h1>
-          <div class="brand-sub">Web v1.72.0 · Planète 3D</div>
+          <h1>NeuroCore <span class="badge accent">SNN v1.74.0</span></h1>
+          <div class="brand-sub">Web v1.74.0 · Planète autonome 3D</div>
         </div>
       </div>
       <div class="actions">
@@ -1376,6 +1376,41 @@
     <label class="hint"><input type="checkbox" id="cognitionEnabled" checked> Activer l’adaptation contextuelle</label>
     <div id="cognitionReports" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(230px,100%),1fr));gap:10px;margin-top:10px"></div>
     <p class="hint">Écart moyen récent entre prévision et résultat : plus proche de zéro = meilleur. Ce suivi décrit des calculs, pas une conscience subjective.</p>
+  </details>
+
+  <section class="card" id="webWorldCenter" style="margin:12px 0;padding:12px">
+    <strong style="color:#8bf7d8">Planète autonome · Web 1.74.0</strong>
+    <p id="webWorldState" class="hint" role="status">Restauration de la planète…</p>
+    <label><input type="checkbox" id="webAutonomy" disabled> Continuer la simulation même lorsque la carte est fermée</label>
+    <div class="row" style="gap:8px;flex-wrap:wrap;margin-top:8px">
+      <button type="button" class="btn btn-sm" id="webWorldPause" disabled>Pause</button>
+      <button type="button" class="btn btn-sm" id="webOpen3D" disabled>Explorer la planète 3D</button>
+      <button type="button" class="btn btn-sm" id="webBackup" disabled>Sauvegarder</button>
+    </div>
+    <p class="hint">Un tour toutes les 5 secondes, sans rendu 3D ni voix lorsque la carte est fermée. Si le navigateur suspend la page, le rattrapage est limité à 8 h (option Progression en veille). Utilisez une seule instance de NeuroCore.</p>
+  </section>
+  <details class="card" id="localAIPanel" style="margin:12px 0;padding:12px">
+    <summary style="color:#8bf7d8;font-weight:700">IA locale · Dialoguer avec Gizmo et Nova</summary>
+    <p class="hint">Facultatif : modèle installé sur cet appareil (llama.cpp ou Ollama compatible OpenAI). Seul 127.0.0.1 est autorisé, sans compte ni serveur cloud. Le navigateur peut bloquer la connexion locale. Aucun appel automatique.</p>
+    <div class="row" style="gap:8px;flex-wrap:wrap;align-items:center">
+      <label>127.0.0.1 : <input id="localAIPort" type="number" min="1024" max="65535" value="8080" style="width:90px"></label>
+      <button type="button" class="btn btn-sm btn-primary" id="localAIConnect">Tester / détecter les modèles</button>
+      <label>Modèle <select id="localAIModel" style="max-width:240px"><option value="">Non connecté</option></select></label>
+    </div>
+    <div class="row" style="gap:10px;flex-wrap:wrap;align-items:center;margin-top:10px">
+      <label>Compagnon <select id="localAISpeaker"><option value="gizmo">Gizmo</option><option value="nova">Nova</option></select></label>
+      <label>Réponse <select id="localAITokens"><option value="64">Rapide · 64 jetons</option><option value="128" selected>Normale · 128 jetons</option><option value="256">Détaillée · 256 jetons</option></select></label>
+      <label><input type="checkbox" id="localAIContext"> État de la planète</label>
+      <label><input type="checkbox" id="localAIVoice" checked> Lecture vocale (si activée)</label>
+    </div>
+    <div id="localAILog" role="log" aria-live="polite" style="max-height:280px;min-height:48px;overflow:auto;border:1px solid rgba(148,163,184,.25);border-radius:8px;margin:10px 0;padding:6px"></div>
+    <textarea id="localAIPrompt" rows="2" maxlength="1200" placeholder="Ex. Nova, comment se porte notre planète ?" aria-label="Message au compagnon" style="width:100%;box-sizing:border-box;resize:vertical"></textarea>
+    <div class="row" style="gap:8px;flex-wrap:wrap;margin-top:8px;align-items:center">
+      <button class="btn btn-primary" type="button" id="localAISend" disabled>Envoyer</button>
+      <button class="btn btn-sm" type="button" id="localAICancel" disabled>Annuler</button>
+      <button class="btn btn-sm" type="button" id="localAIClear">Effacer ce dialogue</button>
+    </div>
+    <p id="localAIStatus" class="hint" role="status">Démarrez un serveur local de confiance, puis testez la connexion. Ollama : port 11434. Le dialogue est indépendant du cerveau et reste dans cette session.</p>
   </details>
 
   <!-- Onglets fonctionnels -->
@@ -1582,7 +1617,7 @@
               </div>
               <div id="islandMeals"></div>
               <label><input type="checkbox" id="islandAway" checked> Progression en veille</label>
-              <div><small>Gardez l’île ouverte, sans pause. Au retour, les compagnons rattrapent jusqu’à 8 h d’absence, sans Internet ni voix. Fermer l’île arrête la progression.</small></div>
+              <div><small>Gardez l’île ouverte ou activez la planète autonome. Au retour, les compagnons rattrapent jusqu’à 8 h d’absence sans Internet ni voix. La pause reste prioritaire.</small></div>
               <p style="font-size:12px;color:#8b9bb0">Sur le Web, le navigateur peut suspendre la simulation écran éteint. Le temps écoulé est rattrapé au retour (jusqu’à 8 h).</p>
               <div id="islandReport" role="status" style="color:#7df3db"></div>
               <div id="islandSkills"></div>
@@ -2670,6 +2705,9 @@ brain.importBrain(sauvegarde);</pre>
 <script src="cognition-ui.js"></script>
 <script src="world3d.js"></script>
 <script src="world3d-ui.js"></script>
+<script src="web-voice.js"></script>
+<script src="web-local-ai.js"></script>
+<script src="local-ai-ui.js"></script>
 <script src="web-install.js" defer></script>
 
 <!-- Contrôleur d'interface -->
@@ -2916,7 +2954,9 @@ brain.importBrain(sauvegarde);</pre>
     if (typeof refreshExternalBackupUI === 'function') refreshExternalBackupUI();
   }).catch(() => {}).finally(() => {
     $('openIsland').disabled=false;
+    webReady=true;
     resumeVillage();
+    webWorldStatus();
     if ($('bootRestoreBanner')) $('bootRestoreBanner').classList.remove('show');
   });
 
@@ -5641,13 +5681,51 @@ brain.importBrain(sauvegarde);</pre>
   };
   $('islandAuto').onchange=e=>{engine.island.auto=e.target.checked;worldChange();};
   let replaying=null;
+  let webAutonomy=false,webReady=false,webNextTurn=0,webWorldOwner=null;
+  try{webAutonomy=localStorage.getItem('ncWebAutonomy174')==='1';}catch{}
+  function webWorldStatus(){
+    const w=engine.island,p=w.population();
+    $('webAutonomy').checked=webAutonomy;
+    $('webAutonomy').disabled=!webReady||!!replaying;
+    $('webWorldPause').disabled=!webReady||!!replaying;
+    $('webOpen3D').disabled=!webReady||!!replaying;
+    $('webBackup').disabled=!webReady||!!replaying;
+    $('webWorldPause').textContent=islandPaused?'Reprendre':'Pause';
+    const state=(!webReady?'Restauration…':replaying?'Rattrapage en cours':islandPaused?'En pause':$('islandPanel').open?'Carte active':webAutonomy?'Autonomie active':'Carte fermée · arrêt')+' · Tour '+w.turn+' · Grimlis '+p.residents+' · Œufs '+p.eggs+' · Bois '+w.wood+' · Cristaux '+w.gems;
+    if($('webWorldState').textContent!==state)$('webWorldState').textContent=state;
+  }
+  function setWebPause(value){
+    islandPaused=value;webNextTurn=0;
+    if(value&&!replaying)engine.island.awaySince=0;
+    scheduleAutoSave();
+    if($('islandPanel').open)refreshIsland();
+    webWorldStatus();
+  }
+  function webWorldTick(){
+    if(!webReady||saveManager.isRestoring||document.hidden||appHidden)return;
+    const w=engine.island;
+    if(webWorldOwner!==w){webWorldOwner=w;webNextTurn=0;}
+    if(w.awaySince&&!replaying){resumeVillage();return;}
+    if(replaying||!webAutonomy||islandPaused||$('islandPanel').open){webNextTurn=0;webWorldStatus();return;}
+    const now=Date.now();
+    if(!webNextTurn){webNextTurn=now+5000;webWorldStatus();return;}
+    if(now<webNextTurn)return;
+    webNextTurn=now+5000;
+    w.terminalUser=null;
+    if(w.step(engine.gremlin,engine.companion)){
+      w.choose(engine.gremlin,engine.companion);scheduleAutoSave();renderGremlinStats();
+    }
+    webWorldStatus();
+  }
   function markIslandAway(){
-    if(!$('islandPanel').open || islandPaused)return;
+    webNextTurn=0;
+    if(!webReady||(!$('islandPanel').open&&!webAutonomy)||islandPaused)return;
     if(engine.island.leaveIslandRunning())scheduleAutoSave();
   }
   function resumeVillage(){
     const w=engine.island;
-    if(document.hidden || !w.awaySince || replaying===w)return;
+    if(!webReady || document.hidden || !w.awaySince || replaying===w)return;
+    webNextTurn=0;
     replaying=w;
     const at=Date.now(), grid=$('islandPanel').querySelector('.isleGrid');
     let total=0;
@@ -5657,7 +5735,9 @@ brain.importBrain(sauvegarde);</pre>
       replaying=null;
       grid.inert=false;
       $('openIsland').disabled=false;
+      webWorldStatus();
     }
+    webWorldStatus();
     function run(){
       if(engine.island!==w || document.hidden){finish();return;}
       const {turns,left}=w.resumeIsland(engine.gremlin,engine.companion,at,100);
@@ -5683,7 +5763,7 @@ brain.importBrain(sauvegarde);</pre>
     $('islandReport').textContent='';
     scheduleAutoSave();
   };
-  $('islandPause').onclick=()=>{islandPaused=!islandPaused;refreshIsland();};
+  $('islandPause').onclick=()=>setWebPause(!islandPaused);
   $('islandRecycle').onclick=()=>{
     if(window.confirm('Démonter le bâtiment du terrain '+(islandSelected+1)+' ? La moitié des matériaux est récupérée, arrondie vers le bas. Les projets automatiques seront désactivés.')){
       if(engine.island.recycle(islandSelected))worldChange();
@@ -5693,6 +5773,8 @@ brain.importBrain(sauvegarde);</pre>
     engine.island.cancelPlan();engine.island.auto=false;worldChange();
   };
   $('openIsland').onclick=()=>{
+    webNextTurn=0;
+    if(webAutonomy)islandProgress=0;
     $('islandPanel').showModal();
     showLibrary();
     if(islandOwner!==engine.island){islandProgress=0;islandOwner=engine.island;}
@@ -5723,7 +5805,7 @@ brain.importBrain(sauvegarde);</pre>
   window.addEventListener('popstate',()=>setIslandFull(false,true));
   islandDialog.addEventListener('close',()=>setIslandFull(false));
   $('closeIsland').onclick=()=>$('islandPanel').close();
-  $('islandPanel').addEventListener('close',()=>{engine.island.awaySince=0;stopComputer();scheduleAutoSave();renderGremlinStats();});
+  $('islandPanel').addEventListener('close',()=>{if(!replaying)engine.island.awaySince=0;webNextTurn=0;stopComputer();scheduleAutoSave();renderGremlinStats();webWorldStatus();});
   function islandFrame(dt){
     const w=engine.island,g=engine.gremlin,c=engine.companion;
     if(islandOwner!==w){islandProgress=0;islandOwner=w;refreshIsland();}
@@ -6458,10 +6540,10 @@ brain.importBrain(sauvegarde);</pre>
     sel.replaceChildren();
     const defOpt = document.createElement('option');
     defOpt.value = '';
-    defOpt.textContent = 'Automatique (français prioritaire)';
+    defOpt.textContent = 'Automatique · voix masculine française si reconnue';
     sel.appendChild(defOpt);
     const nova = $('novaVoice');
-    nova.replaceChildren(new Option('Automatique · autre voix française si disponible',''));
+    nova.replaceChildren(new Option('Automatique · voix féminine française si reconnue',''));
     (gremlinVoice.voices || []).forEach((v) => {
       const opt = document.createElement('option');
       opt.value = v.voiceURI;
@@ -6517,10 +6599,11 @@ brain.importBrain(sauvegarde);</pre>
     if (typeof gremlinMic !== 'undefined' && gremlinMic) {
       gremlinMic.notifyTTSState(true, clean);
     }
+    const selected=window.NeuroCoreWebVoice.pick(gremlinVoice.voices,vp.voiceURI,'male');
     Promise.resolve(gremlinVoice.speak(clean, {
-      rate: vp.rate || 0.80,
+      speaker:'gremlin',rate: vp.rate || 0.80,
       pitch: vp.pitch || 1.05,
-      voiceURI: vp.voiceURI || '',
+      voiceURI: selected?.voiceURI || '',
       lang: 'fr-FR',
       mood: g.mood,
       da: ag ? ag.lastDopamine : 0,
@@ -7618,7 +7701,7 @@ brain.importBrain(sauvegarde);</pre>
     if (appHidden || document.hidden) return;
     if (!engine.gremlin) return;
     if (activeTab !== 'gremlin') return;
-    if ($('islandPanel').open && !engine.gremlin.sleeping) return;
+    if (($('islandPanel').open || (webAutonomy&&!islandPaused)) && !engine.gremlin.sleeping) return;
     if (!engine.gremlin.autonomous && !engine.gremlin.sleeping) return;
     const prevReactionTick = engine.gremlin.lastReaction.tick;
     engine.gremlin.tick({ learn: true });
@@ -8785,10 +8868,8 @@ brain.importBrain(sauvegarde);</pre>
     const before = gremlinVoice._speakSeq;
     await gremlinVoice.ready();
     if (before !== gremlinVoice._speakSeq) return;
-    const local = gremlinVoice.voices.filter(v=>/^fr/i.test(v.lang) && v.local !== false);
-    const mainId = vp.voiceURI || local[0]?.voiceURI || '';
-    const alt = local.find(v=>v.voiceURI !== mainId);
-    const novaId = comp.voiceURI || alt?.voiceURI || (local.length ? mainId : '');
+    const mainId=window.NeuroCoreWebVoice.pick(gremlinVoice.voices,vp.voiceURI,'male')?.voiceURI||'';
+    const novaId=window.NeuroCoreWebVoice.pick(gremlinVoice.voices,comp.voiceURI,'female',mainId)?.voiceURI||'';
     const turns = [
       ['nova',comp,res.companionLine,novaId],
       ['gremlin',vp,res.gremlinReply,mainId]
@@ -8944,6 +9025,27 @@ brain.importBrain(sauvegarde);</pre>
   window.NeuroCoreWorld3DUI.mount({getEngine:()=>engine,names:regions,isHidden:()=>appHidden||document.hidden||!$('islandPanel').open,
     openMap:i=>{closeAndroid3D();pickSite(i);}});
   $('world3dFull').onclick=()=>setIslandFull(!$('islandPanel').classList.contains('isleFull'));
+  $('webAutonomy').onchange=()=>{
+    webAutonomy=$('webAutonomy').checked;webNextTurn=0;
+    try{localStorage.setItem('ncWebAutonomy174',webAutonomy?'1':'0');}catch{}
+    webWorldStatus();
+  };
+  $('webWorldPause').onclick=()=>setWebPause(!islandPaused);
+  $('webBackup').onclick=triggerManualSave;
+  $('webOpen3D').onclick=()=>{if(!webReady||replaying)return;$('openIsland').click();if($('islandPanel').open)openAndroid3D();};
+  setInterval(webWorldTick,500);
+  window.NeuroCoreLocalAIUI.mount({
+    context:()=>{const w=engine.island,p=w.population();return {turn:w.turn,residents:p.residents,eggs:p.eggs,wood:w.wood,gems:w.gems};},
+    speak:async(who,text)=>{
+      if(appHidden||document.hidden)return;
+      if(who==='gizmo'){speakGremlinText(text,false);return;}
+      const c=engine.companion;
+      if(!c?.voiceEnabled)return;
+      const selected=window.NeuroCoreWebVoice.pick(gremlinVoice.voices,c.voiceURI,'female');
+      await gremlinVoice.speak(text,{speaker:'nova',voiceURI:selected?.voiceURI||'',lang:'fr-FR',pitch:c.pitch,rate:c.rate,waitForEnd:true,beepFallback:false});
+    }
+  });
+
 
 })();
 </script>

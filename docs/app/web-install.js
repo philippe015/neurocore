@@ -15,7 +15,12 @@
   if(!('serviceWorker' in navigator)){
     status.textContent='Le mode hors connexion n’est pas disponible dans ce navigateur.';return;
   }
-  navigator.serviceWorker.register('./sw.js').then(()=>navigator.serviceWorker.ready).then(()=>{
+  let hadController=!!navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener('controllerchange',()=>{
+    if(hadController)status.textContent='Nouvelle version prête : sauvegardez puis rechargez NeuroCore.';
+    hadController=true;
+  });
+  navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).then(()=>navigator.serviceWorker.ready).then(()=>{
     status.textContent='Mode hors connexion prêt. Les recherches Internet nécessitent une connexion.';
   }).catch(()=>{status.textContent='Mode hors connexion indisponible. Vous pouvez utiliser NeuroCore en ligne.';});
 })();
