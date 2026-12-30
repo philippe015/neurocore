@@ -1,0 +1,20 @@
+name: NeuroCore Web 1.72
+on:
+  push:
+    branches: [main]
+    paths: ['docs/app/**', 'scripts/test-web172.py', '.github/workflows/web172.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install playwright
+      - run: python -m playwright install --with-deps chromium
+      - run: python scripts/test-web172.py
