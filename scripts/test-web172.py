@@ -21,7 +21,7 @@ with sync_playwright() as pw:
     assert p.input_value('#world3dZoom')=='94'
     p.click('#world3dMap');assert p.locator('#islandMap').is_visible()
     p.click('#closeIsland');p.click('#cognitionPanel > summary')
-    assert p.locator('#cognitionReports section').count()==2
+    p.wait_for_function("document.querySelectorAll('#cognitionReports section').length===2")
     p.uncheck('#cognitionEnabled')
     assert p.evaluate('window.__neurocoreEngine.island.cognitionEnabled')==False
     p.click('#btnSave')
@@ -31,7 +31,7 @@ with sync_playwright() as pw:
     assert p.evaluate('window.__neurocoreEngine.island.cognitionEnabled')==False
     assert p.evaluate("navigator.serviceWorker.controller!==null")
     p.click('#openIsland')
-    # Use the real visibility handler to persist the absence marker and resume.
+    # Verify catch-up with a simulated elapsed interval and real focus handler.
     p.evaluate("""()=>{const w=window.__neurocoreEngine.island; w.awaySince=Date.now()-20000;
     window.dispatchEvent(new Event('focus'));}""")
     p.wait_for_function("window.__neurocoreEngine.island.awaySince===0")
