@@ -9,7 +9,7 @@ function patch(text,pairs){
   return text;
 }
 const engine=read('www/neurocore.js'),htmlSource=read('www/index.html');
-if(htmlSource.includes('SNN v1.71.0')&&engine.includes('class ContextCognition')&&htmlSource.includes('world3dSwitch')){
+if((htmlSource.includes('SNN v1.71.0')||htmlSource.includes('SNN v1.72.0'))&&engine.includes('class ContextCognition')&&htmlSource.includes('world3dSwitch')){
   console.log('Profil Android 1.71.0 déjà préparé.');process.exit(0);
 }
 if(!htmlSource.includes('SNN v1.70.0')||engine.includes('class ContextCognition'))throw Error('Version de base inattendue');
@@ -133,3 +133,4 @@ ui=ui.slice(0,start)+`  const pointers=new Map();let pinch=null;
 for(const [name,content] of Object.entries({'world3d.js':read('desktop/world3d.js'),'world3d-ui.js':ui,'cognition-ui.js':read('desktop/cognition-ui.js')}))write('www/'+name,content);
 write('www/neurocore.js',enhanced);write('www/index.html',html);
 console.log('Android v1.71.0 : cognition contextuelle et globe WebGL tactile intégrés.');
+

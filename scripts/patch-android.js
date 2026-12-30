@@ -7,7 +7,7 @@
  *
  *  1. Vérifie que www/index.html et www/neurocore.js existent et sont valides.
  *  2. android/app/build.gradle : applicationId "fr.neurocore.app",
- *     versionCode 81, versionName "1.71.0".
+ *     versionCode 82, versionName "1.72.0".
  *  3. android/variables.gradle : minSdkVersion 23, compileSdkVersion 35,
  *     targetSdkVersion 35.
  *  4. android/app/src/main/AndroidManifest.xml : conserve INTERNET,
@@ -20,8 +20,8 @@ const path = require('path');
 
 const ROOT = path.resolve(__dirname, '..');
 const APP_ID = 'fr.neurocore.app';
-const VERSION_CODE = 81;
-const VERSION_NAME = '1.71.0';
+const VERSION_CODE = 82;
+const VERSION_NAME = '1.72.0';
 const SDK = { minSdkVersion: 23, compileSdkVersion: 35, targetSdkVersion: 35 };
 
 const changes = [];
@@ -184,6 +184,15 @@ function patchManifest() {
       errors.push(rel + ' : balise </manifest> introuvable pour uses-feature microphone');
     }
   }
+  for(const permission of ['WAKE_LOCK','FOREGROUND_SERVICE','FOREGROUND_SERVICE_SPECIAL_USE','POST_NOTIFICATIONS']){
+    if(!t.includes('android.permission.'+permission))t=t.replace('</manifest>','    <uses-permission android:name="android.permission.'+permission+'" />\n</manifest>');
+  }
+  if(!t.includes('.PlanetBackgroundService')){
+    t=t.replace('</application>',`    <service android:name=".PlanetBackgroundService" android:exported="false" android:stopWithTask="true" android:foregroundServiceType="specialUse">
+      <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="User-initiated continuous offline simulation while screen is off" />
+    </service>
+</application>`);
+  }
   const desiredQueryEntries = [
     ['android.intent.action.TTS_SERVICE', '        <intent>\n            <action android:name="android.intent.action.TTS_SERVICE" />\n        </intent>'],
     ['android.speech.RecognitionService', '        <intent>\n            <action android:name="android.speech.RecognitionService" />\n        </intent>'],
@@ -215,6 +224,10 @@ function patchNativePlugin() {
   const prevDst = fs.existsSync(dstPath) ? fs.readFileSync(dstPath, 'utf8') : null;
   writeIfChanged(dstRel, prevDst, src);
 
+  for(const name of ['PlanetBackgroundPlugin.java','PlanetBackgroundService.java']){
+    const from=read('android-native/'+name),to='android/app/src/main/java/fr/neurocore/app/'+name;
+    if(from!==null){const target=path.join(ROOT,to);writeIfChanged(to,fs.existsSync(target)?fs.readFileSync(target,'utf8'):null,from);}
+  }
   const mainRel = 'android/app/src/main/java/fr/neurocore/app/MainActivity.java';
   const before = read(mainRel);
   if (before === null) return;
@@ -236,6 +249,7 @@ function patchNativePlugin() {
     '    @Override',
     '    public void onCreate(Bundle savedInstanceState) {',
     '        registerPlugin(GremlinNativePlugin.class);',
+    '        registerPlugin(PlanetBackgroundPlugin.class);',
     '        super.onCreate(savedInstanceState);',
     '',
     '        int darkBg = Color.parseColor("#0b0f14");',
@@ -285,6 +299,7 @@ function verify() {
     ['minSdkVersion ' + SDK.minSdkVersion, /minSdkVersion\s*=\s*23\b/.test(v)],
     ['compileSdkVersion ' + SDK.compileSdkVersion, /compileSdkVersion\s*=\s*35\b/.test(v)],
     ['targetSdkVersion ' + SDK.targetSdkVersion, /targetSdkVersion\s*=\s*35\b/.test(v)],
+    ['service de veille', m.includes('.PlanetBackgroundService') && m.includes('specialUse') && ma.includes('registerPlugin(PlanetBackgroundPlugin.class)')],
     ['permission INTERNET', m.includes('android.permission.INTERNET')],
     ['allowBackup=false', /android:allowBackup="false"/.test(m)],
     ['permission CAMERA', m.includes('android.permission.CAMERA')],
@@ -306,6 +321,7 @@ function verify() {
 }
 
 require('node:child_process').execFileSync(process.execPath,[path.join(__dirname,'stage-android.js')],{stdio:'inherit'});
+require('node:child_process').execFileSync(process.execPath,[path.join(__dirname,'stage-background-android.js')],{stdio:'inherit'});
 checkWeb();
 if (!fs.existsSync(path.join(ROOT, 'android'))) {
   errors.push('Dossier android/ introuvable : lancez d\'abord « npx cap add android »');
@@ -327,4 +343,5 @@ if (errors.length) {
   process.exit(1);
 }
 console.log('patch-android : terminé');
+
 
