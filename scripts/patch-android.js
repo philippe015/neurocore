@@ -7,7 +7,7 @@
  *
  *  1. Vérifie que www/index.html et www/neurocore.js existent et sont valides.
  *  2. android/app/build.gradle : applicationId "fr.neurocore.app",
- *     versionCode 80, versionName "1.70.0".
+ *     versionCode 81, versionName "1.71.0".
  *  3. android/variables.gradle : minSdkVersion 23, compileSdkVersion 35,
  *     targetSdkVersion 35.
  *  4. android/app/src/main/AndroidManifest.xml : conserve INTERNET,
@@ -20,8 +20,8 @@ const path = require('path');
 
 const ROOT = path.resolve(__dirname, '..');
 const APP_ID = 'fr.neurocore.app';
-const VERSION_CODE = 80;
-const VERSION_NAME = '1.70.0';
+const VERSION_CODE = 81;
+const VERSION_NAME = '1.71.0';
 const SDK = { minSdkVersion: 23, compileSdkVersion: 35, targetSdkVersion: 35 };
 
 const changes = [];
@@ -305,6 +305,7 @@ function verify() {
   }
 }
 
+require('node:child_process').execFileSync(process.execPath,[path.join(__dirname,'stage-android.js')],{stdio:'inherit'});
 checkWeb();
 if (!fs.existsSync(path.join(ROOT, 'android'))) {
   errors.push('Dossier android/ introuvable : lancez d\'abord « npx cap add android »');
@@ -326,3 +327,4 @@ if (errors.length) {
   process.exit(1);
 }
 console.log('patch-android : terminé');
+
