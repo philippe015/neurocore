@@ -1,0 +1,5 @@
+'use strict';
+module.exports=function(html){
+  if(!html.includes('Web v1.75.0')||!html.includes('<script src="neurocore.js"></script>'))throw Error('Profil Web 1.75 requis');
+  return html.replaceAll('1.75.0','1.76.0').replace('<script src="neurocore.js"></script>','<script src="neurocore.js"></script>\n<script src="web-plasticity.js"></script>\n<script src="web-plasticity-ui.js" defer></script>').replace('  <details class="card" id="cognitionPanel"','  <details class="card" id="webPlasticityPanel" style="margin:12px 0;padding:12px">\n    <summary style="color:#8bf7d8;font-weight:700">Plasticité synaptique · STDP adaptative</summary>\n    <p class="hint">Le gain s’ajuste à l’activité des neurones. Les poids et le gain sont conservés dans le cerveau JSON. Les variations sont mesurées sur un échantillon de 512 synapses au maximum, toutes les 128 impulsions d’horloge apprenantes.</p>\n    <div id="webPlasticityReports" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(225px,100%),1fr));gap:8px"></div>\n  </details>\n'+'  <details class="card" id="cognitionPanel"');
+};

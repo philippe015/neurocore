@@ -1,8 +1,13 @@
-# NeuroCore Web v1.75.0
+# NeuroCore Web v1.76.0
 
 PWA à /neurocore/app/. Même origine, mêmes clés de sauvegarde v1.72.0–v1.74.0. Le cerveau SNN et la simulation de Planète Nova tournent désormais dans un Web Worker dédié (avec repli automatique sur le thread principal si indisponible) afin de garder la planète 3D fluide sur mobile.
 
-Évolutions v1.75.0 :
+Évolutions v1.76.0 :
+- STDP/R-STDP existantes modulées par un gain homéostatique borné à 0,65–1,35 ; fenêtre de 128 ticks apprenants.
+- Échantillon maximal de 512 synapses : variation de poids observée (non assimilée exclusivement à la STDP), gain et compteurs par réseau ; cumul et poids sauvegardés dans le JSON existant.
+- Worker : calcul de la décision motrice, transfert de l’état neuronal complet vers le cerveau principal ; le comportement de la créature et le sommeil restent sur le thread principal pour conserver leurs interactions et leurs apprentissages. Les sauvegardes existantes démarrent avec un gain neutre.
+
+Fonctions conservées de v1.75.0 :
 - **Web Worker SNN** : déporte les pas SNN, les tours de planète et le rattrapage d’absence hors du thread principal.
 - **IA intégrée au navigateur (WebGPU, facultative)** : exécution d’un petit modèle quantifié dans le navigateur via WebLLM (@mlc-ai/web-llm@0.2.79) en complément du serveur local 127.0.0.1. Désactivée par défaut : aucun appel réseau ni téléchargement avant clic explicite, barre de progression, annulation et suppression du cache incluses.
 - **Lien de visite de ma planète (lecture seule)** : génère un lien #visite=… compressé (ou un fichier .json) ne contenant que l’état public de la planète (terrains, villages, Grimlis, Gizemo/Nova, statistiques) sans aucune donnée privée ni poids du cerveau. Le mode visite bloque toute écriture pour préserver la sauvegarde du visiteur.
