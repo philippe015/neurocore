@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover">
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 64 64%27%3E%3Crect width=%2764%27 height=%2764%27 rx=%2714%27 fill=%27%230b0f14%27/%3E%3Crect x=%273%27 y=%273%27 width=%2758%27 height=%2758%27 rx=%2712%27 fill=%27none%27 stroke=%27%2338bdf8%27 stroke-width=%274%27/%3E%3Ctext x=%2732%27 y=%2741%27 font-family=%27monospace%27 font-size=%2724%27 font-weight=%27bold%27 fill=%27%2338bdf8%27 text-anchor=%27middle%27%3ENC%3C/text%3E%3C/svg%3E">
-<title>NeuroCore Web v1.75.0 — Planète Nova</title>
+<title>NeuroCore Web v1.76.0 — Planète Nova</title>
 <meta name="theme-color" content="#0b0f14">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -1319,8 +1319,8 @@
       <div class="brand">
         <div class="brand-mark">NC</div>
         <div>
-          <h1>NeuroCore <span class="badge accent">SNN v1.75.0</span></h1>
-          <div class="brand-sub">Web v1.75.0 · Worker SNN · Planète 3D</div>
+          <h1>NeuroCore <span class="badge accent">SNN v1.76.0</span></h1>
+          <div class="brand-sub">Web v1.76.0 · Worker SNN · Planète 3D</div>
         </div>
       </div>
       <div class="actions">
@@ -1370,6 +1370,11 @@
     <div class="autosave-note" id="autosaveStatus">Auto-sauvegarde locale active (localStorage).</div>
   </header>
 
+  <details class="card" id="webPlasticityPanel" style="margin:12px 0;padding:12px">
+    <summary style="color:#8bf7d8;font-weight:700">Plasticité synaptique · STDP adaptative</summary>
+    <p class="hint">Le gain s’ajuste à l’activité des neurones. Les poids et le gain sont conservés dans le cerveau JSON. Les variations sont mesurées sur un échantillon de 512 synapses au maximum, toutes les 128 impulsions d’horloge apprenantes.</p>
+    <div id="webPlasticityReports" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(225px,100%),1fr));gap:8px"></div>
+  </details>
   <details class="card" id="cognitionPanel" style="margin:12px 0;padding:12px">
     <summary style="color:#8bf7d8;font-weight:700">Évolution cognitive · Mémoire contextuelle</summary>
     <p class="hint">Les deux réseaux apprennent à comparer leurs prévisions avec des expériences similaires. La mémoire n'influence les choix que si ses estimations ont été plus fiables. Les besoins vitaux restent prioritaires.</p>
@@ -1388,7 +1393,7 @@
         <button type="button" class="btn btn-sm" id="visitLeaveBtn">Quitter la visite</button>
       </div>
     </div>
-    <div class="row" style="gap:8px;flex-wrap:wrap;align-items:center"><strong style="color:#8bf7d8">Planète autonome · Web 1.75.0</strong><span class="badge" id="webWorkerBadge">Worker SNN : initialisation…</span></div>
+    <div class="row" style="gap:8px;flex-wrap:wrap;align-items:center"><strong style="color:#8bf7d8">Planète autonome · Web 1.76.0</strong><span class="badge" id="webWorkerBadge">Worker SNN : initialisation…</span></div>
     <p id="webWorldState" class="hint" role="status">Restauration de la planète…</p>
     <label><input type="checkbox" id="webAutonomy" disabled> Continuer la simulation même lorsque la carte est fermée</label>
     <label style="display:block;margin-top:4px"><input type="checkbox" id="webWorkerEnabled" checked> Exécuter le cerveau SNN et la planète dans un Web Worker (3D plus fluide)</label>
@@ -2753,6 +2758,8 @@ brain.importBrain(sauvegarde);</pre>
     </div>
   </div>
 <script src="neurocore.js"></script>
+<script src="web-plasticity.js"></script>
+<script src="web-plasticity-ui.js" defer></script>
 <script src="immersion.js"></script>
 <script src="planet.js"></script>
 <script src="cognition-ui.js"></script>
@@ -9156,7 +9163,7 @@ brain.importBrain(sauvegarde);</pre>
   $('webBackup').onclick=triggerManualSave;
   $('webOpen3D').onclick=()=>{if(!webReady||replaying)return;$('openIsland').click();if($('islandPanel').open)openAndroid3D();};
   setInterval(webWorldTick,500);
-  // Web 1.75.0 : Worker badge, Visit mode & Web Speech Mic
+  // Web 1.76.0 : Worker badge, Visit mode & Web Speech Mic
   if ($('btnGremlinMicIntent')) $('btnGremlinMicIntent').hidden = true;
 
   function updateWorkerBadge() {

@@ -1,41 +1,16 @@
 'use strict';
 // NeuroCore Web v1.75.0 — Dedicated Web Worker for SNN brain ticks & planet simulation.
-importScripts('./neurocore.js');
+importScripts('./neurocore.js', './web-plasticity.js');
 
 let workerEngine = null;
-
-function gremlinSnapshot(e) {
-  const g = e.gremlin;
-  const a = e.agent;
-  return {
-    mood: g.mood,
-    energy: g.energy,
-    hunger: g.hunger,
-    curiosity: g.curiosity,
-    pleasure: g.pleasure,
-    social: g.social,
-    boredom: g.boredom,
-    sleeping: g.sleeping,
-    autonomous: g.autonomous,
-    stepCount: g.stepCount,
-    pos: g.pos ? { x: g.pos.x, y: g.pos.y } : null,
-    targetPos: g.targetPos ? { x: g.targetPos.x, y: g.targetPos.y } : null,
-    lastReaction: g.lastReaction ? { ...g.lastReaction } : null,
-    speech: g.speech,
-    agent: {
-      dopamine: a.dopamine,
-      noradrenaline: a.noradrenaline,
-      serotonin: a.serotonin,
-      stepCount: a.stepCount
-    }
-  };
-}
+let lastAgent = null, lastAgentSignature = '';
 
 self.onmessage = function (ev) {
   const msg = ev.data || {};
   const id = msg.id;
   try {
     if (msg.type === 'init') {
+      lastAgent = null; lastAgentSignature = '';
       workerEngine = new self.NeuroCore.NeuroCoreEngine();
       if (msg.state) workerEngine.importBrain(msg.state);
       self.postMessage({ id, ok: true, type: 'init', turn: workerEngine.island.turn });
@@ -53,17 +28,15 @@ self.onmessage = function (ev) {
       self.postMessage({ id, ok: true, type: 'syncIsland' });
       return;
     }
-    if (msg.type === 'gremlinTick') {
+    if (msg.type === 'agentStep') {
       const t0 = performance.now();
-      workerEngine.gremlin.tick({ learn: msg.learn !== false });
-      const computeMs = performance.now() - t0;
-      self.postMessage({
-        id,
-        ok: true,
-        type: 'gremlinTick',
-        computeMs,
-        snapshot: gremlinSnapshot(workerEngine)
-      });
+      const signature=JSON.stringify(msg.agent);
+      const agent = lastAgent && signature===lastAgentSignature ? lastAgent : self.NeuroCore.AutonomousAgent.fromJSON(msg.agent);
+      const result = agent.step({ learn: msg.learn !== false });
+      const data=agent.toJSON();
+      lastAgent=agent; lastAgentSignature=JSON.stringify(data);
+      self.postMessage({ id, ok: true, type: 'agentStep', result,
+        agent:data, raster:agent.net.rasterHistory, lastSpikes:agent.net.lastSpikes, computeMs:performance.now()-t0 });
       return;
     }
     if (msg.type === 'islandStep') {

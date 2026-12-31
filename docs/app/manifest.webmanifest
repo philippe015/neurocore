@@ -2,7 +2,7 @@
   "id": "./",
   "name": "NeuroCore — Planète Nova",
   "short_name": "NeuroCore",
-  "description": "NeuroCore Web 1.75.0 : Web Worker SNN, IA WebGPU facultative, lien de visite, micro Web et planète 3D.",
+  "description": "NeuroCore Web 1.76.0 : plasticité STDP adaptative, Web Worker SNN, IA WebGPU facultative, lien de visite, micro Web et planète 3D.",
   "lang": "fr",
   "start_url": "./",
   "scope": "./",

@@ -69,30 +69,6 @@
     busyIsland = false;
   }
 
-  function applyGremlinSnapshot(engine, snap) {
-    if (!engine || !engine.gremlin || !snap) return;
-    const g = engine.gremlin;
-    g.mood = snap.mood;
-    g.energy = snap.energy;
-    g.hunger = snap.hunger;
-    g.curiosity = snap.curiosity;
-    g.pleasure = snap.pleasure;
-    g.social = snap.social;
-    g.boredom = snap.boredom;
-    g.sleeping = snap.sleeping;
-    if (typeof snap.stepCount === 'number') g.stepCount = snap.stepCount;
-    if (snap.pos && g.pos) { g.pos.x = snap.pos.x; g.pos.y = snap.pos.y; }
-    if (snap.targetPos && g.targetPos) { g.targetPos.x = snap.targetPos.x; g.targetPos.y = snap.targetPos.y; }
-    if (snap.lastReaction) g.lastReaction = { ...g.lastReaction, ...snap.lastReaction };
-    if (typeof snap.speech === 'string' && snap.speech) g.speech = snap.speech;
-    if (snap.agent && engine.agent) {
-      engine.agent.dopamine = snap.agent.dopamine;
-      engine.agent.noradrenaline = snap.agent.noradrenaline;
-      engine.agent.serotonin = snap.agent.serotonin;
-      if (typeof snap.agent.stepCount === 'number') engine.agent.stepCount = snap.agent.stepCount;
-    }
-  }
-
   function applyIslandData(engine, data) {
     if (!engine || !engine.island || !data) return;
     const IslandCtor = engine.island.constructor;
@@ -174,32 +150,46 @@
     },
     async stepGremlin(engine, { learn = true } = {}) {
       if (!engine || !engine.gremlin) return { ran: false, worker: false };
-      if (!stats.active) {
-        const t0 = performance.now();
-        engine.gremlin.tick({ learn });
-        recordApply(performance.now() - t0);
-        stats.fallbackTicks += 1;
-        return { ran: true, worker: false };
-      }
       if (busyGremlin) return { ran: false, worker: true, skipped: true };
-      busyGremlin = true;
-      try {
-        const res = await call('gremlinTick', { learn }, 8000);
-        const t0 = performance.now();
-        applyGremlinSnapshot(engine, res.snapshot);
-        recordApply(performance.now() - t0);
-        stats.lastWorkerMs = Number((res.computeMs || 0).toFixed(2));
-        stats.ticksOffloaded += 1;
-        return { ran: true, worker: true, computeMs: res.computeMs };
-      } catch {
+      const fallback = () => {
         const t0 = performance.now();
         engine.gremlin.tick({ learn });
-        recordApply(performance.now() - t0);
-        stats.fallbackTicks += 1;
-        return { ran: true, worker: false };
-      } finally {
-        busyGremlin = false;
-      }
+        recordApply(performance.now()-t0);
+        stats.fallbackTicks++;
+        return { ran:true, worker:false };
+      };
+      if (!stats.active || engine.gremlin.sleeping || !engine.gremlin.autonomous) return fallback();
+      busyGremlin = true;
+      const agent = engine.agent, gremlin = engine.gremlin;
+      const before = agent.toJSON();
+      const signature = JSON.stringify(before);
+      try {
+        const res = await call('agentStep', { agent:before, learn }, 8000);
+        // A concurrent import/reset or local action must not be overwritten.
+        if (engine.agent !== agent || engine.gremlin !== gremlin) return {ran:false,worker:false,skipped:true};
+        if (gremlin.sleeping || !gremlin.autonomous || !stats.active || JSON.stringify(agent.toJSON()) !== signature) return fallback();
+        const t0 = performance.now();
+        const updated = root.NeuroCore.AutonomousAgent.fromJSON(res.agent);
+        updated.net.rasterHistory = [...agent.net.rasterHistory.filter(r=>r.tick<(res.raster[0]?.tick??Infinity)),...res.raster].slice(-updated.net.rasterWindow);
+        updated.net.lastSpikes = res.lastSpikes;
+        engine.agent = updated;
+        const step = updated.step;
+        let used = false;
+        // Gremlin.tick retains all creature, food, toy, sleep and vigilance logic.
+        // Only the initial autonomous SNN decision is already computed.
+        updated.step = function(opts) {
+          if (!used) { used=true; return res.result; }
+          return step.call(this,opts);
+        };
+        try { gremlin.tick({learn}); } finally { delete updated.step; }
+        recordApply(performance.now()-t0);
+        stats.lastWorkerMs=Number((res.computeMs||0).toFixed(2));
+        stats.ticksOffloaded++;
+        return {ran:true,worker:true,computeMs:res.computeMs};
+      } catch {
+        if (engine.agent!==agent || engine.gremlin!==gremlin) return {ran:false,worker:false,skipped:true};
+        return fallback();
+      } finally { busyGremlin=false; }
     },
     async stepIsland(engine, { terminalUser = null } = {}) {
       if (!engine || !engine.island) return { stepped: false, worker: false };
