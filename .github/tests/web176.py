@@ -101,12 +101,12 @@ with sync_playwright() as pw:
     assert p.evaluate("window.__neurocoreWorker.ticksOffloaded>0")
     assert p.evaluate("window.__neurocoreEngine.exportBrainObject().agent.net.webPlasticity.learnedTicks>=128")
     p.click('#webPlasticityPanel > summary')
+    before = p.evaluate("NeuroCorePlasticity.report(window.__neurocoreEngine.agent.net).learnedTicks")
     p.click('#btnSave')
     p.wait_for_timeout(1700)
-    before = p.evaluate("NeuroCorePlasticity.report(window.__neurocoreEngine.agent.net).learnedTicks")
     p.reload()
     p.wait_for_function("document.getElementById('openIsland').disabled===false")
-    assert p.evaluate("NeuroCorePlasticity.report(window.__neurocoreEngine.agent.net).learnedTicks") >= before-20
+    assert p.evaluate("NeuroCorePlasticity.report(window.__neurocoreEngine.agent.net).learnedTicks") >= before
 
     # 2. Verify Web Worker active + offloading + safe fallback
     p.wait_for_function("window.__neurocoreWorker && window.__neurocoreWorker.active === true")
