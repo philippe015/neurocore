@@ -3,6 +3,9 @@ on:
   push:
     branches: [main, 'neurocore-web-v1.76.0']
     paths: ['docs/app/**', '.github/tests/web176.py', '.github/tests/web176.cjs', '.github/workflows/web172.yml']
+  pull_request:
+    branches: [main]
+    paths: ['docs/app/**', '.github/tests/web176.py', '.github/tests/web176.cjs', '.github/workflows/web172.yml']
   workflow_dispatch:
 permissions:
   contents: read

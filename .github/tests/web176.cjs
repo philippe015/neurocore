@@ -39,3 +39,40 @@ restored.importBrain(old);
 assert.equal(P.report(restored.agent.net).gain,1);
 assert.deepEqual(restored.agent.net.toJSON().synapses.map(s=>s[2]),old.agent.net.synapses.map(s=>s[2]));
 console.log('STDP LTP/LTD, gain borné, poids réels, gel des compteurs, migration et conservation Nova/Gizemo : OK');
+
+// Exercise the actual worker script/bridge protocol in a Node VM (no browser dependency).
+const vm=require('node:vm'), fs=require('node:fs'), path=require('node:path');
+const app=path.resolve(__dirname,'../../docs/app');
+class MockWorker {
+  constructor(){
+    const sandbox={performance, setTimeout, clearTimeout, console, postMessage:msg=>queueMicrotask(()=>this.onmessage?.({data:structuredClone(msg)}))};
+    sandbox.self=sandbox; sandbox.globalThis=sandbox;
+    const context=vm.createContext(sandbox);
+    sandbox.importScripts=(...names)=>names.forEach(name=>vm.runInContext(fs.readFileSync(path.join(app,name),'utf8'),context,{filename:name}));
+    vm.runInContext(fs.readFileSync(path.join(app,'snn-worker.js'),'utf8'),context,{filename:'snn-worker.js'});
+    this.sandbox=sandbox;
+  }
+  postMessage(msg){queueMicrotask(()=>this.sandbox.onmessage({data:structuredClone(msg)}));}
+  terminate(){}
+}
+(async()=>{
+  globalThis.NeuroCore=NC;globalThis.Worker=MockWorker;
+  require('../../docs/app/web-worker-bridge.js');
+  const engine=new NC.NeuroCoreEngine(), bridge=globalThis.NeuroCoreWorkerBridge;
+  assert((await bridge.init(engine,{forceEnable:true})).active);
+  const old=engine.agent.net.synapses.map(s=>s.w);
+  for(let i=0;i<20;i++)assert((await bridge.stepGremlin(engine)).worker);
+  assert(engine.agent.steps>=20);
+  assert(engine.agent.net.synapses.some((s,i)=>s.w!==old[i]));
+  assert(P.report(engine.agent.net).learnedTicks>=200);
+  assert(P.report(engine.agent.net).sampleSize>0);
+  assert(engine.agent.net.rasterHistory.length>0);
+  const saved=engine.exportBrainObject(), restored=new NC.NeuroCoreEngine();
+  restored.importBrain(saved);
+  assert.deepEqual(P.report(restored.agent.net),P.report(engine.agent.net));
+  await bridge.setEnabled(false,engine);
+  const count=P.report(engine.agent.net).learnedTicks;
+  assert(!(await bridge.stepGremlin(engine)).worker);
+  assert(P.report(engine.agent.net).learnedTicks>count);
+  console.log('Protocole Worker réel : poids, compteurs, raster, export et repli local OK');
+})().catch(err=>{console.error(err);process.exitCode=1;});
