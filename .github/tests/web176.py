@@ -86,7 +86,7 @@ with sync_playwright() as pw:
 
     Handler.use_legacy = False
     p.evaluate("window.ncOldController=navigator.serviceWorker.controller; navigator.serviceWorker.getRegistration().then(r=>r.update())")
-    p.wait_for_function("caches.keys().then(k=>k.includes('neurocore-web-1.76.0-r1')&&!k.includes('neurocore-web-1.75.0-r1'))")
+    p.wait_for_function("caches.keys().then(k=>k.includes('neurocore-web-1.76.0-r2')&&!k.includes('neurocore-web-1.75.0-r1'))")
     p.wait_for_function("navigator.serviceWorker.controller!==window.ncOldController")
     p.reload()
     p.wait_for_function("document.getElementById('openIsland').disabled===false")
@@ -123,8 +123,13 @@ with sync_playwright() as pw:
     fb_turn = p.evaluate('window.__neurocoreEngine.island.turn')
     p.wait_for_function(f'window.__neurocoreEngine.island.turn>{fb_turn}', timeout=12000)
     p.uncheck('#webAutonomy')
-    p.locator('#webWorkerEnabled').evaluate('(el) => { if (!el.checked) el.click(); }')
-    p.wait_for_function("window.__neurocoreWorker.active === true")
+    assert p.evaluate("window.__neurocoreWorker.enabled === false")
+    p.locator('#webWorkerEnabled').evaluate('(el) => { el.checked = true; el.dispatchEvent(new Event("change", {bubbles:true})); }')
+    try:
+        p.wait_for_function("window.__neurocoreWorker.active === true", timeout=40000)
+    except Exception:
+        print('Worker reactivation:', p.evaluate("JSON.stringify(window.__neurocoreWorker)"), flush=True)
+        raise
 
     # 3. Local AI 127.0.0.1 compatibility + Browser WebGPU AI opt-in (zero external network calls)
     p.click('#localAIPanel > summary')
