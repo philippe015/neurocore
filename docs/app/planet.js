@@ -1,8 +1,8 @@
 // Orthographic projection. This viewer reads the island and never advances it.
 window.createPlanet=function(canvas,names,visit,onRegion,onZoom){
   const {sin,cos,hypot,PI}=Math,tau=2*PI,R=211,X=300,Y=239;
-  const centers=names.map((_,z)=>[(z<4?z:7-z)*PI/2,z<4?.53:-.53]);
-  const colors=['#65bf80','#2c9b73','#37c7af','#8c9bbb','#51b6a2','#dfae69','#aa94b1','#988ee5'];
+  const centers=names.map((_,z)=>[(z%4)*Math.PI/2+(z>=8?Math.PI/4:0),z<4?.33:z<8?-.33:z<12?1.00:-1.00]);
+  const colors=['#65bf80','#2c9b73','#37c7af','#8c9bbb','#51b6a2','#dfae69','#aa94b1','#988ee5','#83c4b9','#c88c66','#8fbd72','#50a7c8','#d0e1e7','#d4bc68','#8cc687','#bb788a'];
   const ctx=canvas.getContext('2d');
   let lon=0,lat=0,drag=null,hits=[],selected=0,last=-1,dirty=true;
   const clamp=(n,max)=>Math.max(-max,Math.min(max,n));
@@ -103,7 +103,7 @@ window.createPlanet=function(canvas,names,visit,onRegion,onZoom){
   function land(z,u,v,local){
     const edge=sample(84,a=>{
       const r=1+.09*sin(5*a+z)+.055*cos(9*a-z)+.045*sin(17*a+z);
-      return [.615*r*cos(a),.404*r*sin(a)];
+      return [.51*r*cos(a),.28*r*sin(a)];
     });
     // Clip the coastline against the horizon before projecting the hidden side.
     function contour(scale){
@@ -120,7 +120,7 @@ window.createPlanet=function(canvas,names,visit,onRegion,onZoom){
     path(contour(.94),null,0,local.snow>=15?'#e5f7ffdf':local.green<32?'#e89b4799':local.season==='Automne'?'#ff8b4055':'#1834461f');
     for(let j=0;j<24;j++){
       const a=j*2.4+z,d=.8+.1*sin(j+z);
-      const [x,y,k]=project(u+.55*d*cos(a),v+.35*d*sin(a));
+      const [x,y,k]=project(u+.42*d*cos(a),v+.23*d*sin(a));
       if(k<.09)continue;
       const s=2+3*k;
       if(z===3||z===6){
@@ -161,7 +161,7 @@ window.createPlanet=function(canvas,names,visit,onRegion,onZoom){
       if(d<-.67)return;
       land(z,u,v,w.climate(z));
       for(let j=0;j<6;j++){
-        const [px,py,k]=project(u+(j%3-1)*.321,v+(j<3?.109:-.144));
+        const [px,py,k]=project(u+(j%3-1)*.25,v+(j<3?.085:-.10));
         if(k>.13)items.push({x:px,y:py,d:k,i:6*z+j});
       }
       if(d>.32)badges.push({x,y,d,z});

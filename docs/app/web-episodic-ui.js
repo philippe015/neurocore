@@ -25,7 +25,7 @@
         const ul=add('ul','');ul.style.cssText='padding-inline-start:20px;margin:6px 0';
         for(const e of a.episodes.slice(-5).reverse()){
           const li=document.createElement('li');
-          li.textContent='Tour '+number(e.turn)+' · '+(names[e.action]||e.action)+' · '+(['Bois','Cristal','Ordinateur'][e.site-48]||'case '+(e.site+1))+' · résultat '+(e.reward>=0?'+':'')+e.reward.toFixed(2)+' · '+number(e.replays)+' rejeu(x)';
+          li.textContent='Tour '+number(e.turn)+' · '+(names[e.action]||e.action)+' · '+(['Bois','Cristal','Ordinateur'][e.site-island.mapSize]||'case '+(e.site+1))+' · résultat '+(e.reward>=0?'+':'')+e.reward.toFixed(2)+' · '+number(e.replays)+' rejeu(x)';
           ul.append(li);
         }
       }else add('p','Les expériences à impact significatif apparaîtront au fil des tours.');

@@ -53,18 +53,18 @@
     const g = engine.gremlin || {};
     const c = engine.companion || {};
     const plots = [];
-    for (let i = 0; i < 48; i++) {
+    for (let i = 0; i < w.mapSize; i++) {
       const p = w.plots[i];
       if (p && KIND_TO_CODE[p.kind]) plots.push([i, KIND_TO_CODE[p.kind], p.level || 1]);
     }
-    const biomes = (w.biomes || []).slice(0, 8).map((b) => [b.water || 0, b.green || 0, b.snow || 0, b.fruit || 0]);
-    const nests = (w.nests || []).slice(0, 8).map((nest) =>
+    const biomes = (w.biomes || []).slice(0, 16).map((b) => [b.water || 0, b.green || 0, b.snow || 0, b.fruit || 0]);
+    const nests = (w.nests || []).slice(0, 16).map((nest) =>
       Array.isArray(nest) ? nest.slice(0, 6).map((r) => [r.parent ? 1 : 0, r.laid || 1]) : []
     );
     const pop = typeof w.population === 'function' ? w.population() : { residents: 0, eggs: 0 };
     return {
       format: 'neurocore-visit',
-      v: 1,
+      v: 2,
       owner: sanitizeLabel(ownerLabel, sanitizeLabel(g.name, 'Planète Nova')),
       gizmo: {
         name: sanitizeLabel(g.name, 'Gizemo'),
@@ -87,7 +87,7 @@
         wd: w.wood || 0,
         gm: w.gems || 0,
         xp: [w.xp?.[0] || 0, w.xp?.[1] || 0],
-        pos: [w.pos?.[0] ?? 50, w.pos?.[1] ?? 50],
+        pos: [w.pos?.[0] ?? 98, w.pos?.[1] ?? 98],
         z: [w.zones?.[0] || 0, w.zones?.[1] || 0],
         ex: [w.explored?.[0] || 0, w.explored?.[1] || 0],
         ws: w.winterStock || 0,
@@ -110,40 +110,42 @@
   }
 
   function snapshotToIslandData(snap) {
-    if (!snap || snap.format !== 'neurocore-visit' || snap.v !== 1 || !snap.island) {
+    if (!snap || snap.format !== 'neurocore-visit' || ![1,2].includes(snap.v) || !snap.island) {
       throw new Error('Instantané de visite invalide.');
     }
     const d = snap.island;
-    const plots = Array.from({ length: 48 }, () => null);
+    const size=snap.v===2?96:48, zones=size/6;
+    const plots = Array.from({ length: size }, () => null);
     if (Array.isArray(d.pl)) {
       for (const item of d.pl) {
         if (!Array.isArray(item) || item.length < 3) continue;
         const [idx, code, level] = item;
-        if (Number.isInteger(idx) && idx >= 0 && idx < 48 && CODE_TO_KIND[code]) {
+        if (Number.isInteger(idx) && idx >= 0 && idx < size && CODE_TO_KIND[code]) {
           plots[idx] = { kind: CODE_TO_KIND[code], level: Math.max(1, Number(level) || 1) };
         }
       }
     }
-    const biomes = Array.from({ length: 8 }, (_, i) => {
+    const biomes = Array.from({ length: zones }, (_, i) => {
       const b = d.bm?.[i];
       return Array.isArray(b) ? { water: b[0] || 0, green: b[1] || 0, snow: b[2] || 0, fruit: b[3] || 0 } : undefined;
     });
-    const nests = Array.from({ length: 8 }, (_, i) => {
+    const nests = Array.from({ length: zones }, (_, i) => {
       const arr = d.ns?.[i];
       return Array.isArray(arr) ? arr.slice(0, 6).map((r) => ({ parent: r[0] ? 1 : 0, laid: Math.max(1, Number(r[1]) || 1) })) : [];
     });
     const rl = Array.isArray(d.rl) ? d.rl : [];
     return {
-      mapSize: 48,
+      mapSize: size,
       turn: Math.max(0, Number(d.t) || 0),
       wood: Math.max(0, Number(d.wd) || 0),
       gems: Math.max(0, Number(d.gm) || 0),
       xp: Array.isArray(d.xp) ? d.xp : [0, 0],
-      pos: Array.isArray(d.pos) ? d.pos : [50, 50],
+      pos: Array.isArray(d.pos) ? d.pos : [size+2, size+2],
       zones: Array.isArray(d.z) ? d.z : [0, 0],
       explored: Array.isArray(d.ex) ? d.ex : [0, 0],
       winterStock: Math.max(0, Number(d.ws) || 0),
       plots,
+      settled: plots.flatMap((p,i)=>p&&i>=6?[i]:[]),
       project: Array.isArray(d.pr) && CODE_TO_KIND[d.pr[1]] ? { site: d.pr[0], kind: CODE_TO_KIND[d.pr[1]] } : null,
       rail: {
         auto: false,
@@ -178,7 +180,7 @@
     const compressed = fromBase64Url(clean.slice(3));
     const raw = await decompressBytes(prefix, compressed);
     const snap = JSON.parse(new TextDecoder().decode(raw));
-    if (!snap || snap.format !== 'neurocore-visit' || snap.v !== 1) {
+    if (!snap || snap.format !== 'neurocore-visit' || ![1,2].includes(snap.v)) {
       throw new Error('Contenu de visite invalide.');
     }
     return snap;

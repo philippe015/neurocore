@@ -6,13 +6,13 @@ const add=(a,b)=>a.map((v,i)=>v+b[i]),mul=(a,k)=>a.map(v=>v*k),sub=(a,b)=>add(a,
 const dot=(a,b)=>a.reduce((s,v,i)=>s+v*b[i],0),cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
 const norm=a=>mul(a,1/(Math.hypot(...a)||1));
 const point=(u,v,r=1)=>[r*Math.cos(v)*Math.sin(u),r*Math.sin(v),r*Math.cos(v)*Math.cos(u)];
-const centers=Array.from({length:8},(_,z)=>[(z<4?z:7-z)*PI/2,z<4?.53:-.53]);
-const palette=[[.24,.52,.32],[.12,.39,.25],[.18,.58,.49],[.48,.50,.53],[.23,.45,.39],[.70,.49,.26],[.39,.35,.53],[.35,.52,.50]];
+const centers=Array.from({length:16},(_,z)=>[(z%4)*Math.PI/2+(z>=8?Math.PI/4:0),z<4?.33:z<8?-.33:z<12?1.00:-1.00]);
+const palette=[[.24,.52,.32],[.12,.39,.25],[.18,.58,.49],[.48,.50,.53],[.23,.45,.39],[.70,.49,.26],[.39,.35,.53],[.35,.52,.50],[.24,.42,.39],[.62,.35,.23],[.37,.53,.29],[.22,.49,.62],[.58,.66,.70],[.65,.57,.28],[.36,.64,.30],[.49,.25,.32]];
 const terrain=(z,u,v)=>{
   const [a,b]=centers[z]; const q=Math.atan2(Math.sin(u-a),Math.cos(u-a));
-  return Math.hypot(q/.59,(v-b)/.39);
+  return Math.hypot(q/.51,(v-b)/.28);
 };
-const siteAngles=i=>{const [u,v]=centers[Math.floor(i/6)];return [u+(i%3-1)*.306,v+(i%6<3?.105:-.135)];};
+const siteAngles=i=>{const [u,v]=centers[Math.floor(i/6)];return [u+(i%3-1)*.25,v+(i%6<3?.085:-.10)];};
 function surface(u,v,x,y,r=1){
   const east=[Math.cos(u),0,-Math.sin(u)],north=[-Math.sin(v)*Math.sin(u),Math.cos(v),-Math.sin(v)*Math.cos(u)];
   return mul(norm(add(point(u,v),add(mul(east,x),mul(north,y)))),r);
@@ -28,7 +28,7 @@ function project(p,c){
   return {x:(x+1)/2,y:(1-y)/2,visible:Math.abs(x)<1&&Math.abs(y)<1&&dot(norm(p),c.eye)>1.002};
 }
 function mesh(w,companionEnabled=true){
-  const data=[],markers=[],counts={buildings:0,tracks:0,sites:48,residents:0};
+  const data=[],markers=[],counts={buildings:0,tracks:0,sites:w.mapSize,residents:0};
   const tri=(a,b,c,color,light=1)=>{for(const p of [a,b,c])data.push(...p,...color.map(v=>clamp(v*light,0,1)));};
   const quad=(a,b,c,d,color,light=1)=>{tri(a,b,c,color,light);tri(a,c,d,color,light);};
   // Ocean: fully triangulated sphere with polar bands.
@@ -57,22 +57,22 @@ function mesh(w,companionEnabled=true){
     const top=local(u,v,x,y,base+r*1.5),low=local(u,v,x,y,base),ring=Array.from({length:6},(_,i)=>local(u,v,x+r*Math.cos(i*TAU/6),y+r*Math.sin(i*TAU/6),base+r*.5));
     ring.forEach((a,i)=>{tri(top,a,ring[(i+1)%6],col,.85+.15*Math.cos(i));tri(low,ring[(i+1)%6],a,col,.74);});
   }
-  for(let z=0;z<8;z++){
+  for(let z=0;z<centers.length;z++){
     const [u,v]=centers[z],cl=w.climate(z),color=palette[z];
     const land=(a,k)=>{
-      const coast=1+.09*Math.sin(5*a+z)+.05*Math.cos(9*a-z),x=.60*k*coast*Math.cos(a),y=.39*k*coast*Math.sin(a);
+      const coast=1+.09*Math.sin(5*a+z)+.05*Math.cos(9*a-z),x=.51*k*coast*Math.cos(a),y=.28*k*coast*Math.sin(a);
       const h=.004+.009*(1-k)+((z===3||z===6)?.019*Math.pow(Math.sin(a*3+z),2)*(1-k):0);
       return point(u+x,v+y,1+h);
     };
-    for(let ring=0;ring<8;ring++)for(let j=0;j<72;j++){
-      const a=j*TAU/72,b=(j+1)*TAU/72,k=ring/8,l=(ring+1)/8;
+    for(let ring=0;ring<6;ring++)for(let j=0;j<48;j++){
+      const a=j*TAU/48,b=(j+1)*TAU/48,k=ring/6,l=(ring+1)/6;
       const noise=.92+.09*Math.sin(j*5.1+ring*3+z);
-      const c=ring===7?[.71,.63,.39]:cl.snow>=15?[.79,.86,.88]:cl.green<30?color.map((x,i)=>x*.6+[.23,.14,.06][i]):color;
+      const c=ring===5?[.71,.63,.39]:cl.snow>=15?[.79,.86,.88]:cl.green<30?color.map((x,i)=>x*.6+[.23,.14,.06][i]):color;
       quad(land(a,k),land(b,k),land(b,l),land(a,l),c,noise);
     }
     // Regional relief and trees, positioned away from the six construction pads.
     for(let j=0;j<16;j++){
-      const a=j*2.399+z,x=.45*Math.cos(a),y=.29*Math.sin(a);
+      const a=j*2.399+z,x=.37*Math.cos(a),y=.18*Math.sin(a);
       if(z===3||z===6){roof(u,v,x,y,.075,.055,.055,.009,[.56,.60,.66]);}
       else if(z!==5){block(u,v,x,y,.012,.012,.034,[.30,.20,.11]);gem(u,v,x,y,.018,[.13,.45+.12*(cl.green/100),.25],.029);}
       else gem(u,v,x,y,.014,[.83,.69,.38]);
@@ -120,7 +120,7 @@ function mesh(w,companionEnabled=true){
   if(end){const [a,b]=centers[w.rail.station];block(a,b,0,0,.064,.026,.029,[.98,.45,.16],.025);markers.push({kind:'train',z:w.rail.station,position:surface(a,b,0,0,1.09)});}
   for(let i=0;i<2;i++){
     if(i&&!companionEnabled)continue;
-    const pos=w.pos[i],z=w.zones[i],[a,b]=pos>=0&&pos<48?siteAngles(pos):centers[z];
+    const pos=w.pos[i],z=w.zones[i],[a,b]=pos>=0&&pos<w.mapSize?siteAngles(pos):centers[z];
     gem(a,b,.035*(i?1:-1),-.025,.023,i?[.89,.49,.98]:[.19,1,.80],.043);
     markers.push({kind:i?'nova':'gizmo',z,position:surface(a,b,.035*(i?1:-1),-.025,1.11)});
   }
