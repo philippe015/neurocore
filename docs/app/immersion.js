@@ -256,7 +256,7 @@ window.createIslandView=function(root,sites,regions){
   function terrain(zone,t,train){
     const local=w.climate(zone),snow=local.snow>=15,dry=local.green<32;
     const leaf=foliage(local);
-    const earth=snow?0xd4e7ef:dry?0xd8ad68:[0x54af85,0x268567,0x5abab3,0x768997,0x4a9f79,0xe7b976,0x86859f,0x438d93][zone];
+    const earth=snow?0xd4e7ef:dry?0xd8ad68:[0x54af85,0x268567,0x5abab3,0x768997,0x4a9f79,0xe7b976,0x86859f,0x438d93,0x416d67,0xbb7657,0x529b67,0x388eaa,0xa4b4bd,0xad984c,0x65a855,0x875267][zone];
     box(0,train?-.65:-.3,0,120,.29,120,earth);
     for(let j=0;j<26;j++){
       const a=tau*j/26,h=6+(j*17%13)+(zone===3?6:0),x=42*sin(a),z=42*cos(a);
@@ -413,12 +413,12 @@ window.createIslandView=function(root,sites,regions){
     oval(0,2.96,1,.27,.24,.27,amber,-1);
   }
   let w,fraction,follow=false,observer;
-  const place=id=>{const [x,y]=sites[id>=48?id-42:id%6];return [(x-300)/16,(246-y)/16]};
+  const place=id=>{const [x,y]=sites[id>=96?id-90:id%6];return [(x-300)/16,(246-y)/16]};
   function pose(i,job){
     const ticket=w.rail.tickets[i], here=w.zones[i],dest=job.site??w.pos[i];
     const next=w.zoneFor(i,dest),moving=w.boarding(i),r=clamp(fraction*1.35,0,1);
     const zone=ticket?(ticket.from??here):(r<.5?here:next);
-    const mine=job.trip&&dest<48&&w.rail.mines[next]&&next>0;
+    const mine=job.trip&&dest<w.mapSize&&w.rail.mines[next]&&next>0;
     const door=id=>{
       const [x,z]=place(id);
       return [x+(i?.84:-.84),z+(z>0?-3:3)];
@@ -431,7 +431,7 @@ window.createIslandView=function(root,sites,regions){
     if(ticket){
       x=i?1.35:-1.35;z=-8;aim=[0,-13];
     }
-    const building=dest<48?w.plots[dest]?.kind:null;
+    const building=dest<w.mapSize?w.plots[dest]?.kind:null;
     const inside=moving?'train':ticket?null:w.beds[i]!==null?'home':r<.95?null:
       mine?'mine':building&&['home','tower','mill'].includes(building)&&job.action!=='build'?building:null;
     if(inside){x=i?1:-1;z=-1.75;aim=[0,2.6]}

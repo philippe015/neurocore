@@ -7027,6 +7027,12 @@
 
   // Simulation déterministe. Une action arrive à destination toutes les cinq secondes.
   const islandMemoryLimit=512;
+  // Web 1.78 : 16 secteurs, indices historiques des terrains préservés.
+  const worldRegions=['Village','Forêt','Lagune','Monts','Rivière','Dunes','Falaises','Aurore','Taïga','Canyon','Marais','Archipel','Toundra','Savane','Vallée','Volcans'];
+  const worldZones=worldRegions.length, worldPlots=worldZones*6;
+  const woodSite=worldPlots, crystalSite=worldPlots+1, pcSite=worldPlots+2;
+  const oldService=id=>id>=48&&id<=50?id+worldPlots-48:id;
+
   const islandActions=['walk','eat','sleep','harvest','study','gather','build','computer'];
   // Quatre préférences de faim × trois de fatigue × jour/nuit.
   const contextCount=24;
@@ -7222,7 +7228,7 @@
   // Géométrie de l’île en coordonnées de la carte. La simulation observe
   // les alentours indépendamment du cadrage choisi par le spectateur.
   const landmarks=[[182,188],[300,145],[418,188],[170,306],[300,350],[430,306],[74,246],[526,246],[300,246]];
-  const landmark=id=>landmarks[id>=48?id-42:id%6];
+  const landmark=id=>landmarks[id>=worldPlots?id-worldPlots+6:id%6];
   function blocked(plots,zone,ax,ay,bx,by,skip=-1){
     const dx=bx-ax,dy=by-ay,len=dx*dx+dy*dy;
     if(!len)return false;
@@ -7321,7 +7327,7 @@
       for(const e of (Array.isArray(o?.episodes)?o.episodes.slice(-192):[])){
         const trace=mind.cleanTrace(e?.trace);
         if(!islandActions.includes(e?.action)||e.action==='sleep'||!Number.isSafeInteger(e.turn)||e.turn<=0||
-          !Number.isInteger(e.site)||e.site<0||e.site>50||!Number.isFinite(e.reward)||!trace.length||seen.has(e.turn))continue;
+          !Number.isInteger(e.site)||e.site<0||e.site>pcSite||!Number.isFinite(e.reward)||!trace.length||seen.has(e.turn))continue;
         seen.add(e.turn);
         this.episodes.push({turn:e.turn,site:e.site,action:e.action,reward:clamp(e.reward,-1,1),trace,
           replays:count(e.replays)});
@@ -7335,7 +7341,7 @@
     }
     record(job,m,mind){
       if(m.action==='sleep'||Math.abs(m.reward)<.08||!Number.isSafeInteger(job.turn)||job.turn<=0||
-        !Number.isInteger(job.site)||job.site<0||job.site>50)return;
+        !Number.isInteger(job.site)||job.site<0||job.site>pcSite)return;
       const trace=mind.cleanTrace(m.trace);
       if(!trace.length)return;
       if(this.episodes.some(e=>e.turn===job.turn))return;
@@ -8215,7 +8221,7 @@ class ContextCognition {
       const msg=s?.message,work=s?.work;
       if(Number.isInteger(msg?.from)&&msg.from>=0&&msg.from<6&&[0,1,2,3].includes(msg.action))
         this.social.message={from:msg.from,action:msg.action,turn:count(msg.turn),reward:valid(msg.reward,-1,1)};
-      if(Number.isInteger(work?.site)&&work.site>=0&&work.site<48&&['wood','gems'].includes(work.material))
+      if(Number.isInteger(work?.site)&&work.site>=0&&work.site<worldPlots&&['wood','gems'].includes(work.material))
         this.social.work={site:work.site,material:work.material,turn:count(work.turn)};
       this.origin=vector(data?.origin,-1,1,j=>inherited[j]);
       this.traits=vector(data?.traits,-1,1,j=>.8*this.origin[j]+.2*Math.sin(seed*13.13+j*7.2));
@@ -8299,16 +8305,16 @@ class ContextCognition {
       const o=data || {};
       const int=(v,max=Number.MAX_SAFE_INTEGER)=>Number.isInteger(v)?clamp(v,0,max):0;
       const r=o.rail||{},end=int(r.end,7);
-      const slots=(k,max)=>Array.from({length:8},(_,z)=>z?int(r[k]?.[z],max):0);
+      const slots=(k,max)=>Array.from({length:worldZones},(_,z)=>z&&z<8?int(r[k]?.[z],max):0);
       this.rail={auto:r.auto!==false,end,station:int(r.station,end),dir:r.dir===-1?-1:1,iron:int(r.iron,1e9),
         loop:end===7&&r.loop===true,build:end===7&&r.loop===true?0:int(r.build,3),cargo:int(r.cargo,512),mines:slots('mines',3),stock:slots('stock',24),
         bags:[0,1].map(i=>int(r.bags?.[i],6)),
-        dest:[0,1].map(i=>Number.isInteger(r.dest?.[i])&&r.dest[i]>=0&&r.dest[i]<48?r.dest[i]:null)};
+        dest:[0,1].map(i=>Number.isInteger(r.dest?.[i])&&r.dest[i]>=0&&r.dest[i]<worldPlots?r.dest[i]:null)};
       this.auto=o.auto!==false;
       this.cognitionEnabled=o.cognitionEnabled!==false;
       this.turn=int(o.turn);
       this.laying=o.laying!==false;
-      this.nests=Array.from({length:8},(_,z)=>{
+      this.nests=Array.from({length:worldZones},(_,z)=>{
         const rows=o.nests?.[z],nest=[];
         if(Array.isArray(rows))for(const r of rows.slice(0,6)){
           if(![0,1].includes(r?.parent)||!Number.isSafeInteger(r.laid)||r.laid<1||
@@ -8320,13 +8326,14 @@ class ContextCognition {
       this.winterStock=int(o.winterStock,6);
       this.seasonMemory=[0,1].map(i=>{
         const m=o.seasonMemory?.[i];
-        return {stored:int(m?.stored),used:int(m?.used),cells:Array.from({length:32},(_,k)=>{
-          const r=m?.cells?.[k],n=int(r?.n,120);
+        return {stored:int(m?.stored),used:int(m?.used),cells:Array.from({length:worldZones*4},(_,k)=>{
+          const oldIndex=(k%worldZones)<8?Math.floor(k/worldZones)*8+k%worldZones:-1;
+          const r=m?.cells?.[o.mapSize===worldPlots?k:oldIndex],n=int(r?.n,120);
           return {n,cold:int(r?.cold,n),hot:int(r?.hot,n),lean:int(r?.lean,n)};
         })};
       });
       // État régional borné. Les anciennes îles reprennent au jour courant.
-      this.biomes=[62,83,80,40,78,19,43,59].map((base,z)=>{
+      this.biomes=[62,83,80,40,78,19,43,59,76,24,92,85,35,36,70,28].map((base,z)=>{
         const b=o.biomes?.[z];
         const value=(n,fallback)=>Number.isInteger(n)?int(n,100):fallback;
         return {water:value(b?.water,base),green:value(b?.green,base),snow:value(b?.snow,0),
@@ -8336,7 +8343,14 @@ class ContextCognition {
       this.awaySince=this.awayEnabled && Number.isSafeInteger(o.awaySince) && o.awaySince>0 ? o.awaySince : 0;
       this.language=new PairLanguage(o.language,this.turn);
       this.strategies=[0,1].map(i=>new IslandStrategy(o.strategies?.[i]||{},this.turn));
-      this.minds=[0,1].map(i=>new IslandMind(o.minds?.[i]));
+      this.minds=[0,1].map(i=>{
+        const m=o.minds?.[i];
+        // Les souvenirs historiques utilisent 48/49/50 pour les services, pas des parcelles.
+        if(o.mapSize!==worldPlots && m?.episodic && Array.isArray(m.episodic.episodes)){
+          return new IslandMind({...m,episodic:{...m.episodic,episodes:m.episodic.episodes.map(e=>e?{...e,site:oldService(e.site)}:e)}});
+        }
+        return new IslandMind(m);
+      });
       this.nests.forEach((nest,z)=>nest.forEach((r,k)=>{
         const rows=o.nests[z];
         const saved=rows.slice(0,6).find(a=>a?.laid===r.laid && a.parent===r.parent);
@@ -8347,15 +8361,15 @@ class ContextCognition {
       this.gems=int(o.gems);
       this.xp=[0,1].map(i=>int(o.xp?.[i]));
       // Les sauvegardes à six terrains réservaient 6, 7 et 8 aux services.
-      const legacy=o.mapSize!==48 && (o.plots?.length||0)<=6;
-      this.mapSize=48;
+      const legacy=o.mapSize!==48 && o.mapSize!==worldPlots && (o.plots?.length||0)<=6;
+      this.mapSize=worldPlots;
       this.pos=[0,1].map(i=>{
         const p=o.pos?.[i];
-        if(!Number.isInteger(p)||p<0||p>(legacy?8:50))return 50;
-        return legacy && p>=6?p+42:p;
+        if(!Number.isInteger(p)||p<0||p>(legacy?8:o.mapSize===worldPlots?pcSite:50))return pcSite;
+        return o.mapSize===worldPlots?p:oldService(legacy&&p>=6?p+42:p);
       });
-      this.zones=[0,1].map(i=>this.pos[i]<48?Math.floor(this.pos[i]/6):int(o.zones?.[i],7));
-      this.explored=[0,1].map(i=>int(o.explored?.[i],255));
+      this.zones=[0,1].map(i=>this.pos[i]<worldPlots?Math.floor(this.pos[i]/6):int(o.zones?.[i],worldZones-1));
+      this.explored=[0,1].map(i=>int(o.explored?.[i],(1<<worldZones)-1));
       // Les terrains 7–48 restent explorables. Les bâtiments de la v1.34
       // sont conservés à leurs indices d’origine dans une archive réversible.
       this.showLegacy=o.showLegacy===true;
@@ -8363,7 +8377,7 @@ class ContextCognition {
         return p && ['home','garden','mill','tower'].includes(p.kind) && int(p.level)
           ? {kind:p.kind,level:int(p.level)} : null;
       };
-      this.plots=Array.from({length:48},(_,i)=>readPlot(o.plots?.[i]));
+      this.plots=Array.from({length:worldPlots},(_,i)=>readPlot(o.plots?.[i]));
       this.library=Array.isArray(o.library)?o.library.slice(0,200).filter(r=>r && typeof r.title==='string'&&typeof r.question==='string'&&typeof r.answer==='string'&&validatePublicUrl(r.url).ok)
         .map(r=>({...r,extra:r.extra&&typeof r.extra.answer==='string'&&validatePublicUrl(r.extra.url).ok?r.extra:null})):[];
       // Index personnel indépendant du remplacement des articles du navigateur.
@@ -8397,11 +8411,11 @@ class ContextCognition {
       };
       this.pastPlans=[0,1].map(who=>(Array.isArray(o.pastPlans?.[who])?o.pastPlans[who]:[]).slice(-48).flatMap(r=>{
         const plot=readPlot(r),d=readDesign(plot,r?.design);
-        return d?.creation && d.who===who?[{...plot,site:int(r.site,47),end:Math.max(d.creation.start,int(r.end,this.turn)),design:d}]:[];
+        return d?.creation && d.who===who?[{...plot,site:int(r.site,worldPlots-1),end:Math.max(d.creation.start,int(r.end,this.turn)),design:d}]:[];
       }));
       this.designs=this.plots.map((p,i)=>readDesign(p,o.designs?.[i]));
       // Avant la v1.58, toute parcelle extérieure provenait des archives.
-      const current=Array.isArray(o.settled)?new Set(o.settled.slice(0,42)):null;
+      const current=Array.isArray(o.settled)?new Set(o.settled.slice(0,worldPlots-6)):null;
       this.reserve=Array.from({length:42},(_,j)=>{
         const i=j+6, prior=o.reserve?.[j];
         const p=readPlot(prior?.plot)||(!current?this.plots[i]:null);
@@ -8420,7 +8434,7 @@ class ContextCognition {
         const site=o.beds?.[i];
         return Number.isInteger(site)&&this.plots[site]?.kind==='home'?site:null;
       });
-      this.rail.visits=[0,1].map(i=>Array.from({length:8},(_,z)=>int(r.visits?.[i]?.[z],1e9)));
+      this.rail.visits=[0,1].map(i=>Array.from({length:worldZones},(_,z)=>int(r.visits?.[i]?.[z],1e9)));
       this.rail.journeys=[0,1].map(i=>{
         const j=r.journeys?.[i];
         return j&&['explorer','chantier','mine','visite'].includes(j.reason)?
@@ -8484,7 +8498,7 @@ class ContextCognition {
     }
     level(kind) { return this.plots.reduce((n,p)=>n+(p && p.kind===kind?p.level:0),0); }
     plan(site,kind) {
-      if(!Number.isInteger(site)||site<0||site>=48||typeof kind!=='string'||!Object.prototype.hasOwnProperty.call(this.recipes,kind)) return false;
+      if(!Number.isInteger(site)||site<0||site>=worldPlots||typeof kind!=='string'||!Object.prototype.hasOwnProperty.call(this.recipes,kind)) return false;
       const p=this.plots[site];
       if(p && p.kind!==kind) return false;
       if(this.planning && (site!==this.project?.site || kind!==this.project?.kind))this.planning.active=null;
@@ -8496,7 +8510,7 @@ class ContextCognition {
       return true;
     }
     recycle(site) {
-      if(!Number.isInteger(site)||site<0||site>=48||this.archivedAt(site)||!this.plots[site]) return false;
+      if(!Number.isInteger(site)||site<0||site>=worldPlots||this.archivedAt(site)||!this.plots[site]) return false;
       const {kind,level}=this.plots[site];
       const [name,wood,gem]=this.recipes[kind];
       const factor=level*(level+1)/4;
@@ -8580,7 +8594,7 @@ class ContextCognition {
       const visited=(!g.sleeping?this.explored[0]:0)|(c?.enabled?this.explored[1]:0);
       if(this.plots.slice(0,6).every(Boolean) && this.planning.done%2===0){
         let best=Infinity;
-        for(let z=1;z<8;z++){
+        for(let z=1;z<worldZones;z++){
           if(!(visited&(1<<z)))continue;
           const local=this.plots.slice(z*6,z*6+6);
           const weight=local.filter(Boolean).length<6?local.filter(Boolean).length:
@@ -8630,7 +8644,7 @@ class ContextCognition {
         !rail.stock.some(Boolean)&&!rail.bags.some(Boolean)&&rail.dest.every(d=>d===null))delete saved.rail;
       if(!this.mail.length)delete saved.mail;
       saved.settled=[];
-      for(let i=6;i<48;i++)if(this.plots[i]&&!this.archivedAt(i))saved.settled.push(i);
+      for(let i=6;i<worldPlots;i++)if(this.plots[i]&&!this.archivedAt(i))saved.settled.push(i);
       if(!this.reserve.some(Boolean))delete saved.reserve;
       if(!this.showLegacy)delete saved.showLegacy;
       if(!this.explored.some(Boolean))delete saved.explored;
@@ -9067,7 +9081,7 @@ class ContextCognition {
     }
     advanceNests(jobs,g,c,notes){
       const last=[-36,-36];
-      for(let z=0;z<8;z++){
+      for(let z=0;z<worldZones;z++){
         const nest=this.nests[z];
         if(!nest.length)continue;
         const local=this.climate(z),size=nest.length-Number(this.incubating(z));
@@ -9114,7 +9128,7 @@ class ContextCognition {
     observeSeason(i){
       // Une cellule par saison et région, uniquement lors des visites effectives.
       const zone=this.zones[i],season=Math.floor(this.turn/144)%4;
-      const cell=this.seasonMemory[i].cells[season*8+zone],c=this.climate(zone);
+      const cell=this.seasonMemory[i].cells[season*worldZones+zone],c=this.climate(zone);
       if(cell.n>=120)for(const key of ['n','cold','hot','lean'])cell[key]=Math.floor(cell[key]/2);
       cell.n++;
       if(c.temp<=4)cell.cold++;
@@ -9122,7 +9136,7 @@ class ContextCognition {
       if(this.food<4)cell.lean++;
     }
     seasonalPlan(i){
-      const memory=this.seasonMemory[i],winter=memory.cells.slice(24);
+      const memory=this.seasonMemory[i],winter=memory.cells.slice(3*worldZones);
       let n=0,cold=0,lean=0;
       for(const r of winter){n+=r.n;cold+=r.cold;lean+=r.lean;}
       // Première année prudente, puis ajustement selon le froid et les pénuries vécus.
@@ -9142,7 +9156,7 @@ class ContextCognition {
     protectionFor(i,site){
       const zone=Math.floor(site/6),local=this.climate(zone);
       const cells=this.seasonMemory[i].cells;
-      const frost=cells[24+zone],heat=cells[8+zone];
+      const frost=cells[3*worldZones+zone],heat=cells[worldZones+zone];
       const cold=(frost.cold+Number(local.temp<=4)*2)/(frost.n+2);
       const hot=(heat.hot+Number(local.temp>=26||local.water<25)*2)/(heat.n+2);
       if(Math.max(cold,hot)<.3)return null;
@@ -9158,8 +9172,8 @@ class ContextCognition {
       const day=Math.floor(turn/36),season=Math.floor(day/4)%4,period=Math.floor(turn/12);
       // Un front se déplace entre les régions. Aucun tirage du moteur neuronal.
       const hash=n=>{let x=Math.imul(n+23,0x45d9f3b);x=Math.imul(x^(x>>>16),0x45d9f3b);return (x^(x>>>16))>>>0;};
-      const temp=[14,25,11,1][season]+[1,-2,3,-10,0,9,-4,-7][zone]+hash(day*8+zone)%7-3-(turn%36>=24?5:0);
-      const wet=hash(period-Math.floor(zone/2))%100 < [44,24,49,36][season]+[0,14,9,4,11,-21,1,6][zone];
+      const temp=[14,25,11,1][season]+[1,-2,3,-10,0,9,-4,-7,-8,7,4,5,-15,11,2,12][zone]+hash(day*8+zone)%7-3-(turn%36>=24?5:0);
+      const wet=hash(period-Math.floor(zone/2))%100 < [44,24,49,36][season]+[0,14,9,4,11,-21,1,6,10,-18,27,20,4,-14,15,-20][zone];
       const weather=wet?(temp<=0?'Neige':'Pluie'):temp>=31?'Canicule':hash(period*8+zone)%4===0?'Vent':'Éclaircies';
       const b=this.biomes[zone];
       const flowers=temp>=8 && temp<31 && b.water>=32 && b.green>=40 && b.snow<12;
@@ -9169,7 +9183,7 @@ class ContextCognition {
     }
     advanceBiomes(){
       if(this.turn%6)return;
-      for(let z=0;z<8;z++){
+      for(let z=0;z<worldZones;z++){
         const b=this.biomes[z],c=this.climate(z);
         const gardens=this.plots.slice(z*6,z*6+6).filter(p=>p?.kind==='garden').length;
         const melt=Math.min(b.snow,Math.max(0,c.temp));
@@ -9228,16 +9242,16 @@ class ContextCognition {
           const second=simulate(first,next,1);
           remaining=Math.min(remaining,second[0]+second[1]);
         }
-        const changes=ids.filter((i,k)=>jobs[i].site!==48+((mask>>k)&1)).length;
+        const changes=ids.filter((i,k)=>jobs[i].site!==woodSite+((mask>>k)&1)).length;
         const score=[remaining,first[0]+first[1],Math.max(...first),+(ids.length===2 && (mask===0||mask===3)),changes];
         const diff=best?score.findIndex((v,i)=>v!==best[i]):-1;
         if(!best || (diff>=0 && score[diff]<best[diff])){best=score;choice=mask;}
       }
       ids.forEach((i,k)=>{
-        const job=jobs[i], site=48+((choice>>k)&1);
+        const job=jobs[i], site=woodSite+((choice>>k)&1);
         job.redirected=job.site!==site;
         job.site=site;
-        if(job.redirected)job.cause+=' · plan sur deux tours, '+(site===48?'bois':'cristal');
+        if(job.redirected)job.cause+=' · plan sur deux tours, '+(site===woodSite?'bois':'cristal');
       });
     }
     forecast(g,c){
@@ -9256,7 +9270,7 @@ class ContextCognition {
           ' · il manque '+wood+' bois et '+gems+' cristal.');
         const labels={off:'indisponible',sleep:'repos',eat:'repas',harvest:'récolte',study:'étude',computer:'ordinateur',build:'construction',walk:'promenade'};
         const roles=this.decisions(g,c).map((j,i)=>(i?c:g).name+' → '+
-          (j.action==='gather'?(j.site===48?'bois':'cristal')+' (+'+this.yieldFor(i)+')':labels[j.action]));
+          (j.action==='gather'?(j.site===woodSite?'bois':'cristal')+' (+'+this.yieldFor(i)+')':labels[j.action]));
         lines.push('2. Ce tour · '+roles.join(' · '));
         lines.push('3. Construire dès que les stocks suffisent. '+(estimate?
           'Durée restante estimée en tours · '+estimate.expected:'Chantier en pause.'));
@@ -9368,7 +9382,7 @@ class ContextCognition {
       if(topic==='ambiguous')return 'Pour préciser, tu parles des découvertes de l’observatoire, de nos lectures sur Internet ou des secteurs explorés ?';
       if(topic==='science')return 'À l’observatoire, j’ai participé à '+this.visits[i]+' études. Niveaux du Village · irrigation '+this.tech[0]+', isolation '+this.tech[1]+', outils '+this.tech[2]+'.';
       if(topic==='island'){
-        const places=['Village','Forêt','Lagune','Monts','Rivière','Dunes','Falaises','Aurore'].filter((_,k)=>this.explored[i]&(1<<k));
+        const places=worldRegions.filter((_,k)=>this.explored[i]&(1<<k));
         return places.length?'Mes visites enregistrées · '+places.join(', ')+'.':'Je commence à explorer l’île.';
       }
       if(topic==='build')return greet+work;
@@ -9486,7 +9500,7 @@ class ContextCognition {
       return true;
     }
     sendTo(i,site){
-      if(![0,1].includes(i)||this.rail.tickets[i]||!Number.isInteger(site)||site<0||site>=48)return false;
+      if(![0,1].includes(i)||this.rail.tickets[i]||!Number.isInteger(site)||site<0||site>=worldPlots)return false;
       this.rail.dest[i]=site;
       return true;
     }
@@ -9617,7 +9631,7 @@ class ContextCognition {
         }else if(action==='study'){
           s.study=false;score=.48;
         }else if(action==='gather'){
-          const key=site===48?'wood':site===49?'gems':s.wood>=s.gems?'wood':'gems';
+          const key=site===woodSite?'wood':site===crystalSite?'gems':s.wood>=s.gems?'wood':'gems';
           const amount=Math.min(s[key],this.yieldFor(i,depth));
           s[key]-=amount;score=.18+.07*Math.min(4,amount);
         }else if(action==='build'){
@@ -9649,7 +9663,7 @@ class ContextCognition {
       const id=task.site,z=this.zones[i];
       if(id===null||this.zoneFor(i,id)!==z||this.beds[i]!==null)return null;
       const plot=this.plots[id];
-      const label=id===48?'Bois':id===49?'Cristal':id===50?'Ordinateur':
+      const label=id===woodSite?'Bois':id===crystalSite?'Cristal':id===pcSite?'Ordinateur':
         plot?this.recipes[plot.kind][0]:this.project?.site===id?'Chantier':
         this.rail.mines[z]&&id===z*6?'Mine':null;
       if(!label)return null;
@@ -9700,11 +9714,11 @@ class ContextCognition {
         const cost=(i ? .048:.055)+this.minds[i].spikes*.00012;
         let prevention='',haul=false;
         if(this.beds[i]!==null) add('sleep',this.beds[i],.6);
-        else if(stock>0 && hungry>=(i ? .58:.62)) add('eat',garden>=0?garden:50,.8);
+        else if(stock>0 && hungry>=(i ? .58:.62)) add('eat',garden>=0?garden:pcSite,.8);
         else if(home>=0 && actor.energy<=(night ? .73:i ? .29:.34)) add('sleep',home,.75);
-        else if(letter?.i===i)add('computer',50,.78);
+        else if(letter?.i===i)add('computer',pcSite,.78);
         else if(stock>0 && turnsToMeal<=1+1e-9){
-          add('eat',garden>=0?garden:50,.8);
+          add('eat',garden>=0?garden:pcSite,.8);
           prevention='repas avant le seuil de faim';
         }else if(home>=0 && actor.energy-cost<=reserve){
           add('sleep',home,.75);
@@ -9719,9 +9733,9 @@ class ContextCognition {
           add('walk',pickup*6,.85);
           pickup=0;
           haul=true;
-        }else if(this.terminalUser===i && actor.energy>.35) add('computer',50,.65);
+        }else if(this.terminalUser===i && actor.energy>.35) add('computer',pcSite,.65);
         else {
-          if(stock>0 && hungry>.34)add('eat',garden>=0?garden:50,.15+.72*hungry);
+          if(stock>0 && hungry>.34)add('eat',garden>=0?garden:pcSite,.15+.72*hungry);
           if(home>=0 && tired>.37)add('sleep',home,.14+.58*tired);
           if(garden>=0 && this.ripe>0 && !jobs.some(j=>j.action==='harvest')){
             const missing=this.seasonalPlan(i).missing;
@@ -9733,12 +9747,13 @@ class ContextCognition {
             add('study',tower,.55+.11*actor.energy+Math.min(.5,.04*(this.turn-this.nextStudy[i])));
           if(this.auto && this.project && !night && actor.energy>.52 && hungry<.55 &&
               this.turn%12===i*3 && this.plots.slice(0,6).every(Boolean)){
-            const region=1+(Math.floor(this.turn/12)+i*3)%7;
+            const order=Array.from({length:worldZones-1},(_,k)=>1+(k+Math.floor(this.turn/12)+i*3)%(worldZones-1));
+            const region=order.find(z=>!(this.explored[i]&(1<<z)))??order[0];
             add('walk',region*6+(Math.floor(this.turn/84)+i)%6,1.35);
           }
           if(this.project){
             if(!wood&&!gems)add('build',this.project.site,.78);
-            else add('gather',wood&&gems?(i?49:48):wood?48:49,.58+.1*actor.energy);
+            else add('gather',wood&&gems?(i?crystalSite:woodSite):wood?woodSite:crystalSite,.58+.1*actor.energy);
           } else if(this.auto || this.plots.some(Boolean)) add('walk',(this.turn+i*3)%this.plots.length,.32);
           const journey=this.trainChoice(i,hungry,actor.energy,intent,options);
           if(journey){
@@ -9830,8 +9845,8 @@ class ContextCognition {
     }
     zoneFor(i,site){
       if(site===null)return this.zones[i];
-      if(site===50)return 0;
-      if(site>=48)return this.project?Math.floor(this.project.site/6):this.zones[i];
+      if(site===pcSite)return 0;
+      if(site>=worldPlots)return this.project?Math.floor(this.project.site/6):this.zones[i];
       return Math.floor(site/6);
     }
     targets(g,c) { return this.decisions(g,c).map(j=>j.site); }
@@ -9870,6 +9885,7 @@ class ContextCognition {
         const {site:d,action}=jobs[i];
         if(d===null) continue;
         this.zones[i]=this.zoneFor(i,d);
+        const discovery=!(this.explored[i]&(1<<this.zones[i]));
         this.explored[i]|=1<<this.zones[i];
         this.pos[i]=d;
         this.observeSeason(i);
@@ -9941,7 +9957,7 @@ class ContextCognition {
         else if(action==='gather') {
           this.observed[2]++;
           const amount=this.yieldFor(i);
-          const key=d===48?'wood':'gems';
+          const key=d===woodSite?'wood':'gems';
           const gain=Math.min(Number.MAX_SAFE_INTEGER-this[key],amount);
           this[key]+=gain;
           // Une seule unité bonus par collecte pour tout le réseau d’ateliers.
@@ -9949,10 +9965,11 @@ class ContextCognition {
             const mills=this.plots.flatMap((p,j)=>p?.kind==='mill' && this.designs[j]?.architecture?[j]:[]);
             if(mills.length)this.recordUse(mills[(this.turn+i)%mills.length],1);
           }
-          notes.push(name+' +'+gain+(d===48?' bois':' cristal'));
+          notes.push(name+' +'+gain+(d===woodSite?' bois':' cristal'));
         }
         const gained=Math.max(0,this.wood+this.gems+this.food+this.winterStock-resources);
-        const progress=action==='study' ? .48 : action==='build' ? .65 : Math.min(.7,gained*.32);
+        if(discovery)notes.push(name+' découvre '+worldRegions[this.zones[i]]);
+        const progress=(action==='walk'&&discovery) ? .18 : action==='study' ? .48 : action==='build' ? .65 : Math.min(.7,gained*.32);
         mind.finish(jobs[i],actor,need-hunger+actor.energy-before+progress-jobs[i].spikes*.00012,false);
         this.profiles[i].record(this.turn,jobs[i],actor.energy,hunger,mind.memory[mind.memory.length-1].reward,jobs[1-i].action==='build');
         if(i) this.novaHunger=hunger; else g.hunger=hunger;

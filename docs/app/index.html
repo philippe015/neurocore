@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover">
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 64 64%27%3E%3Crect width=%2764%27 height=%2764%27 rx=%2714%27 fill=%27%230b0f14%27/%3E%3Crect x=%273%27 y=%273%27 width=%2758%27 height=%2758%27 rx=%2712%27 fill=%27none%27 stroke=%27%2338bdf8%27 stroke-width=%274%27/%3E%3Ctext x=%2732%27 y=%2741%27 font-family=%27monospace%27 font-size=%2724%27 font-weight=%27bold%27 fill=%27%2338bdf8%27 text-anchor=%27middle%27%3ENC%3C/text%3E%3C/svg%3E">
-<title>NeuroCore Web v1.77.0 — Planète Nova</title>
+<title>NeuroCore Web v1.78.0 — Planète Nova</title>
 <meta name="theme-color" content="#0b0f14">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -1319,8 +1319,8 @@
       <div class="brand">
         <div class="brand-mark">NC</div>
         <div>
-          <h1>NeuroCore <span class="badge accent">SNN v1.77.0</span></h1>
-          <div class="brand-sub">Web v1.77.0 · Worker SNN · Planète 3D</div>
+          <h1>NeuroCore <span class="badge accent">SNN v1.78.0</span></h1>
+          <div class="brand-sub">Web v1.78.0 · Worker SNN · Planète 3D</div>
         </div>
       </div>
       <div class="actions">
@@ -1398,7 +1398,7 @@
         <button type="button" class="btn btn-sm" id="visitLeaveBtn">Quitter la visite</button>
       </div>
     </div>
-    <div class="row" style="gap:8px;flex-wrap:wrap;align-items:center"><strong style="color:#8bf7d8">Planète autonome · Web 1.77.0</strong><span class="badge" id="webWorkerBadge">Worker SNN : initialisation…</span></div>
+    <div class="row" style="gap:8px;flex-wrap:wrap;align-items:center"><strong style="color:#8bf7d8">Planète autonome · Web 1.78.0</strong><span class="badge" id="webWorkerBadge">Worker SNN : initialisation…</span></div>
     <p id="webWorldState" class="hint" role="status">Restauration de la planète…</p>
     <label><input type="checkbox" id="webAutonomy" disabled> Continuer la simulation même lorsque la carte est fermée</label>
     <label style="display:block;margin-top:4px"><input type="checkbox" id="webWorkerEnabled" checked> Exécuter le cerveau SNN et la planète dans un Web Worker (3D plus fluide)</label>
@@ -1589,7 +1589,7 @@
                 <div id="planetReport"></div>
                 <div id="planetLots"></div>
               </section>
-              <canvas width="900" height="720" id="islandMap" aria-label="Île avec 48 terrains. Touchez un terrain ou utilisez le sélecteur."></canvas>
+              <canvas width="900" height="720" id="islandMap" aria-label="Monde avec 96 terrains et 16 secteurs. Touchez un terrain ou utilisez le sélecteur."></canvas>
               <div id="eyeWrap" hidden>
                 <canvas id="eyeCanvas" width="800" height="560" tabindex="0" aria-label="Vue subjective en 3D. Glissez ou utilisez les flèches pour regarder autour de vous."></canvas>
                 <div id="eyeTitle"></div><div id="eyeAction"></div>
@@ -1605,6 +1605,12 @@
                 <button type="button" id="zonePrev" aria-label="Secteur précédent">◀</button>
                 <button type="button" id="zoneName" aria-label="Changer le niveau de zoom">Carte</button>
                 <button type="button" id="zoneNext" aria-label="Secteur suivant">▶</button>
+              </div>
+              <div style="border:1px solid #34747b;border-radius:12px;padding:10px;margin:8px 0">
+                <strong style="color:#a7fce0">Bac à sable · Nouveaux territoires</strong>
+                <div id="sandboxStats" role="status" style="margin:6px 0"></div>
+                <div class="mapNav"><button type="button" id="sandboxFrontier">Secteur inexploré</button><button type="button" id="sandboxFree">Terrain libre</button></div>
+                <small>Explorez 16 secteurs et 96 terrains. Sélectionnez une parcelle pour construire ou envoyer un compagnon. Les nouvelles régions sont accessibles à pied ; le train historique conserve ses 8 gares.</small>
               </div>
               <details id="climatePanel" style="border:1px solid #34747b;background:#082237;border-radius:12px;padding:10px;margin-bottom:8px">
                 <summary id="climateNow" style="color:#a7fce0">Planète vivante</summary>
@@ -4411,8 +4417,8 @@ brain.importBrain(sauvegarde);</pre>
     paintGremlin(ctx,g,gx,gy,scale,moodColor,speed,breath,hop,cx,cy);
   }
   const sites=[[182,188],[300,145],[418,188],[170,306],[300,350],[430,306],[74,246],[526,246],[300,246]];
-  const regions=['Village','Forêt','Lagune','Monts','Rivière','Dunes','Falaises','Aurore'];
-  const terrainColors=['#358678','#287456','#33979e','#526882','#337e92','#b68e59','#756789','#447869'];
+  const regions=['Village','Forêt','Lagune','Monts','Rivière','Dunes','Falaises','Aurore','Taïga','Canyon','Marais','Archipel','Toundra','Savane','Vallée','Volcans'];
+  const terrainColors=['#358678','#287456','#33979e','#526882','#337e92','#b68e59','#756789','#447869','#416d67','#bb7657','#529b67','#388eaa','#a4b4bd','#ad984c','#65a855','#875267'];
   const eyes=window.createIslandView($('islandPanel'),sites,regions);
   let atlas=false;
   const globe=window.createPlanet($('planetCanvas'),regions,flyTo,z=>{globeRegion.value=String(z);planetReport()},zoom=>{
@@ -4439,7 +4445,7 @@ brain.importBrain(sauvegarde);</pre>
     if(w.rail.end)info.push((w.rail.loop?'Boucle · ':'Train · ')+regions[w.rail.station]+' → '+regions[w.railMove().next]);
     if(w.rail.mines[z])info.push('Mine niv. '+w.rail.mines[z]);
     if(w.project)info.push('Chantier · '+regions[Math.floor(w.project.site/6)]+' nº '+(w.project.site+1));
-    $('planetTotal').textContent=w.plots.filter(Boolean).length+' / 48 bâtiments';
+    $('planetTotal').textContent=w.plots.filter(Boolean).length+' / '+w.mapSize+' bâtiments';
     info.push(regions[z]+' · '+(w.nests[z].length-Number(w.incubating(z)))+' Grimlis'+(w.incubating(z)?' · 1 œuf':''));
     const local=w.climate(z);
     info.unshift(regions[z]+' · '+local.season+' · '+local.icon+' '+local.weather+' '+local.temp+' °C · Végétation '+local.green+' %');
@@ -4478,7 +4484,7 @@ brain.importBrain(sauvegarde);</pre>
   $('flyMap').onclick=()=>pickSite(flightSite);
   $('flightDepth').oninput=e=>globe.altitude(Number(e.target.value)/100);
   function focusPlanet(z,overview=false){
-    globeRegion.value=String((8+z)%8);
+    globeRegion.value=String((regions.length+z)%regions.length);
     globe.focus(Number(globeRegion.value),overview);
     planetReport();
   }
@@ -4715,21 +4721,21 @@ brain.importBrain(sauvegarde);</pre>
       const sea=ctx.createLinearGradient(0,0,600,480);
       sea.addColorStop(0,'#112544');sea.addColorStop(1,'#064958');
       ctx.fillStyle=sea;ctx.fillRect(0,0,600,480);
-      for(let j=0;j<8;j++){
-        const x=150+j%2*300,y=60+120*Math.floor(j/2);
+      for(let j=0;j<regions.length;j++){
+        const x=75+j%4*150,y=60+120*Math.floor(j/4);
         const here=w.project && Math.floor(w.project.site/6)===j;
-        oval(x,y+5,139,55,'#071c34');
-        oval(x,y,139,54,here?'#ffcd76':zone===j?'#7ffff1':'#3e7494');
-        oval(x,y,135,51,'#102d44');
-        oval(x-84,y,41,31,terrainColors[j]);
+        oval(x,y+5,71,55,'#071c34');
+        oval(x,y,71,54,here?'#ffcd76':zone===j?'#7ffff1':'#3e7494');
+        oval(x,y,68,51,'#102d44');
+        oval(x,y-15,52,30,terrainColors[j]);
         for(let l=0;l<6;l++){
           const site=j*6+l;
-          oval(x-105+21*(l%3),y-10+20*Math.floor(l/3),8,8,w.project?.site===site?'#ffc769':w.plots[site]?'#cefff3':'#183449');
+          oval(x-31+12*l,y-15,5,5,w.project?.site===site?'#ffc769':w.plots[site]?'#cefff3':'#183449');
         }
-        label(regions[j],x+28,y-22,'#fff',21);
-        label((j*6+1)+' – '+(j*6+6),x+28,y+1,'#b0d7ef',18);
-        label(here?'Chantier':w.plots.slice(j*6,j*6+6).filter(Boolean).length+'/6'+(w.rail.mines[j]?' · Mine '+w.rail.mines[j]:''),x+28,y+25,here?'#ffcd76':'#72f2cc',17);
-        for(let a=0;a<2;a++)if(w.zones[a]===j && (!a||c.enabled))label(a?'N':'G',x+100,y-12+a*24,a?'#ffb8f4':'#76eeff',18);
+        label(regions[j],x,y-35,'#fff',17);
+        label((j*6+1)+'–'+(j*6+6),x,y+10,'#b0d7ef',15);
+        label(here?'Chantier':w.plots.slice(j*6,j*6+6).filter(Boolean).length+'/6',x,y+29,here?'#ffcd76':'#72f2cc',15);
+        for(let a=0;a<2;a++)if(w.zones[a]===j && (!a||c.enabled))label(a?'N':'G',x-45+a*90,y+13,a?'#ffb8f4':'#76eeff',16);
       }
       return;
     }
@@ -4878,7 +4884,7 @@ brain.importBrain(sauvegarde);</pre>
     if(rail.end&&zone<=rail.end){
       // Le quai et la billetterie occupent la bordure libre de la carte.
       ctx.save();
-      const roof=['#bb573d','#23886d','#207aa8','#8061ad','#318989','#c37a27','#546996','#985797'][zone];
+      const roof=terrainColors[zone];
       const rect=(x,y,b,h,c)=>{ctx.fillStyle=c;ctx.fillRect(x,y,b,h);};
       oval(477,425,119,12,'#071b31aa');
       rect(153,413,432,17,'#374359');rect(153,410,432,11,'#a4b6bb');
@@ -4938,7 +4944,7 @@ brain.importBrain(sauvegarde);</pre>
         return [(i?365:235),445-59*f];
       }
       if(rail.tickets[i])return zone===w.zones[i]&&!w.boarding(i)?[i?365:235,386]:null;
-      const local=id=>sites[id>=48?id-42:id%6];
+      const local=id=>sites[id>=w.mapSize?id-w.mapSize+6:id%6];
       const from=w.zones[i],to=w.zoneFor(i,dest[i]),r=dest[i]===null?0:Math.min(1,f*1.35);
       if(zone!==(r<.5?from:to))return null;
       const a=from===zone?local(v):[300,442],b=to===zone?local(dest[i]??v):[300,442];
@@ -5307,7 +5313,7 @@ brain.importBrain(sauvegarde);</pre>
     if(!window.confirm('Effacer tous les échanges, les notes du chat et les messages en attente ?'))return;
     engine.island.mail=[];showMail(true);scheduleAutoSave();
   };
-  const stops=regions.map((name,z)=>{
+  const stops=regions.slice(0,8).map((name,z)=>{
     const btn=document.createElement('button');
     btn.type='button';btn.textContent=String(z+1);
     btn.title=name;btn.setAttribute('aria-label',name);
@@ -5357,7 +5363,7 @@ brain.importBrain(sauvegarde);</pre>
       pickup?'Collecte prévue à '+regions[pickup]:r.end?'Fret à bord · '+r.cargo+' lots':'Extraction en cours');
     $('railProgress').value=completed;
     $('railProgressText').textContent=completed+'/'+w.railGoal+' tronçons · '+(r.loop?'Aurore → Village ouvert':'Prochain tronçon · '+segment);
-    $('railPanel').querySelector('summary').textContent='Expéditions · '+(r.loop?'Boucle planétaire · 8/8':r.build?status:'Mines et train · '+completed+'/8');
+    $('railPanel').querySelector('summary').textContent='Expéditions · '+(r.loop?'Boucle historique · 8/8':r.build?status:'Mines et train · '+completed+'/8');
     $('railPlace').textContent=regions[z]+' · terrain '+(islandSelected+1)+' · '+r.iron+' fer';
     [engine.gremlin,engine.companion].forEach((a,i)=>{
       const button=$(i?'goN':'goG');
@@ -5371,12 +5377,12 @@ brain.importBrain(sauvegarde);</pre>
       b.textContent=r.end&&r.station===k?'🚂':String(k+1);
     });
     const price=w.minePrice(z),level=r.mines[z];
-    $('digMine').hidden=!z;
+    $('digMine').hidden=!z||z>=8;
     $('digMine').disabled=level===3||r.iron<price;
     $('digMine').textContent=level===3?'Mine au maximum':(level?'Améliorer':'Ouvrir la mine')+' · '+(price?price+' fer':'gratuit');
     $('extendRail').disabled=!!r.build||r.loop||r.iron<4;
     $('extendRail').textContent=r.loop?'Boucle complète':r.build?'Pose des rails · '+r.build+' tours':'Rails vers '+next+' · 4 fer';
-    $('railReport').textContent=status+'\n'+(z?(level?'Mine niv. '+level+' · '+r.stock[z]+'/24 lots':'Gisement disponible'):'Dépôt du Village')+
+    $('railReport').textContent=status+'\n'+(z>=8?'Frontière · accès à pied':z?(level?'Mine niv. '+level+' · '+r.stock[z]+'/24 lots':'Gisement disponible'):'Dépôt du Village')+
       (r.end?'\nTrain à '+regions[r.station]+' → '+regions[w.railMove().next]+' · '+r.cargo+' lots':'');
   }
   ['goG','goN'].forEach((id,i)=>$(id).onclick=()=>{
@@ -5572,15 +5578,19 @@ brain.importBrain(sauvegarde);</pre>
     const zone=Math.floor(islandSelected/6);
     showClimate(w,zone);
     renderRail(w,zone);
-    $('zoneName').textContent=atlas?'＋ '+regions[zone]:'− Carte · '+regions[zone]+' '+(zone+1)+'/8';
+    $('zoneName').textContent=atlas?'＋ '+regions[zone]:'− Carte · '+regions[zone]+' '+(zone+1)+'/'+regions.length;
     $('zoneName').setAttribute('aria-pressed',String(atlas));
     $('zoneBuild').disabled=!p;
     $('zoneN').disabled=!engine.companion.enabled;
     const visited=i=>regions.filter((_,k)=>w.explored[i]&(1<<k)).length;
     const visitors=['GIZEMO','Nova'].filter((_,i)=>w.explored[i]&(1<<zone));
     $('zoneInfo').textContent=(atlas?'Touchez un secteur · ':'Balayez pour changer de secteur · ')+
-      regions[zone]+' '+w.plots.slice(zone*6,zone*6+6).filter(Boolean).length+'/6'+' · Secteurs visités · GIZEMO '+visited(0)+'/8 · Nova '+visited(1)+'/8'+
+      regions[zone]+' '+w.plots.slice(zone*6,zone*6+6).filter(Boolean).length+'/6'+' · Secteurs visités · GIZEMO '+visited(0)+'/'+regions.length+' · Nova '+visited(1)+'/'+regions.length+
       (atlas?'':(visitors.length?' · Visité par · '+visitors.join(' et '):' · Secteur inexploré'));
+    const occupied=w.plots.filter(Boolean).length,known=regions.filter((_,z)=>(w.explored[0]|w.explored[1])&(1<<z)).length;
+    $('sandboxStats').textContent=occupied+'/'+w.mapSize+' terrains bâtis · '+(w.mapSize-occupied)+' libres · '+known+'/'+regions.length+' secteurs découverts';
+    $('sandboxFrontier').disabled=known===regions.length;
+    $('sandboxFree').disabled=occupied===w.mapSize;
     $('zoneG').textContent='GIZEMO · '+(w.zones[0]+1);
     $('zoneN').textContent='Nova · '+(w.zones[1]+1);
     $('zoneBuild').textContent=p?'Chantier · '+regions[Math.floor(p.site/6)]+' '+(p.site+1):'Pas de chantier';
@@ -5637,7 +5647,7 @@ brain.importBrain(sauvegarde);</pre>
     $('islandSkills').replaceChildren(...jobs.map(({action,site},i)=>{
       const actor=i?c:g, box=document.createElement('div');
       const ticket=w.rail.tickets[i];
-      const status=ticket?.from!==undefined?'Vers la gare de '+regions[ticket.from]:ticket?(ticket.onboard?'En train vers ':'Au quai pour ')+regions[ticket.to]:i&&!c.enabled?'Inactif':w.beds[i]!==null?'Dort au refuge '+(w.beds[i]+1):verbs[action]+(site!==null&&site<48?' · '+(site+1):'');
+      const status=ticket?.from!==undefined?'Vers la gare de '+regions[ticket.from]:ticket?(ticket.onboard?'En train vers ':'Au quai pour ')+regions[ticket.to]:i&&!c.enabled?'Inactif':w.beds[i]!==null?'Dort au refuge '+(w.beds[i]+1):verbs[action]+(site!==null&&site<w.mapSize?' · '+(site+1):'');
       box.textContent=actor.name+' · '+w.xp[i]+' XP\n'+status+'\nFaim '+Math.round(w.hunger(i,g)*100)+' % · Énergie '+Math.round(actor.energy*100)+' %';
       return box;
     }));
@@ -5688,15 +5698,17 @@ brain.importBrain(sauvegarde);</pre>
     refreshIsland();
     scheduleAutoSave();
   }
-  for(let i=6;i<48;i++)$('islandSelect').add(new Option(regions[Math.floor(i/6)]+' · '+(i+1),String(i)));
-  function moveZone(delta){pickSite((Math.floor(islandSelected/6)+delta+8)%8*6);}
+  for(let i=6;i<regions.length*6;i++)$('islandSelect').add(new Option(regions[Math.floor(i/6)]+' · '+(i+1),String(i)));
+  function moveZone(delta){pickSite((Math.floor(islandSelected/6)+delta+regions.length)%regions.length*6);}
+  $('sandboxFrontier').onclick=()=>{const w=engine.island,z=regions.findIndex((_,k)=>!((w.explored[0]|w.explored[1])&(1<<k)));if(z>=0)pickSite(z*6);};
+  $('sandboxFree').onclick=()=>{const w=engine.island,i=w.plots.findIndex((p,k)=>!p&&k>=48);const first=i<0?w.plots.indexOf(null):i;if(first>=0)pickSite(first);};
   $('zoneNext').onclick=()=>moveZone(1);
   $('zonePrev').onclick=()=>moveZone(-1);
   $('zoneName').onclick=()=>{atlas=!atlas;refreshIsland();};
   $('zoneBuild').onclick=()=>{if(engine.island.project)pickSite(engine.island.project.site);};
   function locate(i){
     const w=engine.island;
-    pickSite(w.pos[i]<48?w.pos[i]:w.zones[i]*6);
+    pickSite(w.pos[i]<w.mapSize?w.pos[i]:w.zones[i]*6);
   }
   $('zoneG').onclick=()=>locate(0);
   $('zoneN').onclick=()=>locate(1);
@@ -5730,7 +5742,7 @@ brain.importBrain(sauvegarde);</pre>
     const r=e.currentTarget.getBoundingClientRect();
     const x=(e.clientX-r.left)*600/r.width,y=(e.clientY-r.top)*480/r.height;
     if(atlas){
-      const k=Math.min(7,Math.floor(y/120)*2+(x>=300?1:0));
+      const k=Math.min(regions.length-1,Math.max(0,Math.floor(y/120))*4+Math.min(3,Math.max(0,Math.floor(x/150))));
       pickSite(k*6);return;
     }
     const station=Math.floor(islandSelected/6);
@@ -9169,7 +9181,7 @@ brain.importBrain(sauvegarde);</pre>
   $('webBackup').onclick=triggerManualSave;
   $('webOpen3D').onclick=()=>{if(!webReady||replaying)return;$('openIsland').click();if($('islandPanel').open)openAndroid3D();};
   setInterval(webWorldTick,500);
-  // Web 1.77.0 : Worker badge, Visit mode & Web Speech Mic
+  // Web 1.78.0 : Worker badge, Visit mode & Web Speech Mic
   if ($('btnGremlinMicIntent')) $('btnGremlinMicIntent').hidden = true;
 
   function updateWorkerBadge() {

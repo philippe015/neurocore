@@ -1,6 +1,11 @@
-# NeuroCore Web v1.77.0
+# NeuroCore Web v1.78.0
 
 PWA à /neurocore/app/. Même origine, mêmes clés de sauvegarde v1.72.0–v1.74.0. Le cerveau SNN et la simulation de Planète Nova tournent désormais dans un Web Worker dédié (avec repli automatique sur le thread principal si indisponible) afin de garder la planète 3D fluide sur mobile.
+
+Évolutions v1.78.0 :
+- Bac à sable étendu à 96 terrains (16 secteurs), dont huit nouveaux biomes aux climats distincts. Les anciens terrains, bâtiments, souvenirs, positions et observations saisonnières sont migrés.
+- Les compagnons privilégient les secteurs encore inconnus lorsqu’ils choisissent d’explorer. Ils peuvent construire, étudier, récolter et se reposer dans les nouvelles régions ; les expéditions sont possibles à pied.
+- Cartes 2D, globe et 3D élargis ; commandes « Secteur inexploré » et « Terrain libre ». Le réseau historique de huit gares est préservé. Liens de visite v2, lecture des liens v1 conservée.
 
 Évolutions v1.77.0 :
 - Archives indépendantes de 192 expériences significatives de l’île par compagnon, avec tour, case, action, résultat et trace réelle.
