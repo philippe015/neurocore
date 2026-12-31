@@ -1,7 +1,11 @@
-# NeuroCore Web v1.74.0
+# NeuroCore Web v1.75.0
 
-PWA à /neurocore/app/. Même origine, mêmes clés de sauvegarde v1.72.0. Le centre Planète autonome continue la simulation carte fermée tant que la page est active ; si le navigateur suspend l’application, la progression en veille rattrape jusqu’à 8 heures. L’option doit être activée et la pause reste prioritaire. Une seule instance ouverte est recommandée.
+PWA à /neurocore/app/. Même origine, mêmes clés de sauvegarde v1.72.0–v1.74.0. Le cerveau SNN et la simulation de Planète Nova tournent désormais dans un Web Worker dédié (avec repli automatique sur le thread principal si indisponible) afin de garder la planète 3D fluide sur mobile.
 
-Le dialogue IA optionnel est indépendant du moteur, avec serveur OpenAI compatible sur 127.0.0.1 uniquement. Le navigateur peut refuser l’accès local (CORS, politique de réseau local). Aucun appel automatique, aucun proxy, aucun modèle inclus ; le contexte est facultatif et désactivé par défaut. Les voix disponibles dépendent du système.
+Évolutions v1.75.0 :
+- **Web Worker SNN** : déporte les pas SNN, les tours de planète et le rattrapage d’absence hors du thread principal.
+- **IA intégrée au navigateur (WebGPU, facultative)** : exécution d’un petit modèle quantifié dans le navigateur via WebLLM (@mlc-ai/web-llm@0.2.79) en complément du serveur local 127.0.0.1. Désactivée par défaut : aucun appel réseau ni téléchargement avant clic explicite, barre de progression, annulation et suppression du cache incluses.
+- **Lien de visite de ma planète (lecture seule)** : génère un lien #visite=… compressé (ou un fichier .json) ne contenant que l’état public de la planète (terrains, villages, Grimlis, Gizemo/Nova, statistiques) sans aucune donnée privée ni poids du cerveau. Le mode visite bloque toute écriture pour préserver la sauvegarde du visiteur.
+- **Écoute micro Web** : reconnaissance vocale Web Speech API (fr-FR) pour parler à Gizemo ou Nova, désactivée par défaut, avec appui pour parler, mode continu facultatif et pause automatique pendant la synthèse vocale (anti-écho).
 
 Génération : node scripts/stage-android.js, node scripts/stage-background-android.js puis node scripts/stage-web.js. Les fichiers web supplémentaires sont versionnés dans docs/app/. Incrémenter la clé du cache SW avant chaque modification des ressources. Le cache de ressources ne modifie ni IndexedDB ni localStorage. Sauvegarder avant de recharger.

@@ -1,0 +1,273 @@
+'use strict';
+// NeuroCore Web v1.75.0 — Web Worker bridge with automatic main-thread fallback.
+(function (root) {
+  let worker = null;
+  let seq = 0;
+  const pending = new Map();
+  let busyGremlin = false;
+  let busyIsland = false;
+  let islandDirty = false;
+  let applySum = 0;
+  let applyCount = 0;
+
+  const stats = {
+    active: false,
+    enabled: true,
+    fallbackReason: '',
+    ticksOffloaded: 0,
+    islandStepsOffloaded: 0,
+    resumeBatchesOffloaded: 0,
+    fallbackTicks: 0,
+    fallbackIslandSteps: 0,
+    lastWorkerMs: 0,
+    lastApplyMs: 0,
+    avgApplyMs: 0,
+    maxApplyMs: 0
+  };
+  root.__neurocoreWorker = stats;
+
+  function recordApply(ms) {
+    stats.lastApplyMs = Number(ms.toFixed(2));
+    applySum += ms;
+    applyCount += 1;
+    stats.avgApplyMs = Number((applySum / applyCount).toFixed(2));
+    if (ms > stats.maxApplyMs) stats.maxApplyMs = Number(ms.toFixed(2));
+  }
+
+  function call(type, payload, timeoutMs = 15000) {
+    if (!worker || (!stats.active && type !== 'init')) return Promise.reject(new Error('Worker inactif'));
+    const id = ++seq;
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        pending.delete(id);
+        reject(new Error('Délai Web Worker dépassé'));
+      }, timeoutMs);
+      pending.set(id, { resolve, reject, timer });
+      try {
+        worker.postMessage({ id, type, ...payload });
+      } catch (err) {
+        clearTimeout(timer);
+        pending.delete(id);
+        reject(err);
+      }
+    });
+  }
+
+  function teardown(reason) {
+    stats.active = false;
+    if (reason) stats.fallbackReason = reason;
+    if (worker) {
+      try { worker.terminate(); } catch {}
+      worker = null;
+    }
+    for (const [, p] of pending) {
+      clearTimeout(p.timer);
+      p.reject(new Error(reason || 'Worker arrêté'));
+    }
+    pending.clear();
+    busyGremlin = false;
+    busyIsland = false;
+  }
+
+  function applyGremlinSnapshot(engine, snap) {
+    if (!engine || !engine.gremlin || !snap) return;
+    const g = engine.gremlin;
+    g.mood = snap.mood;
+    g.energy = snap.energy;
+    g.hunger = snap.hunger;
+    g.curiosity = snap.curiosity;
+    g.pleasure = snap.pleasure;
+    g.social = snap.social;
+    g.boredom = snap.boredom;
+    g.sleeping = snap.sleeping;
+    if (typeof snap.stepCount === 'number') g.stepCount = snap.stepCount;
+    if (snap.pos && g.pos) { g.pos.x = snap.pos.x; g.pos.y = snap.pos.y; }
+    if (snap.targetPos && g.targetPos) { g.targetPos.x = snap.targetPos.x; g.targetPos.y = snap.targetPos.y; }
+    if (snap.lastReaction) g.lastReaction = { ...g.lastReaction, ...snap.lastReaction };
+    if (typeof snap.speech === 'string' && snap.speech) g.speech = snap.speech;
+    if (snap.agent && engine.agent) {
+      engine.agent.dopamine = snap.agent.dopamine;
+      engine.agent.noradrenaline = snap.agent.noradrenaline;
+      engine.agent.serotonin = snap.agent.serotonin;
+      if (typeof snap.agent.stepCount === 'number') engine.agent.stepCount = snap.agent.stepCount;
+    }
+  }
+
+  function applyIslandData(engine, data) {
+    if (!engine || !engine.island || !data) return;
+    const IslandCtor = engine.island.constructor;
+    engine.island = new IslandCtor(data);
+  }
+
+  function preferredEnabled() {
+    try {
+      const qs = new URLSearchParams(root.location ? root.location.search : '');
+      if (qs.get('noworker') === '1') return false;
+    } catch {}
+    try {
+      if (localStorage.getItem('ncWebWorker175') === '0') return false;
+    } catch {}
+    return true;
+  }
+
+  const bridge = {
+    stats,
+    isActive() { return stats.active; },
+    markIslandDirty() { islandDirty = true; },
+    async init(engine, opts = {}) {
+      const want = opts.forceEnable !== undefined ? !!opts.forceEnable : preferredEnabled();
+      stats.enabled = want;
+      if (!want) {
+        teardown('Désactivé par l’utilisateur ou ?noworker=1');
+        return { active: false, reason: stats.fallbackReason };
+      }
+      if (typeof root.Worker !== 'function') {
+        teardown('Web Worker non pris en charge par ce navigateur');
+        return { active: false, reason: stats.fallbackReason };
+      }
+      teardown('');
+      try {
+        worker = new root.Worker('./snn-worker.js');
+        worker.onmessage = (ev) => {
+          const msg = ev.data || {};
+          const entry = pending.get(msg.id);
+          if (!entry) return;
+          clearTimeout(entry.timer);
+          pending.delete(msg.id);
+          if (msg.ok) entry.resolve(msg);
+          else entry.reject(new Error(msg.error || 'Erreur Web Worker'));
+        };
+        worker.onerror = (err) => {
+          teardown('Erreur Web Worker : ' + (err && err.message ? err.message : 'repli thread principal'));
+          if (typeof opts.onChange === 'function') opts.onChange(stats);
+        };
+        await call('init', { state: engine.exportBrainObject() }, 15000);
+        stats.active = true;
+        stats.fallbackReason = '';
+        islandDirty = false;
+        if (typeof opts.onChange === 'function') opts.onChange(stats);
+        return { active: true, reason: '' };
+      } catch (err) {
+        teardown('Repli thread principal (' + (err && err.message ? err.message : 'init') + ')');
+        if (typeof opts.onChange === 'function') opts.onChange(stats);
+        return { active: false, reason: stats.fallbackReason };
+      }
+    },
+    async setEnabled(enabled, engine, onChange) {
+      try { localStorage.setItem('ncWebWorker175', enabled ? '1' : '0'); } catch {}
+      if (!enabled) {
+        stats.enabled = false;
+        teardown('Mode thread principal sélectionné');
+        if (typeof onChange === 'function') onChange(stats);
+        return { active: false };
+      }
+      return bridge.init(engine, { forceEnable: true, onChange });
+    },
+    async syncAll(engine) {
+      if (!stats.active || !engine) return;
+      try {
+        await call('init', { state: engine.exportBrainObject() }, 15000);
+        islandDirty = false;
+      } catch {
+        islandDirty = true;
+      }
+    },
+    async stepGremlin(engine, { learn = true } = {}) {
+      if (!engine || !engine.gremlin) return { ran: false, worker: false };
+      if (!stats.active) {
+        const t0 = performance.now();
+        engine.gremlin.tick({ learn });
+        recordApply(performance.now() - t0);
+        stats.fallbackTicks += 1;
+        return { ran: true, worker: false };
+      }
+      if (busyGremlin) return { ran: false, worker: true, skipped: true };
+      busyGremlin = true;
+      try {
+        const res = await call('gremlinTick', { learn }, 8000);
+        const t0 = performance.now();
+        applyGremlinSnapshot(engine, res.snapshot);
+        recordApply(performance.now() - t0);
+        stats.lastWorkerMs = Number((res.computeMs || 0).toFixed(2));
+        stats.ticksOffloaded += 1;
+        return { ran: true, worker: true, computeMs: res.computeMs };
+      } catch {
+        const t0 = performance.now();
+        engine.gremlin.tick({ learn });
+        recordApply(performance.now() - t0);
+        stats.fallbackTicks += 1;
+        return { ran: true, worker: false };
+      } finally {
+        busyGremlin = false;
+      }
+    },
+    async stepIsland(engine, { terminalUser = null } = {}) {
+      if (!engine || !engine.island) return { stepped: false, worker: false };
+      if (!stats.active) {
+        const t0 = performance.now();
+        const w = engine.island;
+        w.terminalUser = terminalUser;
+        const stepped = !!w.step(engine.gremlin, engine.companion);
+        if (stepped) w.choose(engine.gremlin, engine.companion);
+        w.terminalUser = null;
+        recordApply(performance.now() - t0);
+        stats.fallbackIslandSteps += 1;
+        return { stepped, worker: false };
+      }
+      if (busyIsland) return { stepped: false, worker: true, skipped: true };
+      busyIsland = true;
+      try {
+        const payload = { terminalUser };
+        if (islandDirty) {
+          payload.island = JSON.parse(JSON.stringify(engine.island));
+          islandDirty = false;
+        }
+        const res = await call('islandStep', payload, 12000);
+        const t0 = performance.now();
+        applyIslandData(engine, res.island);
+        recordApply(performance.now() - t0);
+        stats.lastWorkerMs = Number((res.computeMs || 0).toFixed(2));
+        stats.islandStepsOffloaded += 1;
+        return { stepped: !!res.stepped, worker: true, computeMs: res.computeMs };
+      } catch {
+        const t0 = performance.now();
+        const w = engine.island;
+        w.terminalUser = terminalUser;
+        const stepped = !!w.step(engine.gremlin, engine.companion);
+        if (stepped) w.choose(engine.gremlin, engine.companion);
+        w.terminalUser = null;
+        recordApply(performance.now() - t0);
+        stats.fallbackIslandSteps += 1;
+        return { stepped, worker: false };
+      } finally {
+        busyIsland = false;
+      }
+    },
+    async resumeIsland(engine, at, batch = 100) {
+      if (!engine || !engine.island) return { turns: 0, left: 0, worker: false };
+      if (!stats.active) {
+        const res = engine.island.resumeIsland(engine.gremlin, engine.companion, at, batch);
+        return { turns: res.turns, left: res.left, worker: false };
+      }
+      try {
+        const res = await call('islandResume', {
+          island: JSON.parse(JSON.stringify(engine.island)),
+          at,
+          batch
+        }, 20000);
+        const t0 = performance.now();
+        applyIslandData(engine, res.island);
+        recordApply(performance.now() - t0);
+        islandDirty = false;
+        stats.lastWorkerMs = Number((res.computeMs || 0).toFixed(2));
+        stats.resumeBatchesOffloaded += 1;
+        return { turns: res.turns, left: res.left, worker: true };
+      } catch {
+        const res = engine.island.resumeIsland(engine.gremlin, engine.companion, at, batch);
+        return { turns: res.turns, left: res.left, worker: false };
+      }
+    }
+  };
+
+  root.NeuroCoreWorkerBridge = bridge;
+})(typeof window === 'object' ? window : globalThis);

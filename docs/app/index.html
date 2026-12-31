@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover">
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 64 64%27%3E%3Crect width=%2764%27 height=%2764%27 rx=%2714%27 fill=%27%230b0f14%27/%3E%3Crect x=%273%27 y=%273%27 width=%2758%27 height=%2758%27 rx=%2712%27 fill=%27none%27 stroke=%27%2338bdf8%27 stroke-width=%274%27/%3E%3Ctext x=%2732%27 y=%2741%27 font-family=%27monospace%27 font-size=%2724%27 font-weight=%27bold%27 fill=%27%2338bdf8%27 text-anchor=%27middle%27%3ENC%3C/text%3E%3C/svg%3E">
-<title>NeuroCore Web v1.74.0 — Planète Nova</title>
+<title>NeuroCore Web v1.75.0 — Planète Nova</title>
 <meta name="theme-color" content="#0b0f14">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -1319,8 +1319,8 @@
       <div class="brand">
         <div class="brand-mark">NC</div>
         <div>
-          <h1>NeuroCore <span class="badge accent">SNN v1.74.0</span></h1>
-          <div class="brand-sub">Web v1.74.0 · Planète autonome 3D</div>
+          <h1>NeuroCore <span class="badge accent">SNN v1.75.0</span></h1>
+          <div class="brand-sub">Web v1.75.0 · Worker SNN · Planète 3D</div>
         </div>
       </div>
       <div class="actions">
@@ -1379,20 +1379,73 @@
   </details>
 
   <section class="card" id="webWorldCenter" style="margin:12px 0;padding:12px">
-    <strong style="color:#8bf7d8">Planète autonome · Web 1.74.0</strong>
+    <div id="visitBanner" hidden role="status" style="margin-bottom:10px;padding:10px;border-radius:10px;border:1px solid #38bdf8;background:rgba(14,165,233,.14)">
+      <strong id="visitBannerTitle" style="color:#7dd3fc">Visite de planète (lecture seule)</strong>
+      <p id="visitBannerSub" class="hint" style="margin:4px 0 8px">Mode lecture seule : ta propre sauvegarde n’est pas modifiée.</p>
+      <div class="row" style="gap:8px;flex-wrap:wrap">
+        <button type="button" class="btn btn-sm btn-primary" id="visitOpen3D">Explorer en 3D</button>
+        <button type="button" class="btn btn-sm" id="visitOpenMap">Carte 2D</button>
+        <button type="button" class="btn btn-sm" id="visitLeaveBtn">Quitter la visite</button>
+      </div>
+    </div>
+    <div class="row" style="gap:8px;flex-wrap:wrap;align-items:center"><strong style="color:#8bf7d8">Planète autonome · Web 1.75.0</strong><span class="badge" id="webWorkerBadge">Worker SNN : initialisation…</span></div>
     <p id="webWorldState" class="hint" role="status">Restauration de la planète…</p>
     <label><input type="checkbox" id="webAutonomy" disabled> Continuer la simulation même lorsque la carte est fermée</label>
+    <label style="display:block;margin-top:4px"><input type="checkbox" id="webWorkerEnabled" checked> Exécuter le cerveau SNN et la planète dans un Web Worker (3D plus fluide)</label>
     <div class="row" style="gap:8px;flex-wrap:wrap;margin-top:8px">
       <button type="button" class="btn btn-sm" id="webWorldPause" disabled>Pause</button>
       <button type="button" class="btn btn-sm" id="webOpen3D" disabled>Explorer la planète 3D</button>
       <button type="button" class="btn btn-sm" id="webBackup" disabled>Sauvegarder</button>
+      <button type="button" class="btn btn-sm" id="webVisitToggle" disabled>Partager ma planète (visite)</button>
     </div>
     <p class="hint">Un tour toutes les 5 secondes, sans rendu 3D ni voix lorsque la carte est fermée. Si le navigateur suspend la page, le rattrapage est limité à 8 h (option Progression en veille). Utilisez une seule instance de NeuroCore.</p>
   </section>
-  <details class="card" id="localAIPanel" style="margin:12px 0;padding:12px">
-    <summary style="color:#8bf7d8;font-weight:700">IA locale · Dialoguer avec Gizmo et Nova</summary>
-    <p class="hint">Facultatif : modèle installé sur cet appareil (llama.cpp ou Ollama compatible OpenAI). Seul 127.0.0.1 est autorisé, sans compte ni serveur cloud. Le navigateur peut bloquer la connexion locale. Aucun appel automatique.</p>
+  <section class="card" id="webMicCard" style="margin:12px 0;padding:12px" aria-label="Écoute micro Web">
     <div class="row" style="gap:8px;flex-wrap:wrap;align-items:center">
+      <strong style="color:#8bf7d8">Micro Web · Parler à Gizemo et Nova</strong>
+      <span class="badge" id="webMicBadge">Micro : inactif</span>
+    </div>
+    <div class="row" style="gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px">
+      <button type="button" class="btn btn-sm btn-primary" id="webMicPtt" aria-pressed="false">🎙️ Parler au micro</button>
+      <label>Parler à <select id="webMicTarget"><option value="gizmo">Gizemo (SNN)</option><option value="nova">Nova (SNN)</option></select></label>
+      <label><input type="checkbox" id="webMicContinuous"> Mode continu</label>
+      <label><input type="checkbox" id="webMicPauseTTS" checked> Pause auto pendant la parole</label>
+    </div>
+    <p id="webMicTranscript" class="hint" role="status" aria-live="polite" style="margin:8px 0 4px">Micro désactivé par défaut. Appuie sur « 🎙️ Parler au micro » pour parler en français.</p>
+    <p id="webMicReply" class="hint" hidden aria-live="polite" style="margin:4px 0;color:#8bf7d8"></p>
+    <p id="webMicHint" class="hint" style="margin:4px 0 0;font-size:11px">Utilise Web Speech API (fr-FR) uniquement sur ton appui · le texte reconnu passe dans le même apprentissage SNN que la saisie clavier.</p>
+  </section>
+  <details class="card" id="webVisitPanel" style="margin:12px 0;padding:12px">
+    <summary style="color:#8bf7d8;font-weight:700">Lien de visite de ma planète (lecture seule)</summary>
+    <p class="hint">Partage un instantané public de ta planète (terrains, villages, Grimlis, Gizemo, Nova et statistiques). Aucune donnée privée : ni historique de discussion, ni historique web, ni courrier, ni poids du cerveau.</p>
+    <div class="row" style="gap:8px;flex-wrap:wrap;align-items:center">
+      <label>Nom affiché <input id="visitOwnerInput" type="text" maxlength="32" value="Philou Cyberpunk" style="width:170px"></label>
+      <button type="button" class="btn btn-sm btn-primary" id="visitGenerateBtn">Générer le lien de visite</button>
+      <button type="button" class="btn btn-sm" id="visitShareBtn" disabled>Partager / Copier</button>
+      <button type="button" class="btn btn-sm" id="visitExportFileBtn">Fichier visite (.json)</button>
+      <label class="btn btn-sm" style="cursor:pointer">Ouvrir un fichier visite<input type="file" id="visitImportFile" accept=".json,application/json" hidden></label>
+    </div>
+    <input id="visitLinkOutput" type="text" readonly placeholder="Clique sur « Générer le lien de visite »…" aria-label="Lien de visite généré" style="width:100%;box-sizing:border-box;margin-top:8px">
+    <p id="visitStatus" class="hint" role="status" style="margin-top:6px">Aucun lien généré pour l’instant.</p>
+  </details>
+  <details class="card" id="localAIPanel" style="margin:12px 0;padding:12px">
+    <summary style="color:#8bf7d8;font-weight:700">IA locale ou intégrée au navigateur (facultatif)</summary>
+    <p class="hint">Facultatif · le cerveau SNN reste le moteur principal. Choisis soit un serveur local (127.0.0.1), soit un petit modèle IA exécuté directement dans ton navigateur via WebGPU (désactivé par défaut, aucun téléchargement avant ton clic).</p>
+    <div class="row" style="gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:8px">
+      <label>Moteur IA <select id="localAIMode"><option value="server" selected>Serveur local (127.0.0.1 · Ollama / llama.cpp)</option><option value="browser">IA intégrée au navigateur (WebGPU, sans serveur)</option></select></label>
+    </div>
+    <div id="browserAIBox" hidden style="padding:8px;border:1px solid rgba(139,247,216,.25);border-radius:8px;margin-bottom:10px">
+      <p id="browserAIGpuHint" class="hint" style="margin-top:0">Désactivé par défaut · aucun téléchargement tant que tu n’actives pas un modèle.</p>
+      <div class="row" style="gap:8px;flex-wrap:wrap;align-items:center">
+        <label>Modèle WebGPU <select id="browserAIModel" style="max-width:280px"></select></label>
+        <button type="button" class="btn btn-sm btn-primary" id="browserAILoad">Activer et télécharger</button>
+        <button type="button" class="btn btn-sm" id="browserAICancelLoad" disabled>Annuler</button>
+        <button type="button" class="btn btn-sm" id="browserAIDelete">Supprimer le modèle</button>
+      </div>
+      <progress id="browserAIProgress" max="100" value="0" hidden style="width:100%;margin-top:8px"></progress>
+      <p id="browserAIProgressText" class="hint" role="status" style="margin:4px 0 0"></p>
+    </div>
+    <div id="localAIServerBox" class="row" style="gap:8px;flex-wrap:wrap;align-items:center">
       <label>127.0.0.1 : <input id="localAIPort" type="number" min="1024" max="65535" value="8080" style="width:90px"></label>
       <button type="button" class="btn btn-sm btn-primary" id="localAIConnect">Tester / détecter les modèles</button>
       <label>Modèle <select id="localAIModel" style="max-width:240px"><option value="">Non connecté</option></select></label>
@@ -2706,8 +2759,12 @@ brain.importBrain(sauvegarde);</pre>
 <script src="world3d.js"></script>
 <script src="world3d-ui.js"></script>
 <script src="web-voice.js"></script>
+<script src="web-worker-bridge.js"></script>
+<script src="web-browser-ai.js"></script>
 <script src="web-local-ai.js"></script>
 <script src="local-ai-ui.js"></script>
+<script src="web-visit.js"></script>
+<script src="web-mic.js"></script>
 <script src="web-install.js" defer></script>
 
 <!-- Contrôleur d'interface -->
@@ -2796,14 +2853,16 @@ brain.importBrain(sauvegarde);</pre>
     }
   }
 
+  window.__neurocoreVisitMode = !!window.NeuroCoreVisit.extractHashToken();
   const saveManager = new window.NeuroCore.NeuroSaveManager(engine, {
     debounceMs: 1200,
     periodicMs: 30000,
     onStatusChange: updateSaveStatusUI
   });
-  saveManager.startPeriodicSafetyNet();
+  if (!window.__neurocoreVisitMode) saveManager.startPeriodicSafetyNet();
 
   function scheduleAutoSave() {
+    if (window.__neurocoreVisitMode) return;
     saveManager.markDirty();
   }
 
@@ -2955,7 +3014,14 @@ brain.importBrain(sauvegarde);</pre>
   }).catch(() => {}).finally(() => {
     $('openIsland').disabled=false;
     webReady=true;
-    resumeVillage();
+    if (window.__neurocoreVisitMode && typeof applyPendingVisitHash === 'function') {
+      void applyPendingVisitHash();
+    } else {
+      resumeVillage();
+      if (window.NeuroCoreWorkerBridge) {
+        void window.NeuroCoreWorkerBridge.init(engine, { onChange: updateWorkerBadge }).then(updateWorkerBadge);
+      }
+    }
     webWorldStatus();
     if ($('bootRestoreBanner')) $('bootRestoreBanner').classList.remove('show');
   });
@@ -2986,6 +3052,7 @@ brain.importBrain(sauvegarde);</pre>
 
   /* ===================== Barre supérieure & Persistance ===================== */
   async function triggerManualSave() {
+    if (window.__neurocoreVisitMode) { toast("Mode visite : sauvegarde désactivée."); return; }
     const res = await saveManager.flushNow({ reason: 'manual', force: true });
     if (res && res.ok) {
       toast('Cerveau sauvegardé (' + formatLayerCodes(res.layers) + ').');
@@ -5601,8 +5668,10 @@ brain.importBrain(sauvegarde);</pre>
     $('islandLog').textContent=w.log.slice(0,3).join('\n')||'La première expédition commence.';
   }
   function worldChange() {
+    if (window.__neurocoreVisitMode) return;
     islandProgress=0;
     engine.island.choose(engine.gremlin,engine.companion);
+    if (window.NeuroCoreWorkerBridge) window.NeuroCoreWorkerBridge.markIslandDirty();
     refreshIsland();
     scheduleAutoSave();
   }
@@ -5689,7 +5758,8 @@ brain.importBrain(sauvegarde);</pre>
     $('webAutonomy').disabled=!webReady||!!replaying;
     $('webWorldPause').disabled=!webReady||!!replaying;
     $('webOpen3D').disabled=!webReady||!!replaying;
-    $('webBackup').disabled=!webReady||!!replaying;
+    $('webBackup').disabled=!webReady||!!replaying||!!window.__neurocoreVisitMode;
+    if ($('webVisitToggle')) $('webVisitToggle').disabled=!webReady||!!replaying||!!window.__neurocoreVisitMode;
     $('webWorldPause').textContent=islandPaused?'Reprendre':'Pause';
     const state=(!webReady?'Restauration…':replaying?'Rattrapage en cours':islandPaused?'En pause':$('islandPanel').open?'Carte active':webAutonomy?'Autonomie active':'Carte fermée · arrêt')+' · Tour '+w.turn+' · Grimlis '+p.residents+' · Œufs '+p.eggs+' · Bois '+w.wood+' · Cristaux '+w.gems;
     if($('webWorldState').textContent!==state)$('webWorldState').textContent=state;
@@ -5711,6 +5781,14 @@ brain.importBrain(sauvegarde);</pre>
     if(!webNextTurn){webNextTurn=now+5000;webWorldStatus();return;}
     if(now<webNextTurn)return;
     webNextTurn=now+5000;
+    if (window.__neurocoreVisitMode) return;
+    if (window.NeuroCoreWorkerBridge && window.NeuroCoreWorkerBridge.isActive()) {
+      void window.NeuroCoreWorkerBridge.stepIsland(engine, { terminalUser: null }).then((r) => {
+        if (r && r.stepped) { webWorldOwner = engine.island; scheduleAutoSave(); renderGremlinStats(); }
+        webWorldStatus();
+      });
+      return;
+    }
     w.terminalUser=null;
     if(w.step(engine.gremlin,engine.companion)){
       w.choose(engine.gremlin,engine.companion);scheduleAutoSave();renderGremlinStats();
@@ -5740,18 +5818,27 @@ brain.importBrain(sauvegarde);</pre>
     webWorldStatus();
     function run(){
       if(engine.island!==w || document.hidden){finish();return;}
-      const {turns,left}=w.resumeIsland(engine.gremlin,engine.companion,at,100);
-      total+=turns;
-      scheduleAutoSave();
-      if(left){
-        $('islandReport').textContent='Reprise de l’île · '+left+' tours restants';
-        setTimeout(run,0);
+      const doneBatch = ({ turns, left }) => {
+        total += turns;
+        scheduleAutoSave();
+        if (left) {
+          $('islandReport').textContent = 'Reprise de l’île · ' + left + ' tours restants';
+          setTimeout(run, 0);
+          return;
+        }
+        finish();
+        $('islandReport').textContent = total ? 'Dernière absence · ' + total + ' tours rattrapés' : '';
+        if ($('islandPanel').open) refreshIsland();
+        renderGremlinStats();
+      };
+      if (window.NeuroCoreWorkerBridge && window.NeuroCoreWorkerBridge.isActive()) {
+        void window.NeuroCoreWorkerBridge.resumeIsland(engine, at, 100).then((res) => {
+          replaying = engine.island;
+          doneBatch(res);
+        });
         return;
       }
-      finish();
-      $('islandReport').textContent=total?'Dernière absence · '+total+' tours rattrapés':'';
-      if($('islandPanel').open)refreshIsland();
-      renderGremlinStats();
+      doneBatch(w.resumeIsland(engine.gremlin, engine.companion, at, 100));
     }
     run();
   }
@@ -5819,15 +5906,31 @@ brain.importBrain(sauvegarde);</pre>
         const who=w.terminalUser;
         const use=who!==null && w.decisions(g,c)[who].action==='computer';
         const riders=[0,1].filter(i=>w.boarding(i));
-        if(w.step(g,c)){
-          const leaving=w.rail.journeys.find(j=>j?.turn===w.turn);
-          if((riders.length||leaving)&&$('rideFollow').checked){
-            atlas=false;
-            islandSelected=(riders.length?w.rail.station:leaving.from)*6;
+        if (window.NeuroCoreWorkerBridge && window.NeuroCoreWorkerBridge.isActive()) {
+          void window.NeuroCoreWorkerBridge.stepIsland(engine, { terminalUser: who }).then((r) => {
+            if (r && r.stepped) {
+              islandOwner = engine.island;
+              const nw = engine.island;
+              const leaving = nw.rail.journeys.find(j => j?.turn === nw.turn);
+              if ((riders.length || leaving) && $('rideFollow').checked) {
+                atlas = false;
+                islandSelected = (riders.length ? nw.rail.station : leaving.from) * 6;
+              }
+              scheduleAutoSave();
+            }
+            if ($('islandPanel').open) refreshIsland();
+          });
+        } else {
+          if(w.step(g,c)){
+            const leaving=w.rail.journeys.find(j=>j?.turn===w.turn);
+            if((riders.length||leaving)&&$('rideFollow').checked){
+              atlas=false;
+              islandSelected=(riders.length?w.rail.station:leaving.from)*6;
+            }
+            w.choose(g,c);scheduleAutoSave();
           }
-          w.choose(g,c);scheduleAutoSave();
+          w.terminalUser=null;
         }
-        w.terminalUser=null;
         if(use && $('pcAuto').checked){
           terminalDue=Date.now()+60000;
           nextReader=1-who;
@@ -6516,6 +6619,9 @@ brain.importBrain(sauvegarde);</pre>
       if (box) box.classList.toggle('speaking', gremlinIsSpeaking);
       if (typeof gremlinMic !== 'undefined' && gremlinMic) {
         gremlinMic.notifyTTSState(!!isSpk, gremlinVoice.lastSpokenText || '');
+      }
+      if (typeof webMicCtl !== 'undefined' && webMicCtl && typeof webMicCtl.notifyTTS === 'function') {
+        webMicCtl.notifyTTS(!!isSpk);
       }
     },
     onBackendReady: (st) => {
@@ -7703,7 +7809,23 @@ brain.importBrain(sauvegarde);</pre>
     if (activeTab !== 'gremlin') return;
     if (($('islandPanel').open || (webAutonomy&&!islandPaused)) && !engine.gremlin.sleeping) return;
     if (!engine.gremlin.autonomous && !engine.gremlin.sleeping) return;
+    if (window.__neurocoreVisitMode) return;
     const prevReactionTick = engine.gremlin.lastReaction.tick;
+    if (window.NeuroCoreWorkerBridge && window.NeuroCoreWorkerBridge.isActive()) {
+      void window.NeuroCoreWorkerBridge.stepGremlin(engine, { learn: true }).then((r) => {
+        if (!r || !r.ran) return;
+        if (engine.gremlin.lastReaction.tick !== prevReactionTick) {
+          spawnGremlinFloater(engine.gremlin.lastReaction.symbol, gremlinSmoothPos.x, gremlinSmoothPos.y - 0.14, MOOD_COLORS[engine.gremlin.mood] || '#38bdf8');
+        } else if (engine.gremlin.sleeping && gremlinTickPhase % 5 === 0) {
+          spawnGremlinFloater('zZz', gremlinSmoothPos.x + 0.04, gremlinSmoothPos.y - 0.14, '#818cf8');
+        }
+        renderGremlinStats();
+        gremlinTickPhase++;
+        if (gremlinTickPhase % 3 === 0) refreshTelemetryAndDiag();
+        if (gremlinTickPhase % 35 === 0) scheduleAutoSave();
+      });
+      return;
+    }
     engine.gremlin.tick({ learn: true });
     if (engine.gremlin.lastReaction.tick !== prevReactionTick) {
       spawnGremlinFloater(engine.gremlin.lastReaction.symbol, gremlinSmoothPos.x, gremlinSmoothPos.y - 0.14, MOOD_COLORS[engine.gremlin.mood] || '#38bdf8');
@@ -9034,6 +9156,200 @@ brain.importBrain(sauvegarde);</pre>
   $('webBackup').onclick=triggerManualSave;
   $('webOpen3D').onclick=()=>{if(!webReady||replaying)return;$('openIsland').click();if($('islandPanel').open)openAndroid3D();};
   setInterval(webWorldTick,500);
+  // Web 1.75.0 : Worker badge, Visit mode & Web Speech Mic
+  if ($('btnGremlinMicIntent')) $('btnGremlinMicIntent').hidden = true;
+
+  function updateWorkerBadge() {
+    const b = $('webWorkerBadge');
+    const chk = $('webWorkerEnabled');
+    const st = window.__neurocoreWorker;
+    if (!st) return;
+    if (chk) chk.checked = !!st.enabled;
+    if (!b) return;
+    if (window.__neurocoreVisitMode) {
+      b.textContent = 'Mode visite (lecture seule)';
+    } else if (st.active) {
+      b.textContent = 'Worker SNN : actif';
+    } else {
+      b.textContent = 'Thread principal (secours)';
+    }
+  }
+  if ($('webWorkerEnabled')) {
+    $('webWorkerEnabled').onchange = () => {
+      if (!window.NeuroCoreWorkerBridge) return;
+      void window.NeuroCoreWorkerBridge.setEnabled($('webWorkerEnabled').checked, engine, updateWorkerBadge);
+    };
+  }
+
+  function applyVisitSnapshot(snap) {
+    window.__neurocoreVisitMode = true;
+    window.__neurocoreVisitData = snap;
+    if (saveManager) {
+      saveManager.markDirty = () => {};
+      saveManager.flushNow = async () => ({ ok: false, skipped: true });
+    }
+    webAutonomy = false;
+    islandPaused = true;
+    const IslandCtor = engine.island.constructor;
+    engine.island = new IslandCtor(window.NeuroCoreVisit.snapshotToIslandData(snap));
+    if (snap.gizmo?.name) engine.gremlin.name = snap.gizmo.name;
+    if (snap.gizmo?.mood) engine.gremlin.mood = snap.gizmo.mood;
+    if (snap.nova?.name) engine.companion.name = snap.nova.name;
+    if (snap.nova && typeof snap.nova.enabled === 'boolean') engine.companion.enabled = snap.nova.enabled;
+    const banner = $('visitBanner');
+    if (banner) {
+      banner.hidden = false;
+      $('visitBannerTitle').textContent = '👁️ Visite de la planète de ' + (snap.owner || 'un explorateur') + ' (lecture seule)';
+      const pop = engine.island.population();
+      $('visitBannerSub').textContent = 'Tour ' + engine.island.turn + ' · ' + pop.residents + ' Grimlis · ' + pop.eggs + ' œufs · ' + engine.island.wood + ' bois · ' + engine.island.gems + ' cristaux · Ta propre sauvegarde n’est pas modifiée.';
+    }
+    for (const id of ['webAutonomy', 'webWorldPause', 'webBackup', 'btnSave', 'btnGremlinTalk', 'btnReset']) {
+      if ($(id)) $(id).disabled = true;
+    }
+    if ($('webVisitPanel')) $('webVisitPanel').open = false;
+    updateWorkerBadge();
+    webWorldStatus();
+    renderGremlinStats();
+  }
+
+  async function applyPendingVisitHash() {
+    const token = window.NeuroCoreVisit.extractHashToken();
+    if (!token) return;
+    try {
+      const snap = await window.NeuroCoreVisit.decodeToken(token);
+      applyVisitSnapshot(snap);
+    } catch (err) {
+      window.__neurocoreVisitMode = false;
+      const banner = $('visitBanner');
+      if (banner) {
+        banner.hidden = false;
+        $('visitBannerTitle').textContent = 'Lien de visite invalide';
+        $('visitBannerSub').textContent = (err && err.message ? err.message : 'Impossible de lire ce lien.') + ' Ta propre planète reste intacte.';
+      }
+    }
+  }
+
+  window.addEventListener('hashchange', () => { if (window.NeuroCoreVisit.extractHashToken()) void applyPendingVisitHash(); });
+  if ($('visitOpen3D')) $('visitOpen3D').onclick = () => { $('openIsland').click(); if ($('islandPanel').open) openAndroid3D(); };
+  if ($('visitOpenMap')) $('visitOpenMap').onclick = () => { $('openIsland').click(); };
+  if ($('visitLeaveBtn')) $('visitLeaveBtn').onclick = () => {
+    try { history.replaceState(null, '', location.pathname + location.search); } catch { location.hash = ''; }
+    location.reload();
+  };
+  if ($('webVisitToggle')) $('webVisitToggle').onclick = () => {
+    const p = $('webVisitPanel');
+    if (p) { p.open = !p.open; if (p.open) p.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }
+  };
+
+  let lastVisitUrl = '';
+  if ($('visitGenerateBtn')) {
+    $('visitGenerateBtn').onclick = async () => {
+      try {
+        const owner = $('visitOwnerInput') ? $('visitOwnerInput').value : '';
+        const res = await window.NeuroCoreVisit.createVisitUrl(engine, owner);
+        lastVisitUrl = res.url;
+        if ($('visitLinkOutput')) $('visitLinkOutput').value = res.url;
+        if ($('visitShareBtn')) $('visitShareBtn').disabled = false;
+        $('visitStatus').textContent = res.tooLong
+          ? 'Lien généré (' + res.length + ' caractères — un peu long pour certains SMS ; tu peux aussi exporter le fichier visite .json).'
+          : 'Lien de visite prêt (' + res.length + ' caractères · lecture seule, sans données privées).';
+      } catch (err) {
+        $('visitStatus').textContent = 'Erreur : ' + (err && err.message ? err.message : err);
+      }
+    };
+  }
+  if ($('visitShareBtn')) {
+    $('visitShareBtn').onclick = async () => {
+      if (!lastVisitUrl) return;
+      if (navigator.share) {
+        try {
+          await navigator.share({ title: 'Visite de Planète Nova — NeuroCore', text: 'Explore ma planète NeuroCore en lecture seule :', url: lastVisitUrl });
+          $('visitStatus').textContent = 'Lien partagé.';
+          return;
+        } catch {}
+      }
+      try {
+        await navigator.clipboard.writeText(lastVisitUrl);
+        $('visitStatus').textContent = 'Lien copié dans le presse-papiers.';
+      } catch {
+        if ($('visitLinkOutput')) { $('visitLinkOutput').select(); }
+        $('visitStatus').textContent = 'Sélectionne et copie le lien ci-dessus.';
+      }
+    };
+  }
+  if ($('visitExportFileBtn')) {
+    $('visitExportFileBtn').onclick = async () => {
+      const owner = $('visitOwnerInput') ? $('visitOwnerInput').value : '';
+      const snap = window.NeuroCoreVisit.buildSnapshot(engine, owner);
+      const blob = new Blob([JSON.stringify(snap, null, 2)], { type: 'application/json' });
+      const file = new File([blob], 'planete-nova-visite.json', { type: 'application/json' });
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        try { await navigator.share({ files: [file], title: 'Visite Planète Nova' }); $('visitStatus').textContent = 'Fichier visite partagé.'; return; } catch {}
+      }
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'planete-nova-visite.json';
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+      $('visitStatus').textContent = 'Fichier planete-nova-visite.json téléchargé (lecture seule, sans données privées).';
+    };
+  }
+  if ($('visitImportFile')) {
+    $('visitImportFile').onchange = async (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      try {
+        const snap = JSON.parse(await file.text());
+        window.NeuroCoreVisit.snapshotToIslandData(snap);
+        applyVisitSnapshot(snap);
+        $('visitStatus').textContent = 'Fichier visite ouvert en lecture seule.';
+      } catch (err) {
+        $('visitStatus').textContent = 'Fichier visite invalide : ' + (err && err.message ? err.message : err);
+      } finally {
+        e.target.value = '';
+      }
+    };
+  }
+
+  let webMicCtl = null;
+  if (window.NeuroCoreWebMic) {
+    webMicCtl = window.NeuroCoreWebMic.mount({
+      isTTSSpeaking: () => !!(typeof gremlinVoice !== 'undefined' && gremlinVoice && gremlinVoice.speaking),
+      onFinal: (clean, who) => {
+        if (window.__neurocoreVisitMode) return null;
+        const learnOpt = $('chkGremlinLearnTalk') ? $('chkGremlinLearnTalk').checked : true;
+        if (who === 'nova' && engine.companion && engine.companion.enabled) {
+          const c = engine.companion;
+          c.noteUserActivity();
+          if (learnOpt && c.sequence) c.sequence.learnSequence(clean, { epochs: 1, modulate: 0.35 });
+          const reply = typeof c._composeCompanionLine === 'function' ? c._composeCompanionLine(clean) : ('Merci pour ce message : ' + clean);
+          c.dialogueMemory.push({ q: clean.slice(0, 120), a: reply.slice(0, 120), ts: Date.now() });
+          if (c.dialogueMemory.length > c.maxDialogues) c.dialogueMemory = c.dialogueMemory.slice(-c.maxDialogues);
+          c.exchanges.push({ id: 'mic_' + Date.now(), from: 'companion', speaker: c.name, text: reply, ts: Date.now(), auto: false });
+          if (c.exchanges.length > c.maxExchanges) c.exchanges = c.exchanges.slice(-c.maxExchanges);
+          c.exchangeCount += 1;
+          if (typeof renderCompanionUI === 'function') renderCompanionUI();
+          renderGremlinStats();
+          scheduleAutoSave();
+          if (c.voiceEnabled && typeof gremlinVoice !== 'undefined' && gremlinVoice) {
+            const selected = window.NeuroCoreWebVoice.pick(gremlinVoice.voices, c.voiceURI, 'female');
+            Promise.resolve(gremlinVoice.speak(reply, { speaker: 'nova', voiceURI: selected?.voiceURI || '', lang: 'fr-FR', pitch: c.pitch, rate: c.rate, waitForEnd: false, beepFallback: false })).catch(() => {});
+          }
+          return { speakerName: c.name, reply };
+        }
+        const res = engine.gremlin.converse(clean, { learn: learnOpt });
+        renderGremlinStats();
+        renderSpeechHistory();
+        renderSequence();
+        refreshTelemetryAndDiag();
+        scheduleAutoSave();
+        const mp = (engine.gremlin && engine.gremlin.micPrefs) || {};
+        if (mp.autoSpeakReply !== false) speakGremlinText(res.reply, false);
+        return { speakerName: engine.gremlin.name || 'Gizemo', reply: res.reply };
+      }
+    });
+  }
+
   window.NeuroCoreLocalAIUI.mount({
     context:()=>{const w=engine.island,p=w.population();return {turn:w.turn,residents:p.residents,eggs:p.eggs,wood:w.wood,gems:w.gems};},
     speak:async(who,text)=>{
