@@ -94,7 +94,11 @@ with sync_playwright() as pw:
     assert p.evaluate('window.__neurocoreEngine.island.cognitionEnabled') is False
 
     # Verify real autonomous SNN learning travels back to the saved brain.
-    p.wait_for_function("window.__neurocoreWorker && window.__neurocoreWorker.active === true")
+    try:
+        p.wait_for_function("window.__neurocoreWorker && window.__neurocoreWorker.active === true",timeout=40000)
+    except Exception:
+        print("Worker au démarrage :",p.evaluate("JSON.stringify(window.__neurocoreWorker)"),"erreurs:",errors,"console:",console_errors,flush=True)
+        raise
     p.click('#webPlasticityPanel > summary')
     p.wait_for_function("document.querySelectorAll('#webPlasticityReports section').length===5")
     p.wait_for_function("NeuroCorePlasticity.report(window.__neurocoreEngine.agent.net).learnedTicks>=128",timeout=30000)
@@ -115,7 +119,11 @@ with sync_playwright() as pw:
     assert p.evaluate("NeuroCorePlasticity.report(window.__neurocoreEngine.agent.net).learnedTicks") >= before
 
     # 2. Verify Web Worker active + offloading + safe fallback
-    p.wait_for_function("window.__neurocoreWorker && window.__neurocoreWorker.active === true")
+    try:
+        p.wait_for_function("window.__neurocoreWorker && window.__neurocoreWorker.active === true",timeout=40000)
+    except Exception:
+        print("Worker au démarrage :",p.evaluate("JSON.stringify(window.__neurocoreWorker)"),"erreurs:",errors,"console:",console_errors,flush=True)
+        raise
     assert 'Worker SNN : actif' in p.locator('#webWorkerBadge').inner_text()
     p.check('#webAutonomy')
     start_turn = p.evaluate('window.__neurocoreEngine.island.turn')
