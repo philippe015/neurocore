@@ -1,6 +1,11 @@
-# NeuroCore Web v1.76.0
+# NeuroCore Web v1.77.0
 
 PWA à /neurocore/app/. Même origine, mêmes clés de sauvegarde v1.72.0–v1.74.0. Le cerveau SNN et la simulation de Planète Nova tournent désormais dans un Web Worker dédié (avec repli automatique sur le thread principal si indisponible) afin de garder la planète 3D fluide sur mobile.
+
+Évolutions v1.77.0 :
+- Archives indépendantes de 192 expériences significatives de l’île par compagnon, avec tour, case, action, résultat et trace réelle.
+- Deux rejeux correctifs maximum par entrée au refuge, sur les poids contextuels bornés ; seuls les rejeux qui réduisent l’erreur du souvenir sont comptés.
+- Les anciennes sauvegardes démarrent avec une archive vide (aucun souvenir reconstruit), sans perdre les mémoires existantes. Les archives sont incluses dans le cerveau JSON, pas dans les liens de visite.
 
 Évolutions v1.76.0 :
 - STDP/R-STDP existantes modulées par un gain homéostatique borné à 0,65–1,35 ; fenêtre de 128 ticks apprenants.
