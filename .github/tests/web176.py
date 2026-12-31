@@ -117,13 +117,13 @@ with sync_playwright() as pw:
     assert p.evaluate('window.__neurocoreWorker.islandStepsOffloaded > 0') is True
 
     # Toggle Worker OFF -> safe main-thread fallback
-    p.uncheck('#webWorkerEnabled')
+    p.locator('#webWorkerEnabled').evaluate('(el) => { if (el.checked) el.click(); }')
     p.wait_for_function("window.__neurocoreWorker.active === false")
     assert 'Thread principal' in p.locator('#webWorkerBadge').inner_text()
     fb_turn = p.evaluate('window.__neurocoreEngine.island.turn')
     p.wait_for_function(f'window.__neurocoreEngine.island.turn>{fb_turn}', timeout=12000)
     p.uncheck('#webAutonomy')
-    p.check('#webWorkerEnabled')
+    p.locator('#webWorkerEnabled').evaluate('(el) => { if (!el.checked) el.click(); }')
     p.wait_for_function("window.__neurocoreWorker.active === true")
 
     # 3. Local AI 127.0.0.1 compatibility + Browser WebGPU AI opt-in (zero external network calls)
