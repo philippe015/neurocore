@@ -158,6 +158,8 @@ with sync_playwright() as pw:
     p.wait_for_function("document.getElementById('openIsland').disabled===false")
     assert p.evaluate("window.__neurocoreEngine.island.minds.map(m=>m.episodic.episodes.length)") == saved_episodes
 
+    print("Mobile : migration, STDP, Worker, souvenirs et restauration JSON validés",flush=True)
+
     # 3. Local AI 127.0.0.1 compatibility + Browser WebGPU AI opt-in (zero external network calls)
     p.click('#localAIPanel > summary')
     p.fill('#localAIPort', str(server.server_port))
@@ -172,9 +174,7 @@ with sync_playwright() as pw:
     # Switch to browser WebGPU AI -> zero external requests, clear French WebGPU unsupported message in headless
     p.select_option('#localAIMode', 'browser')
     p.wait_for_function("document.getElementById('browserAIBox').hidden === false")
-    p.wait_for_timeout(400)
-    gpu_hint = p.locator('#browserAIGpuHint').inner_text()
-    assert 'WebGPU' in gpu_hint
+    p.wait_for_function("document.getElementById('browserAIGpuHint').textContent.includes('WebGPU')",timeout=30000)
     assert len(external_requests) == 0, f'Unexpected external requests before opt-in: {external_requests}'
     p.click('#localAIPanel > summary')
 
