@@ -74,5 +74,10 @@ class MockWorker {
   const count=P.report(engine.agent.net).learnedTicks;
   assert(!(await bridge.stepGremlin(engine)).worker);
   assert(P.report(engine.agent.net).learnedTicks>count);
+  const start=bridge.init(engine,{forceEnable:true});
+  const stop=bridge.setEnabled(false,engine);
+  const restart=bridge.setEnabled(true,engine);
+  await Promise.all([start,stop,restart]);
+  assert(bridge.isActive(),'an old initialization must not terminate the new worker');
   console.log('Protocole Worker réel : poids, compteurs, raster, export et repli local OK');
 })().catch(err=>{console.error(err);process.exitCode=1;});

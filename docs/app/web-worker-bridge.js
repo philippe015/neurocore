@@ -3,6 +3,7 @@
 (function (root) {
   let worker = null;
   let seq = 0;
+  let generation = 0;
   const pending = new Map();
   let busyGremlin = false;
   let busyIsland = false;
@@ -12,6 +13,7 @@
 
   const stats = {
     active: false,
+    initializing: false,
     enabled: true,
     fallbackReason: '',
     ticksOffloaded: 0,
@@ -54,7 +56,9 @@
   }
 
   function teardown(reason) {
+    generation++;
     stats.active = false;
+    stats.initializing = false;
     if (reason) stats.fallbackReason = reason;
     if (worker) {
       try { worker.terminate(); } catch {}
@@ -102,9 +106,14 @@
         return { active: false, reason: stats.fallbackReason };
       }
       teardown('');
+      const attempt=generation;
+      stats.initializing=true;
+      stats.fallbackReason='';
       try {
         worker = new root.Worker('./snn-worker.js');
+        const current=worker;
         worker.onmessage = (ev) => {
+          if (generation!==attempt || worker!==current) return;
           const msg = ev.data || {};
           const entry = pending.get(msg.id);
           if (!entry) return;
@@ -114,16 +123,20 @@
           else entry.reject(new Error(msg.error || 'Erreur Web Worker'));
         };
         worker.onerror = (err) => {
+          if (generation!==attempt || worker!==current) return;
           teardown('Erreur Web Worker : ' + (err && err.message ? err.message : 'repli thread principal'));
           if (typeof opts.onChange === 'function') opts.onChange(stats);
         };
-        await call('init', { state: engine.exportBrainObject() }, 15000);
+        await call('init', { state: engine.exportBrainObject() }, 30000);
+        if (generation!==attempt || worker!==current || !stats.enabled) return {active:false,stale:true};
+        stats.initializing=false;
         stats.active = true;
         stats.fallbackReason = '';
         islandDirty = false;
         if (typeof opts.onChange === 'function') opts.onChange(stats);
         return { active: true, reason: '' };
       } catch (err) {
+        if (generation!==attempt) return {active:false,stale:true};
         teardown('Repli thread principal (' + (err && err.message ? err.message : 'init') + ')');
         if (typeof opts.onChange === 'function') opts.onChange(stats);
         return { active: false, reason: stats.fallbackReason };
@@ -160,13 +173,14 @@
       };
       if (!stats.active || engine.gremlin.sleeping || !engine.gremlin.autonomous) return fallback();
       busyGremlin = true;
+      const attempt=generation;
       const agent = engine.agent, gremlin = engine.gremlin;
       const before = agent.toJSON();
       const signature = JSON.stringify(before);
       try {
         const res = await call('agentStep', { agent:before, learn }, 8000);
         // A concurrent import/reset or local action must not be overwritten.
-        if (engine.agent !== agent || engine.gremlin !== gremlin) return {ran:false,worker:false,skipped:true};
+        if (generation!==attempt || engine.agent !== agent || engine.gremlin !== gremlin) return {ran:false,worker:false,skipped:true};
         if (gremlin.sleeping || !gremlin.autonomous || !stats.active || JSON.stringify(agent.toJSON()) !== signature) return fallback();
         const t0 = performance.now();
         const updated = root.NeuroCore.AutonomousAgent.fromJSON(res.agent);
@@ -187,9 +201,9 @@
         stats.ticksOffloaded++;
         return {ran:true,worker:true,computeMs:res.computeMs};
       } catch {
-        if (engine.agent!==agent || engine.gremlin!==gremlin) return {ran:false,worker:false,skipped:true};
+        if (generation!==attempt || engine.agent!==agent || engine.gremlin!==gremlin) return {ran:false,worker:false,skipped:true};
         return fallback();
-      } finally { busyGremlin=false; }
+      } finally { if(generation===attempt) busyGremlin=false; }
     },
     async stepIsland(engine, { terminalUser = null } = {}) {
       if (!engine || !engine.island) return { stepped: false, worker: false };
