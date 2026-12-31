@@ -1,11 +1,11 @@
-name: NeuroCore Web 1.76
+name: NeuroCore Web 1.77
 on:
   push:
     branches: [main]
-    paths: ['docs/app/**', '.github/tests/web176.py', '.github/tests/web176.cjs', '.github/workflows/web172.yml']
+    paths: ['docs/app/**', '.github/tests/web177.py', '.github/tests/web177.cjs', '.github/tests/web176.py', '.github/tests/web176.cjs', '.github/workflows/web172.yml']
   pull_request:
     branches: [main]
-    paths: ['docs/app/**', '.github/tests/web176.py', '.github/tests/web176.cjs', '.github/workflows/web172.yml']
+    paths: ['docs/app/**', '.github/tests/web177.py', '.github/tests/web177.cjs', '.github/tests/web176.py', '.github/tests/web176.cjs', '.github/workflows/web172.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -21,5 +21,6 @@ jobs:
       - run: pip install playwright
       - run: python -m playwright install --with-deps chromium
       - run: node .github/tests/web176.cjs
-      - run: git fetch --depth=1 origin b5743ac737dc71409d94ab7726e359f67c08b325
-      - run: python .github/tests/web176.py
+      - run: node .github/tests/web177.cjs
+      - run: git fetch --depth=1 origin 52996d28de75faaf978cfacc131b390943fdee1a
+      - run: python .github/tests/web177.py

@@ -7309,6 +7309,79 @@
           ' · sans '+mean(this.baseError):'\nEn attente de prévisions comparables');
     }
   }
+  // Archive épisodique Web : uniquement des actions effectivement exécutées.
+  class EpisodicArchive {
+    constructor(o,mind){
+      const count=v=>Number.isSafeInteger(v)&&v>=0?Math.min(v,1e12):0;
+      this.episodes=[];
+      this.sessions=count(o?.sessions);
+      this.consolidated=count(o?.consolidated);
+      this.last=[];
+      const seen=new Set();
+      for(const e of (Array.isArray(o?.episodes)?o.episodes.slice(-192):[])){
+        const trace=mind.cleanTrace(e?.trace);
+        if(!islandActions.includes(e?.action)||e.action==='sleep'||!Number.isSafeInteger(e.turn)||e.turn<=0||
+          !Number.isInteger(e.site)||e.site<0||e.site>50||!Number.isFinite(e.reward)||!trace.length||seen.has(e.turn))continue;
+        seen.add(e.turn);
+        this.episodes.push({turn:e.turn,site:e.site,action:e.action,reward:clamp(e.reward,-1,1),trace,
+          replays:count(e.replays)});
+      }
+      this.episodes.sort((a,b)=>a.turn-b.turn);
+      for(const r of (Array.isArray(o?.last)?o.last.slice(0,2):[])){
+        if(!islandActions.includes(r?.action)||!Number.isSafeInteger(r.turn)||r.turn<=0||
+          !Number.isFinite(r.before)||!Number.isFinite(r.after)||r.after<0||r.before>2||r.after>=r.before)continue;
+        this.last.push({action:r.action,turn:r.turn,before:r.before,after:r.after});
+      }
+    }
+    record(job,m,mind){
+      if(m.action==='sleep'||Math.abs(m.reward)<.08||!Number.isSafeInteger(job.turn)||job.turn<=0||
+        !Number.isInteger(job.site)||job.site<0||job.site>50)return;
+      const trace=mind.cleanTrace(m.trace);
+      if(!trace.length)return;
+      if(this.episodes.some(e=>e.turn===job.turn))return;
+      const similar=this.episodes.slice(-12).find(e=>e.action===m.action&&e.site===job.site&&
+        job.turn-e.turn>=0&&job.turn-e.turn<=8&&Math.abs(e.reward-m.reward)<.12);
+      if(similar)return;
+      this.episodes.push({turn:job.turn,site:job.site,action:m.action,reward:m.reward,trace,replays:0});
+      if(this.episodes.length>192){
+        // Préférer les événements à fort impact ; une pondération temporelle
+        // laisse aussi de la place à de nouvelles expériences.
+        const score=e=>Math.abs(e.reward)+.15/(1+Math.max(0,job.turn-e.turn)/512);
+        let k=0;
+        for(let i=1;i<this.episodes.length;i++)if(score(this.episodes[i])<score(this.episodes[k]))k=i;
+        this.episodes.splice(k,1);
+      }
+    }
+    consolidate(mind){
+      this.sessions=Math.min(1e12,this.sessions+1);
+      this.last=[];
+      const candidates=this.episodes.map(e=>{
+        const row=mind.contextWeights[islandActions.indexOf(e.action)];
+        const residual=()=>e.reward-e.trace.reduce((s,[k,v])=>s+row[k]*v,0);
+        return {e,row,residual,score:Math.abs(residual())/(1+e.replays*.35)};
+      }).sort((a,b)=>b.score-a.score||b.e.turn-a.e.turn);
+      const used=new Set();
+      for(const {e,row,residual} of candidates){
+        if(used.has(e.action))continue;
+        const error=residual(),before=Math.abs(error);
+        if(before<=.05)continue;
+        const norm=e.trace.reduce((s,[k,v])=>s+v*v,0);
+        const previous=e.trace.map(([k])=>row[k]);
+        for(const [k,v] of e.trace)row[k]=clamp(row[k]+.08*error*v/norm,-1,1);
+        const after=Math.abs(residual());
+        if(!(after<before)){
+          e.trace.forEach(([k],i)=>row[k]=previous[i]);
+          continue;
+        }
+        e.replays=Math.min(1e12,e.replays+1);
+        this.consolidated=Math.min(1e12,this.consolidated+1);
+        this.last.push({action:e.action,turn:e.turn,before,after});
+        used.add(e.action);
+        if(used.size===2)break;
+      }
+    }
+  }
+
   class IslandMind {
     constructor(o={}) {
       const num=(v,a,b)=>Number.isFinite(v)?clamp(v,a,b):0;
@@ -7335,6 +7408,7 @@
         .filter(m=>islandActions.includes(m?.action))
         .map(m=>({action:m.action,x:vector(m.x,0,1),reward:num(m.reward,-1,1),
           trace:this.cleanTrace(m.trace)})):[];
+      this.episodic=new EpisodicArchive(o?.episodic,this);
       // Un bilan par action et période, indépendant du tampon de 512 épisodes.
       this.lessons=Array.from({length:16},(_,k)=>{
         const l=o?.lessons?.[k];
@@ -7721,6 +7795,7 @@
         this.replaySleep();
         this.replays++;
       }
+      if(entering && job.action==='sleep')this.episodic.consolidate(this);
       const m={action:job.action,x:job.x,reward:clamp(reward,-1,1),
         trace:job.activity.flatMap((v,k)=>v>0?[[k,v]]:[])};
       // Corriger uniquement les connexions actives de l’action exécutée.
@@ -7746,6 +7821,7 @@
       this.recordStrategy(job.turn,m);
       this.learnFuture(job.turn,m);
       this.learnResult(m);
+      this.episodic.record(job,m,this);
       this.memory.push(m);
       if(this.memory.length>islandMemoryLimit)this.memory.shift();
     }
