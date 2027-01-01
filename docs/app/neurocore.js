@@ -8327,6 +8327,9 @@ class ContextCognition {
       this.turn=int(o.turn);
       this.laying=o.laying!==false;
       this.guardiansEnabled=o.guardiansEnabled!==false;
+      const civ=o.civilization||{};
+      this.civilization={enabled:civ.enabled!==false,lastDay:Number.isSafeInteger(civ.lastDay)?clamp(civ.lastDay,-1,Math.floor(this.turn/36)):-1,
+        regions:Array.from({length:worldZones},(_,z)=>({wood:int(civ.regions?.[z]?.wood,1e9),gems:int(civ.regions?.[z]?.gems,1e9),food:int(civ.regions?.[z]?.food,1e9)}))};
       this.nests=Array.from({length:worldZones},(_,z)=>{
         const rows=o.nests?.[z],nest=[];
         if(Array.isArray(rows))for(const r of rows.slice(0,6)){
@@ -8670,6 +8673,7 @@ class ContextCognition {
       if(!this.pastPlans.some(a=>a.length))delete saved.pastPlans;
       if(this.laying)delete saved.laying;
       if(this.guardiansEnabled)delete saved.guardiansEnabled;
+      if(this.civilization.enabled&&this.civilization.lastDay===-1&&!this.civilization.regions.some(r=>r.wood||r.gems||r.food))delete saved.civilization;
       if(!this.nests.some(n=>n.length))delete saved.nests;
       if(!this.turn)delete saved.biomes;
       if(!this.winterStock)delete saved.winterStock;
@@ -9104,6 +9108,39 @@ class ContextCognition {
         for(const key of ['lessons','signals','wood','gems'])summary[key]+=s[key];
       });
       return summary;
+    }
+    civilizationRegion(z){
+      if(!Number.isInteger(z)||z<0||z>=worldZones)return null;
+      const residents=this.nests[z].map((_,k)=>this.grimli(z,k));
+      const buildings=this.plots.slice(z*6,z*6+6).filter((p,k)=>p&&!this.archivedAt(z*6+k));
+      return {...this.civilization.regions[z],buildings:buildings.length,
+        adult:residents.filter(r=>r.stage==='Adulte').length,young:residents.filter(r=>r.stage==='Petit').length,eggs:residents.filter(r=>r.stage==='Œuf').length};
+    }
+    advanceCivilization(notes){
+      const civ=this.civilization,day=Math.floor(this.turn/36);
+      if(!civ.enabled||this.turn%36!==18||civ.lastDay>=day)return;
+      civ.lastDay=day;
+      const daily={wood:0,gems:0,food:0};
+      for(let z=0;z<worldZones;z++){
+        const buildings=this.plots.slice(z*6,z*6+6).filter((p,k)=>p&&!this.archivedAt(z*6+k));
+        const mill=buildings.some(p=>p.kind==='mill'),garden=buildings.some(p=>p.kind==='garden');
+        if(!mill&&!garden)continue;
+        const workers=this.nests[z].filter(r=>{
+          const m=r.mind,last=m?.history.at(-1);
+          return m&&m.growth(this.turn-r.laid-36)>=72&&m.energy>=.4&&last?.turn===this.turn&&last.id!==3;
+        }).sort((a,b)=>b.mind.energy-a.mind.energy);
+        for(let trade=0;trade<3;trade++){
+          const r=workers.find(r=>r.mind.social.trade===trade);if(!r)continue;
+          const material=['wood','gems','food'][trade];
+          if(trade<2&&(!mill||this[material]>=Number.MAX_SAFE_INTEGER))continue;
+          if(trade===2&&(!garden||this.food>=12||this.ripe<1))continue;
+          if(trade===2)this.ripe--;
+          this[material]++;daily[material]++;
+          civ.regions[z][material]=Math.min(1e9,civ.regions[z][material]+1);
+          r.mind.energy=clamp(r.mind.energy-.08,0,1);
+        }
+      }
+      if(daily.wood||daily.gems||daily.food)notes.push('Villages · production : +'+daily.wood+' bois, +'+daily.gems+' cristal, +'+daily.food+' provisions');
     }
     advanceNests(jobs,g,c,notes){
       const last=[-36,-36];
@@ -10066,6 +10103,7 @@ class ContextCognition {
       }
       this.strategies.forEach((plan,i)=>plan.observe(this,i,jobs,g,finished));
       this.advanceNests(jobs,g,c,notes);
+      this.advanceCivilization(notes);
       this.advanceRail(notes,[g,c],jobs);
       jobs.forEach(({journey},i)=>{
         if(journey&&this.reserveTrain(i,journey.to,journey.from)){

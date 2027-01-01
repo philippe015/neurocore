@@ -1,0 +1,49 @@
+from pathlib import Path
+from http.server import ThreadingHTTPServer,SimpleHTTPRequestHandler
+from functools import partial
+from threading import Thread
+from playwright.sync_api import sync_playwright
+import os
+class Quiet(SimpleHTTPRequestHandler):
+    def log_message(self,*args):pass
+server=ThreadingHTTPServer(('127.0.0.1',0),partial(Quiet,directory=str(Path('docs').resolve())))
+Thread(target=server.serve_forever,daemon=True).start()
+url=f'http://127.0.0.1:{server.server_port}/app/?noworker=1'
+with sync_playwright() as pw:
+    channel=os.getenv('NC_BROWSER_CHANNEL')
+    browser=pw.chromium.launch(channel=channel) if channel else pw.chromium.launch()
+    for mobile in [False,True]:
+        ctx=browser.new_context(viewport={'width':390 if mobile else 1280,'height':844},has_touch=mobile,is_mobile=mobile,service_workers='block')
+        p=ctx.new_page();errors=[];earth=[]
+        p.on('pageerror',lambda e:errors.append(str(e)))
+        p.on('request',lambda r:earth.append(r.url) if any(x in r.url.lower() for x in ('openstreetmap','overpass','web-earth')) else None)
+        p.goto(url);p.wait_for_function("!document.getElementById('webEnterWorld').disabled")
+        assert p.locator('#earthPanel').count()==0 and '1.85.0' in p.title()
+        if p.locator('#webWorldPause').inner_text()=='Pause':p.click('#webWorldPause')
+        p.evaluate("""()=>{
+          const w=window.__neurocoreEngine.island;w.turn=234;w.wood=44;w.gems=28;w.food=7;
+          w.plots[0]={kind:'mill',level:1};w.plots[1]={kind:'garden',level:1};w.ripe=2;
+          w.nests[0]=[0,1,2].map((trade,k)=>{const r={parent:k%2,laid:1+k*36};r.mind=w.newGrimliMind(r,0,k);r.mind.social.trade=trade;r.mind.history=[{turn:w.turn,id:0,reward:.5,expected:.2}];return r;});
+          w.advanceCivilization([]);
+        }""")
+        p.click('#webEnterWorld');assert p.locator('#islandPanel').is_visible()
+        assert not p.evaluate('!!document.fullscreenElement')
+        p.locator('#civilizationPanel summary').click()
+        assert p.locator('#civilizationRegions button').count()==16
+        p.wait_for_function("document.querySelector('#civilizationSummary').textContent.includes('3 adultes') && document.querySelector('#civilizationSummary').textContent.includes('1 bois, 1 cristal, 1 provisions')")
+        summary=p.locator('#civilizationSummary').inner_text()
+        assert '3 adultes' in summary and '1 bois, 1 cristal, 1 provisions' in summary,summary
+        p.locator('#civilizationRegions button').nth(15).click()
+        assert p.locator('#islandSelect').input_value()=='90'
+        p.uncheck('#civilizationWork')
+        assert p.evaluate("!window.__neurocoreEngine.island.civilization.enabled")
+        p.click('#closeIsland');p.click('#webBackup')
+        p.wait_for_function("document.querySelector('#toast').textContent.includes('Cerveau sauvegardé')")
+        p.reload();p.wait_for_function("!document.getElementById('webEnterWorld').disabled")
+        assert p.evaluate("!window.__neurocoreEngine.island.civilization.enabled && window.__neurocoreEngine.island.civilization.regions[0].wood===1 && window.__neurocoreEngine.island.plots[0].kind==='mill'")
+        assert not errors,errors
+        assert not earth,earth
+        ctx.close()
+    browser.close()
+server.shutdown()
+print('Web 1.85.0 : planète locale, 16 villages, navigation, production, sauvegarde et aucun accès terrestre PC/mobile OK')
