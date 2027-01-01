@@ -1,0 +1,123 @@
+/* NeuroCore Web – exploration d'un extrait OpenStreetMap (ODbL). */
+(function(root,factory){const api=factory();if(typeof module==='object'&&module.exports)module.exports=api;else root.NeuroCoreEarth=api;})(typeof globalThis==='object'?globalThis:this,function(){
+'use strict';
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const finite=(x)=>typeof x==='number'&&Number.isFinite(x);
+const coord=(lat,lon)=>finite(lat)&&finite(lon)&&Math.abs(lat)<=85&&Math.abs(lon)<=180;
+const dist=(a,b)=>{const r=Math.PI/180,dy=(b.lat-a.lat)*r,dx=(b.lon-a.lon)*r;const h=Math.sin(dy/2)**2+Math.cos(a.lat*r)*Math.cos(b.lat*r)*Math.sin(dx/2)**2;return 12742000*Math.asin(Math.sqrt(clamp(h,0,1)));};
+const roadTypes=new Set(['footway','pedestrian','path','steps','living_street','residential','service','unclassified','tertiary','secondary','primary','track','cycleway']);
+const text=(x,n=100)=>typeof x==='string'?x.replace(/[\u0000-\u001f]/g,' ').trim().slice(0,n):'';
+const walkable=t=>roadTypes.has(t.highway)&&!['no','private','customers'].includes(t.foot)&&!(t.foot!=='yes'&&t.foot!=='designated'&&['no','private','customers'].includes(t.access))&&!(t.highway==='cycleway'&&!['yes','designated','permissive'].includes(t.foot))&&!['yes','designated'].includes(t.motorroad);
+function query(lat,lon){if(!coord(lat,lon))throw Error('Coordonnées invalides');return '[out:json][timeout:25];(way(around:800,'+lat+','+lon+')["highway"];way(around:800,'+lat+','+lon+')["building"];way(around:800,'+lat+','+lon+')["leisure"];node(around:800,'+lat+','+lon+')["amenity"];node(around:800,'+lat+','+lon+')["tourism"];);out body geom;';}
+function parse(raw){
+ if(!raw||!Array.isArray(raw.elements)||raw.elements.length>18000)throw Error('Extrait cartographique invalide ou trop grand');
+ const nodes=new Map(),edges=new Map(),features=[],roads=[];
+ function add(id,p){if(!nodes.has(id)){if(nodes.size>=30000)throw Error('Réseau trop grand');nodes.set(id,p);edges.set(id,new Map());}}
+ function join(a,b){if(a===b)return;const d=dist(nodes.get(a),nodes.get(b));if(d>0&&d<=1000){edges.get(a).set(b,d);edges.get(b).set(a,d);}}
+ for(const e of raw.elements){
+  if(!e||!Number.isSafeInteger(e.id)||!e.tags||typeof e.tags!=='object')continue;
+  const t=e.tags;
+  if(e.type==='way'&&Array.isArray(e.geometry)&&Array.isArray(e.nodes)&&e.nodes.length===e.geometry.length&&e.nodes.length>=2&&e.nodes.length<=4000&&e.geometry.every(p=>p&&coord(p.lat,p.lon))){
+   const pts=e.geometry.map(p=>({lat:p.lat,lon:p.lon}));
+   if(walkable(t)){
+    for(let i=0;i<pts.length;i++)if(Number.isSafeInteger(e.nodes[i])){add(e.nodes[i],pts[i]);if(i&&nodes.has(e.nodes[i-1]))join(e.nodes[i-1],e.nodes[i]);}
+    roads.push(pts);
+   }
+   if((t.building||t.leisure)&&features.length<10000){
+    const type=t.building?'bâtiment':'loisir';const kind=text(t.building||t.leisure,40);
+    const center={lat:pts.reduce((a,p)=>a+p.lat,0)/pts.length,lon:pts.reduce((a,p)=>a+p.lon,0)/pts.length};
+    if(coord(center.lat,center.lon))features.push({id:'way/'+e.id,type,kind,name:text(t.name),center,pts,levels:/^\d{1,2}$/.test(t['building:levels']||'')?Number(t['building:levels']):null});
+   }
+  }else if(e.type==='node'&&coord(e.lat,e.lon)&&(t.amenity||t.tourism)&&features.length<10000){
+   features.push({id:'node/'+e.id,type:'lieu',kind:text(t.amenity||t.tourism,40),name:text(t.name),center:{lat:e.lat,lon:e.lon},pts:[],levels:null});
+  }
+ }
+ if(!roads.length||![...edges.values()].some(e=>e.size))throw Error('Aucun réseau piéton exploitable dans cet extrait');
+ return {nodes,edges,features,roads};
+}
+function nearest(graph,p){let best=null,d=Infinity;for(const [id,n] of graph.nodes){if(!graph.edges.get(id).size)continue;const v=dist(p,n);if(v<d){best=id;d=v;}}return best;}
+function nextNode(graph,agent,random=Math.random){
+ const options=[...graph.edges.get(agent.node).keys()];if(!options.length)return agent.node;
+ const scores=options.map(id=>({id,score:(agent.visits.get(id)||0)*3+(id===agent.previous?2:0)+random()}));
+ scores.sort((a,b)=>a.score-b.score);return scores[0].id;
+}
+function step(graph,agent,random=Math.random){
+ const from=agent.node,to=nextNode(graph,agent,random);if(from===to)return null;
+ agent.node=to;agent.previous=from;agent.visits.set(to,(agent.visits.get(to)||0)+1);agent.meters+=graph.edges.get(from).get(to);
+ const p=graph.nodes.get(to);
+ let feature=null,best=65;
+ for(const f of graph.features){if(agent.seen.has(f.id))continue;const d=dist(p,f.center);if(d<best){best=d;feature=f;}}
+ if(feature){agent.seen.add(feature.id);return feature;}return null;
+}
+function fact(f){return (f.name||f.type+' '+f.kind)+' : OpenStreetMap indique '+f.type+' ('+f.kind+')'+(f.levels!==null?', '+f.levels+' niveaux renseignés':'')+'. Source : openstreetmap.org/'+f.id+'.';}
+async function fetchBounded(url,ms){const ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(),ms);try{const r=await fetch(url,{signal:ctl.signal,credentials:'omit'});if(!r.ok)throw Error('HTTP '+r.status);return await r.text();}finally{clearTimeout(timer);}}
+function mount({learn,vision,blocked}){
+ const $=id=>document.getElementById(id),panel=$('earthPanel');if(!panel)return;
+ const key='ncEarthJournal182',status=$('earthStatus'),canvas=$('earthMap'),ctx=canvas.getContext('2d');
+ let graph=null,agents=[],timer=null,loading=false,lastLoad=0,journal=[],photoBusy=false;
+ try{const j=JSON.parse(localStorage.getItem(key)||'[]');if(Array.isArray(j))journal=j.filter(x=>x&&typeof x.line==='string'&&typeof x.id==='string').slice(0,200);}catch{}
+ const persist=()=>{try{localStorage.setItem(key,JSON.stringify(journal.slice(0,200)));}catch{status.textContent='Mémoire locale indisponible.';}};
+ function render(){
+  $('earthLog').replaceChildren(...journal.slice(0,12).map(e=>{const li=document.createElement('li');li.textContent=e.line;return li;}));
+  $('earthStats').textContent=agents.map(a=>a.name+' : '+Math.round(a.meters)+' m simulés · '+a.seen.size+' observations').join(' | ');
+  if(!graph||!ctx||!panel.open)return;
+  const width=Math.max(280,canvas.clientWidth),height=320,dpr=Math.min(devicePixelRatio||1,2);canvas.width=width*dpr;canvas.height=height*dpr;ctx.scale(dpr,dpr);
+  let minLat=Infinity,maxLat=-Infinity,minLon=Infinity,maxLon=-Infinity;for(const p of graph.nodes.values()){minLat=Math.min(minLat,p.lat);maxLat=Math.max(maxLat,p.lat);minLon=Math.min(minLon,p.lon);maxLon=Math.max(maxLon,p.lon);}
+  const xy=p=>[16+(p.lon-minLon)/Math.max(maxLon-minLon,.00001)*(width-32),16+(maxLat-p.lat)/Math.max(maxLat-minLat,.00001)*(height-32)];
+  ctx.fillStyle='#0b1720';ctx.fillRect(0,0,width,height);
+  function path(pts,fill,stroke){if(!pts.length)return;ctx.beginPath();pts.forEach((p,i)=>{const [x,y]=xy(p);if(i)ctx.lineTo(x,y);else ctx.moveTo(x,y);});if(fill){ctx.fillStyle=fill;ctx.fill();}if(stroke){ctx.strokeStyle=stroke;ctx.stroke();}}
+  graph.features.forEach(f=>{if(f.pts.length>2)path(f.pts,f.type==='bâtiment'?'#485a6a':'#234a3b','#526773');});
+  ctx.lineWidth=1.5;graph.roads.forEach(p=>path(p,null,'#8ba3ad'));
+  agents.forEach((a,i)=>{const [x,y]=xy(graph.nodes.get(a.node));ctx.fillStyle=['#7fffd4','#f9a8d4'][i];ctx.beginPath();ctx.arc(x,y,6,0,2*Math.PI);ctx.fill();ctx.font='bold 12px sans-serif';ctx.fillText(a.name,x+9,y-8);});
+ }
+ function stop(){clearInterval(timer);timer=null;$('earthStart').textContent='Démarrer les promenades';}
+ function remember(a,f){
+  const id=a.name+':'+f.id;if(journal.some(e=>e.id===id))return;
+  const sentence=fact(f);journal.unshift({id,line:a.name+' · '+sentence});journal=journal.slice(0,200);persist();
+  try{learn(a.name,sentence,f.name||f.type+' '+f.kind);}catch(e){status.textContent='Observation sauvegardée ; apprentissage SNN indisponible.';}
+ }
+ function tick(){if(blocked()||!panel.open||document.hidden){stop();return;}for(const a of agents){const f=step(graph,a);if(f)remember(a,f);}render();}
+ async function load(){
+  if(loading||blocked())return;
+  if(Date.now()-lastLoad<30000){status.textContent='Patientez 30 secondes entre deux téléchargements.';return;}
+  const lat=Number($('earthLat').value),lon=Number($('earthLon').value);if(!$('earthLat').value.trim()||!$('earthLon').value.trim()||!coord(lat,lon)){status.textContent='Coordonnées invalides.';return;}
+  stop();loading=true;lastLoad=Date.now();$('earthLoad').disabled=true;status.textContent='Téléchargement de la zone OpenStreetMap (800 m)…';
+  try{
+   const url='https://overpass-api.de/api/interpreter?data='+encodeURIComponent(query(lat,lon));
+   const payload=await fetchBounded(url,35000);if(payload.length>15000000)throw Error('Extrait trop volumineux');
+   const next=parse(JSON.parse(payload));if(blocked())throw Error('Mode visite : exploration désactivée');
+   const node=nearest(next,{lat,lon});graph=next;
+   agents=['Gizmo','Nova'].map(name=>({name,node,previous:null,visits:new Map([[node,1]]),seen:new Set(journal.filter(e=>e.id.startsWith(name+':')).map(e=>e.id.slice(name.length+1))),meters:0}));
+   $('earthStart').disabled=false;$('earthPhoto').disabled=false;
+   status.textContent=graph.nodes.size+' points de passage · '+graph.features.length+' éléments géographiques. Le réseau représente des chemins cartographiés, pas une garantie d’accès réel.';
+   render();
+  }catch(e){status.textContent='Carte indisponible : '+text(e.message,140)+'. Réessayez plus tard.';}finally{loading=false;$('earthLoad').disabled=false;}
+ }
+ $('earthLoad').onclick=load;
+ $('earthStart').onclick=()=>{if(!graph||blocked())return;if(timer){stop();return;}timer=setInterval(tick,1800);$('earthStart').textContent='Suspendre les promenades';tick();};
+ panel.addEventListener('toggle',()=>{if(!panel.open)stop();else render();});
+ document.addEventListener('visibilitychange',()=>{if(document.hidden)stop();});
+ window.addEventListener('resize',()=>{if(panel.open)render();});
+ $('earthPhoto').onclick=async()=>{
+  if(!graph||photoBusy||blocked())return;photoBusy=true;$('earthPhoto').disabled=true;
+  const p=graph.nodes.get(agents[0].node),out=$('earthPhotoInfo');out.textContent='Recherche de photographies libres à proximité…';
+  try{
+   const q=new URLSearchParams({action:'query',generator:'geosearch',ggsnamespace:'6',ggsradius:'500',ggscoord:p.lat+'|'+p.lon,ggslimit:'10',prop:'imageinfo',iiprop:'url|mime|extmetadata',iiurlwidth:'320',format:'json',origin:'*'});
+   const body=await fetchBounded('https://commons.wikimedia.org/w/api.php?'+q,15000);
+   const pages=Object.values(JSON.parse(body).query?.pages||{});
+   const candidate=pages.map(x=>({title:x.title,info:x.imageinfo?.[0]})).find(x=>x.info&&/^image\/(jpeg|png|webp)$/.test(x.info.mime)&&/^https:\/\/upload\.wikimedia\.org\//.test(x.info.thumburl||'')&&/^(CC BY|CC0|Public domain)/i.test(x.info.extmetadata?.LicenseShortName?.value||'')&&!journal.some(e=>e.id==='photo:'+x.title));
+   if(!candidate)throw Error('Aucune nouvelle photographie libre compatible');
+   const i=candidate.info,plain=s=>{const d=new DOMParser().parseFromString(String(s||''),'text/html');return text(d.body.textContent,160);};
+   const license=plain(i.extmetadata.LicenseShortName.value),author=plain(i.extmetadata.Artist?.value)||'Auteur indiqué sur Commons';
+   if(blocked())throw Error('Mode visite');
+   const ok=await vision(i.thumburl,text(candidate.title,100));if(!ok)throw Error('Image non décodable ou sans motif exploitable');
+   if(blocked())return;
+   journal.unshift({id:'photo:'+candidate.title,line:'Gizmo · Motif visuel 12×12 : '+text(candidate.title,100)+' · '+author+' · '+license+' · '+ 'https://commons.wikimedia.org/wiki/'+encodeURIComponent(candidate.title.replace(/ /g,'_'))});journal=journal.slice(0,200);persist();render();
+   out.textContent='Motif visuel appris (pas de reconnaissance sémantique) : '+text(candidate.title,100)+' · '+author+' · '+license+'.';
+   const a=document.createElement('a');a.textContent=' Voir la source';a.href='https://commons.wikimedia.org/wiki/'+encodeURIComponent(candidate.title.replace(/ /g,'_'));a.target='_blank';a.rel='noopener noreferrer';out.append(a);
+  }catch(e){out.textContent='Photo non apprise : '+text(e.message,120);}finally{photoBusy=false;$('earthPhoto').disabled=false;}
+ };
+ render();
+}
+return {query,parse,nearest,nextNode,step,fact,mount};
+});
