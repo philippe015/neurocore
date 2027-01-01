@@ -1,4 +1,6 @@
-# NeuroCore Web v1.78.0
+# NeuroCore Web v1.78.1
+
+Correctif : vue subjective GIZEMO/Nova, contexte WebGL compatible et rendu logiciel de secours, contrôle des erreurs et de la capacité du tampon géométrique.
 
 PWA à /neurocore/app/. Même origine, mêmes clés de sauvegarde v1.72.0–v1.74.0. Le cerveau SNN et la simulation de Planète Nova tournent désormais dans un Web Worker dédié (avec repli automatique sur le thread principal si indisponible) afin de garder la planète 3D fluide sur mobile.
 

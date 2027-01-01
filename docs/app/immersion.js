@@ -1,15 +1,40 @@
 // Vue locale, en lecture seule. Les coordonnées horizontales reprennent les
 // terrains de la carte. Tous les solides sont envoyés en un seul dessin.
 window.createIslandView=function(root,sites,regions){
-  const $=id=>document.getElementById(id), canvas=$('eyeCanvas'), wrap=$('eyeWrap');
+  const $=id=>document.getElementById(id), canvas=$('eyeCanvas'), wrap=$('eyeWrap'), software=$('eyeFallbackCanvas');
   const buttons=Array.from($('eyeButtons').querySelectorAll('button'));
   let who=-1,yaw=0,pitch=0,drag=null,last=-1,gl,program,buffer,view,shade,dirty=true;
   const sin=Math.sin,cos=Math.cos,tau=Math.PI*2;
   const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
-  const vertices=new Float32Array(6*80000);
-  let used=0;
+  let vertices=new Float32Array(6*80000);
+  let used=0,backend='',ctx2d=null,renderedFrames=0;
+  const status=$('eyeError');
+  function report(message){
+    status.textContent=message;
+    status.hidden=!message;
+  }
+  function displayBackend(){
+    canvas.hidden=backend==='software';
+    software.hidden=backend!=='software';
+    wrap.dataset.renderer=backend;
+  }
+  function fallback(reason){
+    program=null;
+    try{ctx2d=software.getContext('2d',{alpha:true});}catch(_){}
+    if(!ctx2d){backend='';report('Vue 3D indisponible : '+reason+'. La carte reste accessible.');return false;}
+    backend='software';displayBackend();
+    report('Vue 3D de secours · rendu logiciel (WebGL : '+reason+').');
+    dirty=true;return true;
+  }
+  function ready(){
+    if(backend==='software')return !!ctx2d;
+    if(backend==='webgl'&&program&&gl&&!gl.isContextLost())return true;
+    try{setup();backend='webgl';displayBackend();report('');return true;}
+    catch(e){return fallback(e.message||'initialisation impossible');}
+  }
   function setup(){
-    gl=canvas.getContext('webgl',{alpha:true,antialias:true,depth:true,powerPreference:'low-power'});
+    const attrs={alpha:true,antialias:true,depth:true,preserveDrawingBuffer:true,failIfMajorPerformanceCaveat:false};
+    gl=canvas.getContext('webgl',attrs)||canvas.getContext('experimental-webgl',attrs);
     if(!gl)throw Error('WebGL indisponible');
     program=gl.createProgram();
     function shader(type,source){
@@ -69,6 +94,7 @@ window.createIslandView=function(root,sites,regions){
     gl.enable(gl.DEPTH_TEST);gl.viewport(0,0,canvas.width,canvas.height);
   }
   function vertex(a,c,k){
+    if(used+6>vertices.length){const grown=new Float32Array(vertices.length*2);grown.set(vertices);vertices=grown;}
     vertices[used++]=a[0];vertices[used++]=a[1];vertices[used++]=a[2];
     vertices[used++]=(c>>16)*k/255;vertices[used++]=((c>>8)&255)*k/255;vertices[used++]=(c&255)*k/255;
   }
@@ -413,7 +439,7 @@ window.createIslandView=function(root,sites,regions){
     oval(0,2.96,1,.27,.24,.27,amber,-1);
   }
   let w,fraction,follow=false,observer;
-  const place=id=>{const [x,y]=sites[id>=96?id-90:id%6];return [(x-300)/16,(246-y)/16]};
+  const place=id=>{const size=w?.mapSize||regions.length*6, key=Number.isInteger(id)&&id>=0?(id>=size?id-size+6:id%6):8;const [x,y]=sites[key]||sites[8];return [(x-300)/16,(246-y)/16]};
   function pose(i,job){
     const ticket=w.rail.tickets[i], here=w.zones[i],dest=job.site??w.pos[i];
     const next=w.zoneFor(i,dest),moving=w.boarding(i),r=clamp(fraction*1.35,0,1);
@@ -438,11 +464,70 @@ window.createIslandView=function(root,sites,regions){
     const angle=Math.atan2(aim[0]-x,aim[1]-z);
     return {x,z,angle,zone,inside,dest,ticket,moving};
   }
+  // CPU fallback uses the actual scene geometry and perspective camera.
+  // Clip against the near plane and paint back-to-front; no simulation state changes.
+  function softwareDraw(camera,light,background){
+    const {x,y,z,heading,tilt}=camera,W=software.width,H=software.height,sh=sin(heading),ch=cos(heading),st=sin(tilt),ct=cos(tilt),near=.08;
+    ctx2d.clearRect(0,0,W,H);
+    if(background){ctx2d.fillStyle=background;ctx2d.fillRect(0,0,W,H);}
+    const triangles=[];
+    function transform(k){
+      const a=vertices[k]-x,b=vertices[k+1]-y,c=vertices[k+2]-z,forward=a*sh+c*ch;
+      const d=forward*ct+b*st;
+      return [a*ch-c*sh,b*ct-forward*st,d];
+    }
+    function clip(poly){
+      const out=[];
+      for(let j=0;j<poly.length;j++){
+        const a=poly[j],b=poly[(j+1)%poly.length],ina=a[2]>=near,inb=b[2]>=near;
+        if(ina)out.push(a);
+        if(ina!==inb){const f=(near-a[2])/(b[2]-a[2]);out.push([a[0]+f*(b[0]-a[0]),a[1]+f*(b[1]-a[1]),near]);}
+      }return out;
+    }
+    for(let k=0;k<used;k+=18){
+      let poly=[transform(k),transform(k+6),transform(k+12)];
+      if(poly.every(p=>p[2]<near)||poly.every(p=>p[2]>100))continue;
+      if(poly.some(p=>p[2]<near))poly=clip(poly);
+      if(poly.length<3)continue;
+      const depth=poly.reduce((n,p)=>n+p[2],0)/poly.length;
+      const points=poly.map(p=>[W*(.5+.56*p[0]/p[2]),H*(.5-.8*p[1]/p[2])]);
+      if(points.some(p=>p.some(v=>!Number.isFinite(v)))||points.every(p=>p[0]<0)||points.every(p=>p[0]>W)||points.every(p=>p[1]<0)||points.every(p=>p[1]>H))continue;
+      const fog=clamp((depth-13)/52,0,1)*.87;
+      const shade=vertices[k+3]<0?1:light[3];
+      const color=[0,1,2].map(j=>Math.round(255*clamp(Math.abs(vertices[k+3+j])*shade*(1-fog)+light[j]*fog,0,1)));
+      triangles.push({points,depth,color:'rgb('+color.join(',')+')'});
+    }
+    triangles.sort((a,b)=>b.depth-a.depth);
+    for(const {points,color} of triangles){
+      ctx2d.fillStyle=color;ctx2d.beginPath();ctx2d.moveTo(...points[0]);for(let k=1;k<points.length;k++)ctx2d.lineTo(...points[k]);
+      ctx2d.closePath();ctx2d.fill();
+    }
+  }
+  function drawScene(camera,light,atmosphere,background=null){
+    if(backend==='webgl'){
+      try{
+        if(gl.isContextLost())throw Error('contexte graphique perdu');
+        const rgb=background||[0,0,0,0];
+        gl.clearColor(...rgb);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+        gl.uniform3f(view,camera.x,camera.y,camera.z);
+        gl.uniform4f(gl.getUniformLocation(program,'angle'),sin(camera.heading),cos(camera.heading),sin(camera.tilt),cos(camera.tilt));
+        gl.uniform4f(shade,...light);
+        gl.uniform3f(gl.getUniformLocation(program,'atmosphere'),...atmosphere);
+        gl.bufferData(gl.ARRAY_BUFFER,vertices.subarray(0,used),gl.DYNAMIC_DRAW);
+        gl.drawArrays(gl.TRIANGLES,0,used/6);
+        const err=gl.getError();if(err!==gl.NO_ERROR)throw Error('erreur WebGL '+err);
+      }catch(e){if(!fallback(e.message||'rendu impossible'))return false;}
+    }
+    if(backend==='software')softwareDraw(camera,light,background?'rgb('+background.slice(0,3).map(v=>Math.round(v*255)).join(',')+')':null);
+    wrap.dataset.frames=String(++renderedFrames);
+    return true;
+  }
   const verbs={walk:'Exploration',eat:'Repas',sleep:'Repos',harvest:'Récolte',study:'Étude',gather:'Collecte',build:'Construction',computer:'Ordinateur',off:'En attente'};
   function render(world,g,c,jobs,t,f){
     if(who<0)return;
     if(who===1&&!c.enabled){select(-1);return}
-    if(!dirty && performance.now()-last<50)return;
+    if(!ready()){select(-1);return;}
+    if(!dirty && performance.now()-last<(backend==='software'?140:50))return;
     last=performance.now();dirty=false;w=world;fraction=f;used=0;
     const i=who,j=1-i,me=i?c:g,peer=i?g:c,job=jobs[i],a=pose(i,job),b=pose(j,jobs[j]);
     const night=w.turn%36>=24,train=a.inside==='train';
@@ -458,11 +543,7 @@ window.createIslandView=function(root,sites,regions){
     const tilt=follow?Math.atan2(-.42,Math.max(1,Math.hypot(b.x-a.x,b.z-a.z))):pitch-.105;
     const bob=!a.inside&&job.site!==null&&job.site!==w.pos[i]&&f<.74?.045*sin(t*8):0;
     const y=1.42+bob;
-    canvas.style.background=night?'linear-gradient(#080b29,#535388 55%,#253650)':'linear-gradient(#397ed6,#a8effb 46%,#ffefd1 66%)';
-    gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
-    gl.uniform3f(view,a.x,y,a.z);gl.uniform4f(gl.getUniformLocation(program,'angle'),sin(heading),cos(heading),sin(tilt),cos(tilt));
-    gl.uniform4f(shade,night?.23:.66,night?.24:.88,night?.43:.99,a.inside?.94:night?.46:1);
-    gl.uniform3f(gl.getUniformLocation(program,'atmosphere'),t%200,!a.inside&&[2,4].includes(a.zone)?1:0,a.inside?1:0);
+    canvas.style.background=software.style.background=night?'linear-gradient(#080b29,#535388 55%,#253650)':'linear-gradient(#397ed6,#a8effb 46%,#ffefd1 66%)';
     if(!a.inside||train){
       const u=w.turn%36/36*tau;
       oval(a.x+27*sin(u),13+3*cos(u),a.z+27*cos(u),2,2,2,night?0xebeaff:0xffecad,-1);
@@ -489,8 +570,7 @@ window.createIslandView=function(root,sites,regions){
       if(w.rail.mines[a.zone])notice(-14,-5,'Mine');
       if(w.rail.end&&w.rail.end>=a.zone)notice(0,-11,'Quai');
     }
-    gl.bufferData(gl.ARRAY_BUFFER,vertices.subarray(0,used),gl.DYNAMIC_DRAW);
-    gl.drawArrays(gl.TRIANGLES,0,used/6);
+    if(!drawScene({x:a.x,y,z:a.z,heading,tilt},[night?.23:.66,night?.24:.88,night?.43:.99,a.inside?.94:night?.46:1],[t%200,!a.inside&&[2,4].includes(a.zone)?1:0,a.inside?1:0])){select(-1);return;}
     const roomName={train:'Train',mine:'Mine',tower:'Observatoire',mill:'Atelier',home:'Refuge'};
     const location=train?regions[w.rail.station]+' → '+regions[a.ticket.to]:regions[a.zone];
     const action=a.ticket?(train?'En train':a.ticket.from!==undefined?'Vers la gare':'Au quai'):verbs[job.action];
@@ -511,41 +591,42 @@ window.createIslandView=function(root,sites,regions){
     }
   }
   function select(i){
-    if(i>=0&&!program){
-      try{setup()}catch(e){program=null;$('eyeError').hidden=false;return}
-    }
+    if(i>=0&&!ready())return;
     follow=false;who=i;dirty=true;drag=null;yaw=pitch=0;
     buttons.forEach((b,k)=>b.setAttribute('aria-pressed',String(k===i+1)));
     root.classList.toggle('throughEyes',i>=0);wrap.hidden=i<0;
     $('eyeOptions').hidden=i<0;
+    if(i>=0)displayBackend();
   }
   buttons.forEach((b,k)=>b.onclick=()=>select(k-1));
   $('eyePeer').onclick=()=>{follow=!follow;dirty=true};
   $('eyeReset').onclick=()=>{follow=false;yaw=pitch=0;dirty=true};
   $('eyeMind').onchange=()=>{$('eyeData').hidden=!$('eyeMind').checked;dirty=true};
-  canvas.onpointerdown=e=>{follow=false;canvas.setPointerCapture(e.pointerId);drag=[e.clientX,e.clientY,yaw,pitch,e.pointerId]};
-  canvas.onpointermove=e=>{
+  for(const target of [canvas,software]){
+  target.onpointerdown=e=>{follow=false;try{target.setPointerCapture(e.pointerId)}catch(_){}drag=[e.clientX,e.clientY,yaw,pitch,e.pointerId]};
+  target.onpointermove=e=>{
     if(!drag||drag[4]!==e.pointerId)return;
-    yaw=drag[2]-(e.clientX-drag[0])*3.2/canvas.clientWidth;
-    pitch=clamp(drag[3]+(e.clientY-drag[1])*2/canvas.clientHeight,-.78,.84);dirty=true;
+    yaw=drag[2]-(e.clientX-drag[0])*3.2/Math.max(1,target.clientWidth);
+    pitch=clamp(drag[3]+(e.clientY-drag[1])*2/Math.max(1,target.clientHeight),-.78,.84);dirty=true;
   };
-  canvas.onlostpointercapture=()=>drag=null;
-  canvas.onkeydown=e=>{
+  target.onlostpointercapture=()=>drag=null;
+  target.onkeydown=e=>{
     if(!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Home'].includes(e.key))return;
     e.preventDefault();follow=false;yaw+=e.key==='ArrowLeft'?-.2:e.key==='ArrowRight'?.2:0;
     pitch=clamp(pitch+(e.key==='ArrowUp'?.12:e.key==='ArrowDown'?-.12:0),-.78,.84);
     if(e.key==='Home')yaw=pitch=0;dirty=true;
   };
-  canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();program=null;select(-1);$('eyeError').hidden=false});
-  canvas.addEventListener('webglcontextrestored',()=>{$('eyeError').hidden=true});
+  }
+  canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();if(backend==='webgl')fallback('contexte graphique perdu');});
+  canvas.addEventListener('webglcontextrestored',()=>{if(backend==='software'){backend='';ready();dirty=true;}});
+
   root.addEventListener('close',()=>select(-1));
   // The planet and first-person views share one WebGL context and terrain mesh.
   function prepareFlight(){
-    if(!program)try{setup()}catch(e){program=null;return false}
-    return !gl.isContextLost();
+    return ready();
   }
   function aerial(world,c,jobs,t,f,site,progress,orbit,pitchOffset){
-    if(!program||gl.isContextLost())return null;
+    if(!ready())return null;
     w=world;fraction=f;used=0;
     const zone=Math.floor(site/6),night=w.turn%36>=24;
     const [tx,tz]=place(site),p=w.plots[site];
@@ -556,23 +637,24 @@ window.createIslandView=function(root,sites,regions){
     const radius=dist*cos(angle),y=target*progress+dist*sin(angle);
     const x=tx*progress-radius*sin(heading),z=tz*progress-radius*cos(heading);
     observer={x,z,zone,air:true};
-    gl.clearColor(night?.05:.49,night?.08:.76,night?.23:.97,1);
-    gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
-    gl.uniform3f(view,x,y,z);
-    gl.uniform4f(gl.getUniformLocation(program,'angle'),sin(heading),cos(heading),-sin(angle),cos(angle));
-    gl.uniform4f(shade,night?.12:.66,night?.16:.88,night?.35:.99,night?.56:1);
-    gl.uniform3f(gl.getUniformLocation(program,'atmosphere'),t%200,[2,4].includes(zone)?1:0,0);
     terrain(zone,t,false);
     for(let i=0;i<(c.enabled?2:1);i++){
       const actor=pose(i,jobs[i]);
       if(!actor.inside && actor.zone===zone)friend(actor.x,actor.z,i,t,actor.angle,jobs[i]);
     }
-    gl.bufferData(gl.ARRAY_BUFFER,vertices.subarray(0,used),gl.DYNAMIC_DRAW);
-    gl.drawArrays(gl.TRIANGLES,0,used/6);
+    if(!drawScene({x,y,z,heading,tilt:-angle},[night?.12:.66,night?.16:.88,night?.35:.99,night?.56:1],[t%200,[2,4].includes(zone)?1:0,0],[night?.05:.49,night?.08:.76,night?.23:.97,1]))return null;
     dirty=true;
-    return canvas;
+    return backend==='software'?software:canvas;
   }
-  return {prepareFlight,aerial,render,get active(){return who>=0},sync(g,c){
+  function guardedRender(...args){
+    try{render(...args);}
+    catch(e){console.warn('NeuroCore vue subjective :',e);select(-1);report('Vue subjective interrompue : '+(e.message||'erreur de rendu')+'. La carte reste accessible.');}
+  }
+  function guardedAerial(...args){
+    try{return aerial(...args);}
+    catch(e){console.warn('NeuroCore survol :',e);report('Survol interrompu : '+(e.message||'erreur de rendu'));return null;}
+  }
+  return {prepareFlight,aerial:guardedAerial,render:guardedRender,get active(){return who>=0},sync(g,c){
     buttons[1].textContent=g.name;buttons[2].textContent=c.name;buttons[2].disabled=!c.enabled;
   }};
 };
