@@ -175,6 +175,11 @@ window.createPlanet=function(canvas,names,visit,onRegion,onZoom){
       }
       if(d>.32)badges.push({x,y,d,z});
     });
+    for(const [a,b] of w.civicRoads()){
+      const [u,v]=centers[a],[x,y]=centers[b],du=Math.atan2(sin(x-u),cos(x-u));
+      const track=sample(48,t=>project(u+du*t/tau,v+(y-v)*t/tau+.02*sin(t/2)));
+      path(track,'#5e422e',4);path(track,'#e5b975',2);
+    }
     for(let j=1;j<=w.rail.end+Number(w.rail.loop||w.rail.build>0);j++){
       const [a,b]=centers[j-1],[u,v]=centers[j%8];
       const track=sample(36,t=>project(a+(u-a)*t/tau,b+(v-b)*t/tau));

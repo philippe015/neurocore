@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover">
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 64 64%27%3E%3Crect width=%2764%27 height=%2764%27 rx=%2714%27 fill=%27%230b0f14%27/%3E%3Crect x=%273%27 y=%273%27 width=%2758%27 height=%2758%27 rx=%2712%27 fill=%27none%27 stroke=%27%2338bdf8%27 stroke-width=%274%27/%3E%3Ctext x=%2732%27 y=%2741%27 font-family=%27monospace%27 font-size=%2724%27 font-weight=%27bold%27 fill=%27%2338bdf8%27 text-anchor=%27middle%27%3ENC%3C/text%3E%3C/svg%3E">
-<title>NeuroCore Web v1.87.0 — Planète Nova</title>
+<title>NeuroCore Web v1.88.0 — Planète Nova</title>
 <meta name="theme-color" content="#0b0f14">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -1357,8 +1357,8 @@
       <div class="brand">
         <div class="brand-mark">NC</div>
         <div>
-          <h1>NeuroCore <span class="badge accent">SNN v1.87.0</span></h1>
-          <div class="brand-sub">Web v1.87.0 · Worker SNN · Planète 3D</div>
+          <h1>NeuroCore <span class="badge accent">SNN v1.88.0</span></h1>
+          <div class="brand-sub">Web v1.88.0 · Worker SNN · Planète 3D</div>
         </div>
       </div>
       <div class="actions">
@@ -1437,7 +1437,7 @@
         <button type="button" class="btn btn-sm" id="visitLeaveBtn">Quitter la visite</button>
       </div>
     </div>
-    <div class="row" style="gap:8px;flex-wrap:wrap;align-items:center"><strong style="color:#8bf7d8">Planète autonome · Web 1.87.0</strong><span class="badge" id="webWorkerBadge">Worker SNN : initialisation…</span></div>
+    <div class="row" style="gap:8px;flex-wrap:wrap;align-items:center"><strong style="color:#8bf7d8">Planète autonome · Web 1.88.0</strong><span class="badge" id="webWorkerBadge">Worker SNN : initialisation…</span></div>
     <p id="webWorldState" class="hint" role="status">Restauration de la planète…</p>
     <label><input type="checkbox" id="webAutonomy" disabled> Continuer la simulation même lorsque la carte est fermée</label>
     <label style="display:block;margin-top:4px"><input type="checkbox" id="webWorkerEnabled" checked> Exécuter le cerveau SNN et la planète dans un Web Worker (3D plus fluide)</label>
@@ -1657,6 +1657,9 @@
                 <p id="civilizationSummary" role="status" style="margin:8px 0"></p>
                 <label><input id="civilizationWork" type="checkbox"> Production autonome des adultes</label>
                 <p class="hint">À midi, les adultes actifs et reposés peuvent produire du bois ou du cristal dans un atelier, ou récolter un fruit mûr dans un jardin. Un maximum d’une unité par métier et par région ; les provisions restent limitées à 12. Les décisions neuronales et les soins restent autonomes.</p>
+                <label style="display:block;margin-top:8px"><input id="urbanAuto" type="checkbox"> Construction et commerce autonomes</label>
+                <div id="urbanSummary" role="status" style="color:#a7fce0;margin:6px 0"></div>
+                <small>Les bâtisseurs adultes financent les bâtiments et les routes avec les stocks locaux et le surplus commun. Les routes relient deux villages actifs ; les échanges transfèrent réellement le bois ou le cristal. Le chantier de Nova et GIZEMO reste prioritaire.</small>
                 <div id="civilizationRegions" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(145px,100%),1fr));gap:6px"></div>
                 <small>Choisissez une région pour consulter sa carte. Les compteurs de production sont cumulés depuis cette mise à jour.</small>
               </details>
@@ -4780,6 +4783,10 @@ brain.importBrain(sauvegarde);</pre>
       const sea=ctx.createLinearGradient(0,0,600,480);
       sea.addColorStop(0,'#112544');sea.addColorStop(1,'#064958');
       ctx.fillStyle=sea;ctx.fillRect(0,0,600,480);
+      for(const [a,b] of w.civicRoads()){
+        const x=75+a%4*150,y=60+120*Math.floor(a/4),u=75+b%4*150,v=60+120*Math.floor(b/4);
+        line(x,y,u,v,'#d7ad70',5);line(x,y,u,v,'#ffdea4',1.8);
+      }
       for(let j=0;j<regions.length;j++){
         const x=75+j%4*150,y=60+120*Math.floor(j/4);
         const here=w.project && Math.floor(w.project.site/6)===j;
@@ -4851,9 +4858,15 @@ brain.importBrain(sauvegarde);</pre>
       oval(x,y,2+i%4,1.3,i%3?'#07384844':'#a6efb659');
     }
     // Village paths are visible in developed regions too; geometry and hit targets remain unchanged.
-    if(!zone||w.plots.slice(start,start+6).some(Boolean))for(const [x,y] of sites.slice(0,8)){
+    if(!zone||w.plots.slice(start,start+6).some(Boolean)||w.civicRegion(zone).links.length)for(const [x,y] of sites.slice(0,8)){
       line(300,246,x,y,'#213b3d88',19);line(300,246,x,y,art.css(art.mix(biome.shore,biome.light,.22)),12);
       for(let j=1;j<6;j++)oval(300+(x-300)*j/6,246+(y-246)*j/6,5,3,'#b4d7bc');
+    }
+    const roads=w.civicRegion(zone).links;
+    if(roads.length){
+      line(300,246,300,399,'#695543',16);line(300,246,300,399,'#d7ad70',11);
+      if(nature.kind!=='Côte'){line(43,246,110,246,'#674d38',19);line(43,246,110,246,'#dca96c',13);for(let j=0;j<8;j++)line(48+j*8,239,48+j*8,253,'#96734c',1.5);}
+      label('Routes · '+roads.length,300,397,'#fff1c8',12);
     }
     poly('#48cbe6',226,371,260,383,253,417,249,480,215,480,225,409);
     oval(240,374,27,11,'#57dff2');
@@ -5820,9 +5833,13 @@ brain.importBrain(sauvegarde);</pre>
     const sum=k=>rows.reduce((n,r)=>n+r[k],0);
     $('civilizationWork').checked=w.civilization.enabled;
     $('civilizationWork').disabled=!!window.__neurocoreVisitMode||!!replaying;
+    $('urbanAuto').checked=w.urban.enabled;
+    $('urbanAuto').disabled=!!window.__neurocoreVisitMode||!!replaying;
+    const urban=regions.map((_,z)=>w.civicRegion(z)),total=k=>urban.reduce((n,r)=>n+r[k],0);
+    $('urbanSummary').textContent=total('built')+' constructions · '+total('upgrades')+' rénovations · '+w.urban.roads.length+' routes · '+total('received')+' livraisons'+(!w.auto||!w.civilization.enabled||!w.urban.enabled?' · En pause':'');
     $('civilizationSummary').textContent=sum('adult')+' adultes · '+sum('young')+' petits · '+sum('eggs')+' œufs · '+rows.filter(r=>r.adult+r.young>0).length+'/'+regions.length+' villages habités · Production : '+sum('wood')+' bois, '+sum('gems')+' cristal, '+sum('food')+' provisions';
     civilizationRegions.forEach((b,z)=>{
-      const r=rows[z],message=regions[z]+' · '+r.buildings+'/6 bâtis\n'+r.adult+' adultes · '+r.young+' petits · '+r.eggs+' œufs\n'+r.wood+' bois · '+r.gems+' cristal · '+r.food+' repas';
+      const r=rows[z],u=urban[z],message=regions[z]+' · '+u.stage+' · '+r.buildings+'/6 bâtis\n'+r.adult+' adultes · '+r.young+' petits · '+r.eggs+' œufs\n'+r.wood+' bois · '+r.gems+' cristal · '+r.food+' repas\nStock local : '+u.wood+' bois · '+u.gems+' cristal · '+u.links.length+' route(s)'+(u.last?'\n'+u.last:'');
       if(b.textContent!==message)b.textContent=message;
       b.setAttribute('aria-pressed',String(Math.floor(islandSelected/6)===z));
     });
@@ -5831,6 +5848,11 @@ brain.importBrain(sauvegarde);</pre>
   $('civilizationWork').onchange=e=>{
     if(window.__neurocoreVisitMode||replaying)return;
     engine.island.civilization.enabled=e.target.checked;
+    window.NeuroCoreWorkerBridge?.markIslandDirty();scheduleAutoSave();refreshCivilization(engine.island);
+  };
+  $('urbanAuto').onchange=e=>{
+    if(window.__neurocoreVisitMode||replaying)return;
+    engine.island.urban.enabled=e.target.checked;
     window.NeuroCoreWorkerBridge?.markIslandDirty();scheduleAutoSave();refreshCivilization(engine.island);
   };
   $('sandboxFrontier').onclick=()=>{const w=engine.island,z=regions.findIndex((_,k)=>!((w.explored[0]|w.explored[1])&(1<<k)));if(z>=0)pickSite(z*6);};
@@ -9375,7 +9397,7 @@ brain.importBrain(sauvegarde);</pre>
   $('webEnterWorld').onclick=()=>enterWorld(false);
   $('webOpen3D').onclick=()=>enterWorld(true);
   setInterval(webWorldTick,500);
-  // Web 1.87.0 : Worker badge, Visit mode & Web Speech Mic
+  // Web 1.88.0 : Worker badge, Visit mode & Web Speech Mic
   if ($('btnGremlinMicIntent')) $('btnGremlinMicIntent').hidden = true;
 
   function updateWorkerBadge() {

@@ -105,6 +105,7 @@
         ],
         bm: biomes,
         fauna: w.ecosystem?.regions.map(r=>[r.birds,r.grazers,r.fish]),
+        roads:w.urban?.roads.slice(0,28),
         ns: nests, ag: w.guardiansEnabled!==false
       }
     };
@@ -161,6 +162,7 @@
       },
       biomes,
       ecosystem: Array.isArray(d.fauna)?{lastDay:Math.floor(Math.max(0,Number(d.t)||0)/36),regions:d.fauna.slice(0,zones).map(r=>Array.isArray(r)?{birds:r[0],grazers:r[1],fish:r[2]}:{})}:undefined,
+      urban:{enabled:false,roads:Array.isArray(d.roads)?d.roads.slice(0,28):[]},
       nests,
       guardiansEnabled: d.ag!==false,
       auto: false,

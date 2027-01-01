@@ -392,6 +392,14 @@ window.createIslandView=function(root,sites,regions){
         for(const dx of [-.22,.22])for(const dz of [-.12,.12])box(x+dx,0,z+dz,.07,.29,.07,wood);
       }else if(!nature.frozen){oval(x,.06,z,.24,.055,.10,0xc0e4b7,1,6,3);}
     }
+    if(w.civicRegion(zone).links.length){
+      box(0,.034,-20,1.8,.025,19,0xc3a475);
+      if(nature.kind!=='Côte'){
+        box(-14,.12,0,6,.16,1.7,wood);
+        for(let j=0;j<12;j++)box(-16.75+j*.5,.28,0,.46,.04,1.72,0xd6aa72);
+        for(const side of [-.88,.88]){box(-14,.58,side,6,.09,.08,wood);for(let j=0;j<5;j++)box(-17+j*1.5,.28,side,.12,.42,.12,wood);}
+      }
+    }
     for(let j=0;j<65;j++){
       const x=(j*37%43)-21,z=(j*j*13%37)-18;
       if(biome.sparse)cone(x,0,z,.15,.08+j%3*.04,art.mix(biome.shade,biome.light,.45),5);
