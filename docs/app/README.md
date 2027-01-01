@@ -1,4 +1,6 @@
-# NeuroCore Web v1.83.0
+# NeuroCore Web v1.84.0
+
+Civilisation terrestre v1.84.0 : après chargement d’une zone OSM, « Transférer leur civilisation ici » conserve en IndexedDB une copie locale du territoire. Les 96 terrains et 16 secteurs sont implantés virtuellement sur la carte ; mêmes bâtiments, habitants, œufs, anges, stocks, chantiers et cerveaux que le monde d’origine, sans double simulation. La carte et ses implantations restent schématiques ; les actions utilisent le moteur d’écologie existant, pas un nouveau modèle d’urbanisme ou d’itinéraires piétons des habitants. « Reprendre leur territoire » restaure la carte sans requête Internet ; les sauvegardes du cerveau restent dans leur format habituel. Aucun changement de la carte OSM publique.
 
 Exploration 3D v1.83.0 : après avoir chargé une zone, choisissez Carte 2D, Monde 3D ou Yeux de Gizmo/Nova. Projection perspective sur Canvas 2D (sans WebGL), bâtiments issus des contours OSM, hauteurs renseignées ou estimées, caméra suivant les déplacements simulés, geste à un doigt pour orienter la caméra et pincement pour zoomer. Les scènes sont des reconstitutions schématiques, pas des images Street View ni des perceptions neuronales brutes. Carte et mémoire antérieures conservées.
 
