@@ -52,5 +52,20 @@ function mapSurface(ctx,edge,z,c,dark){
  if(dark){ctx.fillStyle='#06133148';ctx.fillRect(0,80,600,350);}
  ctx.restore();return b;
 }
-return {biome,hash,rgb,floats,mix,css,mapSurface};
+// Shared moving representatives, not one mesh per animal. Stable paths, bounded counts.
+function wildlife(zone,n,t=0){
+ const animals=[];
+ for(const [kind,count,cap] of [['bird',n.birds,4],['grazer',n.grazers,4],['fish',n.fish,3]]){
+  const shown=Math.min(cap,Math.ceil(count/4));
+  for(let j=0;j<shown;j++){
+   const k=j+(kind==='bird'?100:kind==='fish'?200:300),a=hash(zone,k)*Math.PI*2+t*(kind==='bird'?.24:.12);
+   animals.push({kind,x:kind==='fish'?-14+.57*Math.sin(a):18*Math.cos(a),
+    z:kind==='fish'?9*Math.sin(a):16*Math.sin(a),
+    y:kind==='bird'?4+hash(zone,k+1)*3:kind==='fish'?.08:0,wing:Math.sin(t*7+j)});
+  }
+ }
+ return animals;
+}
+function waterColor(n){return n.frozen?0xc2e8ef:mix(0x5ca7a5,0x236eab,n.level/100);}
+return {biome,hash,rgb,floats,mix,css,mapSurface,wildlife,waterColor};
 });

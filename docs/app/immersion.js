@@ -286,8 +286,9 @@ window.createIslandView=function(root,sites,regions){
   }
   function terrain(zone,t,train){
     const local=w.climate(zone),snow=local.snow>=15,dry=local.green<32,art=window.NeuroCoreWorldArt,biome=art.biome(zone,local);
-    const leaf=biome.leaf,earth=biome.base;
-    box(0,train?-.65:-.3,0,120,.29,120,earth);
+    const leaf=biome.leaf,earth=biome.base,nature=w.nature(zone);
+    box(0,-.8,0,180,.12,180,0x337fa6);
+    box(0,train?-.65:-.3,0,96,.29,96,earth);
     for(let j=0;j<24;j++){
       const a=tau*j/24,h=4+art.hash(zone,j)*7+(biome.rocky?9:0),x=(43+art.hash(zone,j+30)*5)*sin(a),z=(43+art.hash(zone,j+30)*5)*cos(a);
       const stone=art.mix(biome.shade,0x54718b,.32);
@@ -309,7 +310,7 @@ window.createIslandView=function(root,sites,regions){
     }
     for(let j=0;j<40;j++){
       const a=tau*j/40,r=22+j*11%13;
-      const x=r*sin(a),z=r*cos(a),h=2.7+art.hash(zone,j+60)*4.1;
+      const x=r*sin(a),z=r*cos(a),h=(2.7+art.hash(zone,j+60)*4.1)*(.48+.65*local.green/100);
       if(biome.kind==='desert'&&j%3!==0)cone(x,0,z,4,1+j%4,biome.light,7);
       else tree(x,z,h);
     }
@@ -367,14 +368,29 @@ window.createIslandView=function(root,sites,regions){
       const x=12*sin(j*13),z=10*cos(j*37);
       cone(x,.02,z,.14,.27,j%2?0xffcc88:0xff9aba,4);
     }
-    if(biome.water){
+    if(nature.kind!=='Côte'){
+      const width=.6+1.6*nature.level/100,water=art.waterColor(nature);
       // A low, curved stream with coloured banks and shallow water; outside the walkable plot pads.
       for(let j=0;j<20;j++){
         const z=-17+j*1.7,next=z+1.7,x=-14+.42*sin(z*.23),u=-14+.42*sin(next*.23);
         const strip=(r,y,col)=>face([x-r,y,z],[x+r,y,z],[u+r,y,next],[u-r,y,next],col,1);
-        strip(2.6,.010,biome.shore);strip(2.15,.016,0x57b8b2);strip(1.52,.022,0x227fa6);
-        if(j%2===0)box(x+.6*sin(t+j),.027,z,.64,.009,.08,0xa2e3e5,.9);
+        strip(width+.45,.010,biome.shore);strip(width+.2,.016,0x57b8b2);strip(width,.022,water);
+        if(!nature.frozen&&j%2===0)box(x+.5*sin(t+j),.027,z,.64,.009,.08,0xa2e3e5,.9);
       }
+      if(zone!==4){oval(-15,.035,0,width*1.65,.018,5.6,water,1,16,2);}
+      // Waterfall outside the construction pads, fed by the regional stream.
+      if(zone===4&&!nature.frozen){box(-14,0,-18,3.4,2.4,.65,biome.shade);box(-14,.03,-17.57,width*1.5,2.3,.19,water);for(let j=0;j<5;j++)box(-14-width*.6+j*width*.3,(t*2+j*.51)%2.2,-17.42,.09,.38,.07,0xd1ffff);}
+    }
+    for(const a of art.wildlife(zone,nature,t)){
+      const {x,y,z}=a;
+      if(a.kind==='bird'){
+        const h=a.wing*.17;
+        face([x,y,z],[x-.55,y+h,z-.08],[x-.18,y,z+.23],[x,y,z+.14],0xffe6b9,1);
+        face([x,y,z],[x+.55,y+h,z-.08],[x+.18,y,z+.23],[x,y,z+.14],0xffe6b9,1);
+      }else if(a.kind==='grazer'){
+        oval(x,.35,z,.4,.23,.23,0xba8d59,1,7,3);oval(x+.36,.56,z,.17,.19,.16,0xe2ba84,1,6,3);
+        for(const dx of [-.22,.22])for(const dz of [-.12,.12])box(x+dx,0,z+dz,.07,.29,.07,wood);
+      }else if(!nature.frozen){oval(x,.06,z,.24,.055,.10,0xc0e4b7,1,6,3);}
     }
     for(let j=0;j<65;j++){
       const x=(j*37%43)-21,z=(j*j*13%37)-18;

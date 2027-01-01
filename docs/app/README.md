@@ -1,4 +1,6 @@
-# NeuroCore Web v1.86.0
+# NeuroCore Web v1.87.0
+
+Monde naturel vivant : populations régionales persistantes (oiseaux, herbivores et poissons), renouvellement quotidien limité selon les habitats, croissance visuelle de la végétation, niveau et gel des eaux, faune animée sur la carte et en vue subjective. Les animaux ne modifient pas les réserves des Grimlis. Les anciennes sauvegardes reçoivent une population initiale proportionnée à leur biome.
 
 Graphismes procéduraux : palettes des 16 biomes, terrain cartographique texturé, côtes et relief du globe, eau sinueuse, rochers, arbres et éclairage du jour et de la nuit dans les vues subjectives. Les modèles et couleurs sont calculés localement ; les positions, parcelles, réseaux neuronaux et règles de simulation sont inchangés. Le rendu logiciel demeure disponible.
 

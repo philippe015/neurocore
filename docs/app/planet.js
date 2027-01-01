@@ -134,7 +134,12 @@ window.createPlanet=function(canvas,names,visit,onRegion,onZoom){
         dot(x,y,s,art.css(b.shade));dot(x-1,y-2,s*.69,art.css(b.leaf));
       }else dot(x,y,s*.7,z===5?'#fedc8a':'#93f1da');
     }
-    if(b.water){const stream=sample(32,a=>project(u+.42*(a/PI-1),v+.04*sin(3*a)));path(stream,'#b4e5cf',5.5);path(stream,'#39a1c4',3.3);}
+    if([2,4,10,11,14].includes(z)){
+      const n={level:local.water,frozen:local.snow>=25},width=1.4+local.water*.035;
+      const stream=sample(32,a=>project(u-.35+.022*sin(3*a),v+.14*(a/PI-1)));
+      path(stream,'#b4e5cf',width+2);path(stream,art.css(art.waterColor(n)),width);
+      if(z!==4){const lake=sample(32,a=>project(u-.35+(.025+local.water*.0004)*cos(a),v+.05*sin(a)));if(lake.every(p=>p[2]>=0))path(lake,'#b4e5cf',1,art.css(art.waterColor(n)));}
+    }
   }
   function render(w,g,c,drawPlot){
     const now=performance.now();

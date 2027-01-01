@@ -83,7 +83,7 @@ function mesh(w,companionEnabled=true){
     }
     // Regional relief and trees, positioned away from the six construction pads.
     for(let j=0;j<20;j++){
-      const a=j*2.399+z,x=(.37+.025*art.hash(z,j))*Math.cos(a),y=(.18+.018*art.hash(z,j+40))*Math.sin(a),s=.8+.36*art.hash(z,j+80);
+      const a=j*2.399+z,x=(.37+.025*art.hash(z,j))*Math.cos(a),y=(.18+.018*art.hash(z,j+40))*Math.sin(a),s=(.8+.36*art.hash(z,j+80))*(biome.rocky?1:.48+.65*cl.green/100);
       if(biome.rocky){peak(u,v,x,y,.038*s,(biome.kind==='tundra'?.029:.061)*s,art.floats(biome.shade),art.floats(biome.kind==='volcanic'?0xcf7352:biome.kind==='canyon'?biome.light:0xe1e7e5));}
       else if(biome.kind==='desert'){peak(u,v,x,y,.051*s,.024*s,art.floats(biome.base),art.floats(biome.light));}
       else{
@@ -93,9 +93,11 @@ function mesh(w,companionEnabled=true){
       }
       counts.scenery++;
     }
-    if(biome.water)for(let k=0;k<12;k++){
+    const nature=w.nature(z);
+    if(nature.kind!=='Côte')for(let k=0;k<12;k++){
       const xx=-.35+.025*Math.sin(k*.65),yy=-.13+k*.024;
-      block(u,v,xx,yy,.046,.026,.002,art.floats(0x55bec2),.004);
+      const width=(.018+.035*nature.level/100)*(z!==4&&k>=4&&k<=7?1.8:1);
+      block(u,v,xx,yy,width,.028,.002,art.floats(art.waterColor(nature)),.004);
     }
     markers.push({kind:'region',z,position:point(u,v,1.07)});
     for(let j=0;j<6;j++){

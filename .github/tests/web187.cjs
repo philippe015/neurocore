@@ -1,0 +1,21 @@
+'use strict';
+const assert=require('node:assert/strict');
+const NC=require('../../docs/app/neurocore.js'),art=require('../../docs/app/web-world-art.js'),world=require('../../docs/app/world3d.js');
+const e=new NC.NeuroCoreEngine({seed:2027}),w=e.island;
+const old=JSON.parse(e.exportBrain());delete old.island.ecosystem;
+const restore=new NC.NeuroCoreEngine();restore.importBrain(old);
+assert.deepEqual(restore.island.ecosystem,w.ecosystem);
+assert.equal(w.ecosystem.regions.length,16);
+assert.equal(w.nature(5).fish,0);assert(w.nature(11).fish>0);
+const before={...w.nature(11)};w.biomes[11].water=0;w.biomes[11].green=0;w.biomes[11].snow=100;w.turn=36;w.advanceNature();
+assert.equal(w.nature(11).fish,before.fish-2);assert(w.nature(11).frozen);
+const daily=JSON.stringify(w.ecosystem);w.advanceNature();assert.equal(JSON.stringify(w.ecosystem),daily);
+w.biomes[11].water=100;w.biomes[11].green=100;w.biomes[11].snow=0;w.turn=72;w.advanceNature();
+assert.equal(w.nature(11).fish,before.fish-1);
+w.plots[0]={kind:'home',level:2};const save=JSON.parse(e.exportBrain());restore.importBrain(save);
+assert.deepEqual(restore.island.ecosystem,w.ecosystem);assert.equal(restore.island.plots[0].level,2);
+for(let z=0;z<16;z++){const n=w.nature(z);const a=art.wildlife(z,n,1);assert(a.length<=11);assert.deepEqual(a,art.wildlife(z,n,1));assert(a.every(a=>[a.x,a.y,a.z].every(Number.isFinite)));assert.equal(typeof art.waterColor(n),'number');}
+const snapshot=JSON.stringify(w.toJSON());assert(world.mesh(w).vertices.every(Number.isFinite));assert.equal(JSON.stringify(w.toJSON()),snapshot);
+const active=new NC.NeuroCoreEngine({seed:8});for(let i=0;i<200;i++)active.island.step(active.gremlin,active.companion);
+assert(active.island.ecosystem.lastDay>=0);assert(active.island.ecosystem.regions.every(r=>Object.values(r).every(n=>Number.isInteger(n)&&n>=0&&n<=24)));
+console.log('Écosystème : migration, renouvellement quotidien borné, sécheresse, gel, repeuplement, sauvegarde, rendu déterministe et simulation OK');

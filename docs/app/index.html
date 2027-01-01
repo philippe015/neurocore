@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover">
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 64 64%27%3E%3Crect width=%2764%27 height=%2764%27 rx=%2714%27 fill=%27%230b0f14%27/%3E%3Crect x=%273%27 y=%273%27 width=%2758%27 height=%2758%27 rx=%2712%27 fill=%27none%27 stroke=%27%2338bdf8%27 stroke-width=%274%27/%3E%3Ctext x=%2732%27 y=%2741%27 font-family=%27monospace%27 font-size=%2724%27 font-weight=%27bold%27 fill=%27%2338bdf8%27 text-anchor=%27middle%27%3ENC%3C/text%3E%3C/svg%3E">
-<title>NeuroCore Web v1.86.0 — Planète Nova</title>
+<title>NeuroCore Web v1.87.0 — Planète Nova</title>
 <meta name="theme-color" content="#0b0f14">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -1357,8 +1357,8 @@
       <div class="brand">
         <div class="brand-mark">NC</div>
         <div>
-          <h1>NeuroCore <span class="badge accent">SNN v1.86.0</span></h1>
-          <div class="brand-sub">Web v1.86.0 · Worker SNN · Planète 3D</div>
+          <h1>NeuroCore <span class="badge accent">SNN v1.87.0</span></h1>
+          <div class="brand-sub">Web v1.87.0 · Worker SNN · Planète 3D</div>
         </div>
       </div>
       <div class="actions">
@@ -1437,7 +1437,7 @@
         <button type="button" class="btn btn-sm" id="visitLeaveBtn">Quitter la visite</button>
       </div>
     </div>
-    <div class="row" style="gap:8px;flex-wrap:wrap;align-items:center"><strong style="color:#8bf7d8">Planète autonome · Web 1.86.0</strong><span class="badge" id="webWorkerBadge">Worker SNN : initialisation…</span></div>
+    <div class="row" style="gap:8px;flex-wrap:wrap;align-items:center"><strong style="color:#8bf7d8">Planète autonome · Web 1.87.0</strong><span class="badge" id="webWorkerBadge">Worker SNN : initialisation…</span></div>
     <p id="webWorldState" class="hint" role="status">Restauration de la planète…</p>
     <label><input type="checkbox" id="webAutonomy" disabled> Continuer la simulation même lorsque la carte est fermée</label>
     <label style="display:block;margin-top:4px"><input type="checkbox" id="webWorkerEnabled" checked> Exécuter le cerveau SNN et la planète dans un Web Worker (3D plus fluide)</label>
@@ -1663,6 +1663,8 @@
               <details id="climatePanel" style="border:1px solid #34747b;background:#082237;border-radius:12px;padding:10px;margin-bottom:8px">
                 <summary id="climateNow" style="color:#a7fce0">Planète vivante</summary>
                 <div id="biomeStats" style="white-space:pre-line;line-height:1.6"></div>
+                <div id="natureStats" style="white-space:pre-line;line-height:1.6;color:#a7fce0;margin:6px 0"></div>
+                <small>La faune se renouvelle chaque jour selon l’eau, la végétation et la neige ; seuls quelques animaux sont dessinés pour garder la carte fluide.</small>
                 <small>Chaque saison dure quatre jours. Pluie et fonte des neiges alimentent le sol. Les jardins favorisent la végétation, les mines la réduisent. En journée, les pollinisateurs peuvent ajouter une portion par récolte si le garde-manger a de la place.</small>
                 <section style="background:#101b32;padding:10px;border-radius:10px;margin:10px 0">
                   <strong style="color:#ffdc97">Adaptation cognitive</strong>
@@ -4829,8 +4831,15 @@ brain.importBrain(sauvegarde);</pre>
     const art=window.NeuroCoreWorldArt;
     const biome=art.mapSurface(ctx,edge,zone,local,dark);
     if(ctx.canvas.dataset)ctx.canvas.dataset.biome=biome.kind;
-    if(zone===2||zone===5)for(let i=0;i<3;i++)oval(300,387-i*4,87-i*6,16-i*2,['#edcf92','#80e6ce','#269cb5'][i]);
-    if(zone===4)for(let i=0;i<95;i++)oval(242+21*sin(i*.08),110+i*2.85,10,5,'#57dff2');
+    const nature=w.nature(zone),water=art.css(art.waterColor(nature)),width=5+nature.level*.10;
+    if(nature.kind!=='Côte'){
+      for(let j=0;j<70;j++){
+        const y=113+j*3.65,x=76+8*sin(j*.12);
+        oval(x,y,width+5,4,'#c7c394');oval(x,y,width,3.8,water);
+      }
+      if(zone!==4){const r=9+nature.level*.16;oval(76,246,r+4,r*1.6+4,'#d0c497');oval(76,246,r,r*1.6,water);}
+      if(!nature.frozen)for(let j=0;j<8;j++){const y=117+(j*31+t*22)%252;line(72,y,80,y+4,'#c0f6ee99',1.5);}
+    }
     if(zone===3||zone===6)for(const x of [105,210,380,480]){
       const y=x===105||x===480?172:122;
       poly('#263653',x-36,y,x,y-83,x+40,y);poly('#859cbe',x,y-83,x+40,y,x+12,y-9);
@@ -4850,6 +4859,7 @@ brain.importBrain(sauvegarde);</pre>
     oval(240,374,27,11,'#57dff2');
     for(let i=0;i<10;i++){const y=381+(t*55+i*21)%106;line(229+i*2-(y-381)*.08,y,228+i*2-(y-381)*.08,y+13,'#c7ffff99',3);}
     function pine(x,y,h){
+      h*=.48+.65*local.green/100;
       oval(x,y,h*.33,h*.1,'#072c3a88');
       if(['desert','savanna','canyon','volcanic'].includes(biome.kind)){
         const leaf=art.css(biome.leaf);
@@ -5067,6 +5077,13 @@ brain.importBrain(sauvegarde);</pre>
       poly('#fff4cc',-5,0,-13,15,13,15,5,0);oval(0,-6,6,6,'#ffe7a4');
       ctx.strokeStyle='#ffdc75';ctx.lineWidth=2;ctx.beginPath();ctx.ellipse(0,-15,7,2.5,0,0,Math.PI*2);ctx.stroke();
       label(angel.name,0,-21,'#fff4cd',10);ctx.restore();}
+    for(const a of art.wildlife(zone,nature,t)){
+      const x=300+a.x*15,y=246-a.z*8-a.y*7;
+      if(a.kind==='bird'){line(x-8,y+a.wing*4,x,y,'#fff0c8',2);line(x,y,x+8,y+a.wing*4,'#fff0c8',2);}
+      else if(a.kind==='fish'){if(!nature.frozen){const fx=76+Math.sin(a.z)*width*.5;oval(fx,y,4,2,'#d3f0c2');poly('#d3f0c2',fx-3,y,fx-7,y-2,fx-7,y+2);}}
+      else {oval(x,y,7,3,'#28382a66');oval(x,y-5,6,3.7,'#c69a66');oval(x+5,y-8,3,3,'#e1ba86');line(x-3,y-3,x-3,y+1,'#674b39',1.5);line(x+3,y-3,x+3,y+1,'#674b39',1.5);}
+    }
+    if(ctx.canvas.dataset)ctx.canvas.dataset.wildlife=String(nature.birds+nature.grazers+nature.fish);
     drawPair(ctx,points);
     if(local.weather==='Pluie'||local.weather==='Neige'||local.weather==='Vent'){
       const rain=local.weather==='Pluie',wind=local.weather==='Vent';
@@ -5499,6 +5516,8 @@ brain.importBrain(sauvegarde);</pre>
     $('seasonBuildings').textContent=regions[z]+' · Isolation renforcée '+features.filter(f=>f==='insulation').length+
       ' · Brise-soleil '+features.filter(f=>f==='shade').length+
       '. Ces protections économisent de l’énergie pendant les activités sur place et améliorent le repos quand le climat le justifie.';
+    const nature=w.nature(z);
+    $('natureStats').textContent=nature.kind+(nature.kind==='Côte'?' · Océan':' · Niveau '+nature.level+' %'+(nature.frozen?' · Gelé':''))+'\nOiseaux '+nature.birds+' · Herbivores '+nature.grazers+' · Poissons '+nature.fish;
     $('biomeStats').textContent=[regions[z]+' · Jour '+c.day+'/4 · '+c.season,
       'Humidité du sol '+c.water+' % · Végétation '+c.green+' %',
       'Enneigement '+c.snow+' % · Pollinisateurs actifs '+c.pollinators,
@@ -9356,7 +9375,7 @@ brain.importBrain(sauvegarde);</pre>
   $('webEnterWorld').onclick=()=>enterWorld(false);
   $('webOpen3D').onclick=()=>enterWorld(true);
   setInterval(webWorldTick,500);
-  // Web 1.86.0 : Worker badge, Visit mode & Web Speech Mic
+  // Web 1.87.0 : Worker badge, Visit mode & Web Speech Mic
   if ($('btnGremlinMicIntent')) $('btnGremlinMicIntent').hidden = true;
 
   function updateWorkerBadge() {

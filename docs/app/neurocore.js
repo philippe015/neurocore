@@ -8355,6 +8355,13 @@ class ContextCognition {
         return {water:value(b?.water,base),green:value(b?.green,base),snow:value(b?.snow,0),
           fruit:int(b?.fruit)};
       });
+      // Wildlife is independent of the neuronal RNG and does not consume player resources.
+      const eco=o.ecosystem||{};
+      this.ecosystem={lastDay:Number.isSafeInteger(eco.lastDay)?clamp(eco.lastDay,-1,Math.floor(this.turn/36)):-1,
+        regions:this.biomes.map((b,z)=>{
+          const target=this.natureTarget(z,b),row=eco.regions?.[z];
+          return Object.fromEntries(Object.keys(target).map(k=>[k,Number.isInteger(row?.[k])?int(row[k],24):target[k]]));
+        })};
       this.awayEnabled=o.awayEnabled!==false;
       this.awaySince=this.awayEnabled && Number.isSafeInteger(o.awaySince) && o.awaySince>0 ? o.awaySince : 0;
       this.language=new PairLanguage(o.language,this.turn);
@@ -8675,6 +8682,7 @@ class ContextCognition {
       if(this.guardiansEnabled)delete saved.guardiansEnabled;
       if(this.civilization.enabled&&this.civilization.lastDay===-1&&!this.civilization.regions.some(r=>r.wood||r.gems||r.food))delete saved.civilization;
       if(!this.nests.some(n=>n.length))delete saved.nests;
+      if(this.ecosystem.lastDay===-1)delete saved.ecosystem;
       if(!this.turn)delete saved.biomes;
       if(!this.winterStock)delete saved.winterStock;
       if(!this.seasonMemory.some(m=>m.stored||m.used||m.cells.some(r=>r.n)))delete saved.seasonMemory;
@@ -9247,6 +9255,28 @@ class ContextCognition {
         icon:{Neige:'❄',Pluie:'☂',Canicule:'☀',Vent:'≋',Éclaircies:'☼'}[weather],
         flowers,pollinators:flowers && !wet && turn%36<24?Math.floor(b.green/12):0};
     }
+    natureTarget(z,b){
+      const waterZones=[2,4,10,11,14],wet=waterZones.includes(z);
+      const vegetation=clamp(b.green-b.snow*.55,0,100);
+      return {birds:clamp(Math.round(vegetation*.17+b.water*.05),0,24),
+        grazers:clamp(Math.round(vegetation*.14),0,24),
+        fish:wet?clamp(Math.round(b.water*.24),0,24):0};
+    }
+    nature(z){
+      const b=this.biomes[z],kind=({2:'Lagon',4:'Rivière',10:'Marais',11:'Lac côtier',14:'Lac'})[z]||'Côte';
+      return {...this.ecosystem.regions[z],kind,level:kind==='Côte'?100:b.water,
+        frozen:kind!=='Côte'&&b.snow>=25,vegetation:b.green};
+    }
+    advanceNature(){
+      const day=Math.floor(this.turn/36),eco=this.ecosystem;
+      if(eco.lastDay>=day)return;
+      eco.lastDay=day;
+      this.biomes.forEach((b,z)=>{
+        const target=this.natureTarget(z,b),r=eco.regions[z];
+        // Natural recruitment/migration and habitat losses are limited per simulated day.
+        for(const k of Object.keys(target))r[k]+=clamp(target[k]-r[k],-2,1);
+      });
+    }
     advanceBiomes(){
       if(this.turn%6)return;
       for(let z=0;z<worldZones;z++){
@@ -9260,6 +9290,7 @@ class ContextCognition {
         const target=clamp(15+b.water+gardens*5-(this.rail.mines[z]?9:0)-Math.min(30,b.snow),5,100);
         b.green+=clamp(target-b.green,-2,3);
       }
+      this.advanceNature();
     }
     get harvestDelay() { return Math.max(1,5-this.tech[0]); }
     hunger(i,g) { return i ? this.novaHunger : g.hunger; }
