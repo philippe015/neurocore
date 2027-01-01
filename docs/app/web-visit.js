@@ -104,6 +104,7 @@
           (w.rail?.stock || []).slice(0, 8)
         ],
         bm: biomes,
+        fauna: w.ecosystem?.regions.map(r=>[r.birds,r.grazers,r.fish]),
         ns: nests, ag: w.guardiansEnabled!==false
       }
     };
@@ -159,6 +160,7 @@
         stock: Array.isArray(rl[7]) ? rl[7] : []
       },
       biomes,
+      ecosystem: Array.isArray(d.fauna)?{lastDay:Math.floor(Math.max(0,Number(d.t)||0)/36),regions:d.fauna.slice(0,zones).map(r=>Array.isArray(r)?{birds:r[0],grazers:r[1],fish:r[2]}:{})}:undefined,
       nests,
       guardiansEnabled: d.ag!==false,
       auto: false,
