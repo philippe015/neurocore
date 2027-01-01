@@ -1,4 +1,6 @@
-# NeuroCore Web v1.82.0
+# NeuroCore Web v1.83.0
+
+Exploration 3D v1.83.0 : après avoir chargé une zone, choisissez Carte 2D, Monde 3D ou Yeux de Gizmo/Nova. Projection perspective sur Canvas 2D (sans WebGL), bâtiments issus des contours OSM, hauteurs renseignées ou estimées, caméra suivant les déplacements simulés, geste à un doigt pour orienter la caméra et pincement pour zoomer. Les scènes sont des reconstitutions schématiques, pas des images Street View ni des perceptions neuronales brutes. Carte et mémoire antérieures conservées.
 
 Exploration terrestre v1.82.0 : depuis « Planète autonome », charger volontairement un extrait OSM de 800 m via Overpass ; Gizmo et Nova explorent les arêtes piétonnes et mémorisent des éléments cartographiés. Les faits alimentent les réseaux de langage existants, sans inventer des découvertes. L'option photo interroge Wikimedia Commons sur demande et entraîne le réseau visuel 12×12 de Gizmo (motifs, pas de compréhension sémantique). Journal séparé local, données OSM sous ODbL, photos créditées. Aucun appel Google, aucune clé API. La disponibilité des services publics n'est pas garantie. Les arêtes ne garantissent pas la praticabilité réelle ; progression suspendue quand le panneau est fermé.
 
