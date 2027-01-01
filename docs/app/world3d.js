@@ -99,6 +99,11 @@ function mesh(w,companionEnabled=true){
       gem(u,v,x,y,resident.stage==='Œuf'?.009:.014,resident.stage==='Œuf'?[.99,.88,.63]:[.86,.68,.98]);
       if(resident.stage!=='Œuf')counts.residents++;
     }
+    const guardian=w.guardian(z);
+    if(guardian.active){const x=-.12+guardian.target*.048,y=-.06;
+      gem(u,v,x,y,.016,[1,.87,.45],.04);
+      for(const d of [-1,1])gem(u,v,x+d*.018,y,.012,[1,.98,.90],.035);
+    }
     if(w.rail.end&&z<=w.rail.end)block(u,v,0,-.055,.10,.045,.025,[.52,.68,.80]);
   }
   const route=(a,b,works)=>{

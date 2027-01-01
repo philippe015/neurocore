@@ -59,7 +59,7 @@
     }
     const biomes = (w.biomes || []).slice(0, 16).map((b) => [b.water || 0, b.green || 0, b.snow || 0, b.fruit || 0]);
     const nests = (w.nests || []).slice(0, 16).map((nest) =>
-      Array.isArray(nest) ? nest.slice(0, 6).map((r) => [r.parent ? 1 : 0, r.laid || 1]) : []
+      Array.isArray(nest) ? nest.slice(0, 6).map((r) => [r.parent ? 1 : 0, r.laid || 1, r.mind?.guardian?.visits || 0, r.mind?.guardian?.lessons || 0]) : []
     );
     const pop = typeof w.population === 'function' ? w.population() : { residents: 0, eggs: 0 };
     return {
@@ -104,7 +104,7 @@
           (w.rail?.stock || []).slice(0, 8)
         ],
         bm: biomes,
-        ns: nests
+        ns: nests, ag: w.guardiansEnabled!==false
       }
     };
   }
@@ -131,7 +131,7 @@
     });
     const nests = Array.from({ length: zones }, (_, i) => {
       const arr = d.ns?.[i];
-      return Array.isArray(arr) ? arr.slice(0, 6).map((r) => ({ parent: r[0] ? 1 : 0, laid: Math.max(1, Number(r[1]) || 1) })) : [];
+      return Array.isArray(arr) ? arr.slice(0, 6).map((r) => ({ parent: r[0] ? 1 : 0, laid: Math.max(1, Number(r[1]) || 1), mind:{guardian:{visits:r[2],lessons:r[3]}} })) : [];
     });
     const rl = Array.isArray(d.rl) ? d.rl : [];
     return {
@@ -160,6 +160,7 @@
       },
       biomes,
       nests,
+      guardiansEnabled: d.ag!==false,
       auto: false,
       awayEnabled: false,
       awaySince: 0
