@@ -1,4 +1,6 @@
-# NeuroCore Web v1.81.1
+# NeuroCore Web v1.82.0
+
+Exploration terrestre v1.82.0 : depuis « Planète autonome », charger volontairement un extrait OSM de 800 m via Overpass ; Gizmo et Nova explorent les arêtes piétonnes et mémorisent des éléments cartographiés. Les faits alimentent les réseaux de langage existants, sans inventer des découvertes. L'option photo interroge Wikimedia Commons sur demande et entraîne le réseau visuel 12×12 de Gizmo (motifs, pas de compréhension sémantique). Journal séparé local, données OSM sous ODbL, photos créditées. Aucun appel Google, aucune clé API. La disponibilité des services publics n'est pas garantie. Les arêtes ne garantissent pas la praticabilité réelle ; progression suspendue quand le panneau est fermé.
 
 Correctif v1.81.1 : démarrage et entrée dans le monde en fenêtre normale ; le plein écran est désormais uniquement manuel, même si une ancienne sauvegarde contient une préférence automatique.
 
