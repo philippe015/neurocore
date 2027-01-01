@@ -27,7 +27,7 @@ const patches={
     ],
     [
       "      b.style.borderColor=j===z?'#97fbe0':'#386482';\n    });\n  }\n  $('nursery').ontoggle=showNests;\n  $('layEggs').onchange=e=>{engine.island.laying=e.target.checked;showNests();scheduleAutoSave();};\n  function refreshIsland() {\n    showNests();\n    showEvolution();\n",
-      "      b.style.borderColor=j===z?'#97fbe0':'#386482';\n    });\n  }\n  $('nursery').ontoggle=showNests;\n  $('guardianToggle').onchange=e=>{if(window.__neurocoreVisitMode)return;engine.island.guardiansEnabled=e.target.checked;showNests();scheduleAutoSave();};\n  $('layEggs').onchange=e=>{engine.island.laying=e.target.checked;showNests();scheduleAutoSave();};\n  function refreshIsland() {\n    showNests();\n    showEvolution();\n"
+      "      b.style.borderColor=j===z?'#97fbe0':'#386482';\n    });\n  }\n  $('nursery').ontoggle=showNests;\n  $('guardianToggle').onchange=e=>{if(window.__neurocoreVisitMode)return;engine.island.guardiansEnabled=e.target.checked;if(window.NeuroCoreWorkerBridge)window.NeuroCoreWorkerBridge.markIslandDirty();showNests();scheduleAutoSave();};\n  $('layEggs').onchange=e=>{engine.island.laying=e.target.checked;showNests();scheduleAutoSave();};\n  function refreshIsland() {\n    showNests();\n    showEvolution();\n"
     ]
   ],
   "neurocore.js": [

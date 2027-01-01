@@ -5579,7 +5579,7 @@ brain.importBrain(sauvegarde);</pre>
     });
   }
   $('nursery').ontoggle=showNests;
-  $('guardianToggle').onchange=e=>{if(window.__neurocoreVisitMode)return;engine.island.guardiansEnabled=e.target.checked;showNests();scheduleAutoSave();};
+  $('guardianToggle').onchange=e=>{if(window.__neurocoreVisitMode)return;engine.island.guardiansEnabled=e.target.checked;if(window.NeuroCoreWorkerBridge)window.NeuroCoreWorkerBridge.markIslandDirty();showNests();scheduleAutoSave();};
   $('layEggs').onchange=e=>{engine.island.laying=e.target.checked;showNests();scheduleAutoSave();};
   function refreshIsland() {
     showNests();
