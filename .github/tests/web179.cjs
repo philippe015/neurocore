@@ -1,0 +1,31 @@
+'use strict';
+const assert=require('node:assert/strict'),NC=require('../../docs/app/neurocore.js');
+require('../../docs/app/web-visit.js');
+const e=new NC.NeuroCoreEngine({seed:77}),I=e.island.constructor;
+const w=new I({mapSize:96,turn:40,nests:Array.from({length:16},(_,z)=>z===15?[{parent:0,laid:4}]:z===0?[{parent:1,laid:40}]:[]),laying:false});
+assert.equal(w.grimli(15,0).name,'Ormi');assert.equal(w.grimli(15,0).stage,'Petit');
+assert(w.guardian(15).active);assert(!w.guardian(0).active);assert(w.guardianPose(15,1));
+const g=e.gremlin,c=e.companion,jobs=[{site:null},{site:null}];
+let adultAt=null;
+for(let t=40;t<=112;t++){w.turn=t;w.advanceNests(jobs,g,c,[]);
+ if(w.grimli(15,0).stage==='Adulte'&&adultAt===null)adultAt=t-40;
+}
+const a=w.nests[15][0].mind;
+assert.equal(adultAt,60);assert(a.guardian.lessons>0);assert(a.guardian.visits<=72);assert(a.social.trade!==null);
+assert(a.decisions>0);assert(a.weights.flat().some(v=>v!==0));assert(!w.guardian(15).active);
+assert(w.grimli(0,0).age>=0);assert(w.guardian(0).visits>0);
+const b=new I(JSON.parse(JSON.stringify(w)));
+assert.deepEqual(b.nests[15][0].mind.guardian,a.guardian);
+assert.equal(b.grimli(15,0).stage,'Adulte');
+b.guardiansEnabled=false;const v=b.guardian(0).visits;b.turn++;b.advanceNests(jobs,g,c,[]);
+assert.equal(b.guardian(0).visits,v);assert(!b.guardian(0).active);
+const copy=new I(JSON.parse(JSON.stringify(b)));assert.equal(copy.guardiansEnabled,false);
+const old=new I({mapSize:96,turn:40,nests:[[{parent:0,laid:4}]]});assert.equal(old.guardian(0).visits,0);
+const two=new I({mapSize:96,turn:77,nests:[[{parent:0,laid:1},{parent:1,laid:37}]],laying:false});
+for(let i=0;i<10;i++){two.turn++;two.advanceNests(jobs,g,c,[]);}
+assert(Math.abs(two.nests[0][0].mind.guardian.visits-two.nests[0][1].mind.guardian.visits)<=1);
+const snap=globalThis.NeuroCoreVisit.buildSnapshot({...e,island:b},'Test');
+const imported=new I(globalThis.NeuroCoreVisit.snapshotToIslandData(snap));
+assert.equal(imported.guardian(15).visits,a.guardian.visits);
+assert(!imported.guardiansEnabled);assert(!JSON.stringify(snap).includes('weights'));
+console.log('Anges : incubation intacte, croissance 60 tours, ateliers, énergie, équité, autonomie neuronale, sauvegarde et visite OK');

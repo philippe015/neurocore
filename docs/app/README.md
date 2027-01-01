@@ -1,6 +1,8 @@
-# NeuroCore Web v1.78.1
+# NeuroCore Web v1.79.0
 
-Correctif : vue subjective GIZEMO/Nova, contexte WebGL compatible et rendu logiciel de secours, contrôle des erreurs et de la capacité du tampon géométrique.
+Nouveauté v1.79.0 : anges gardiens dans les 16 régions. Soins équitables, repos, ateliers d’éveil, maturation jusqu’à 12 tours plus tôt, statistiques et sauvegardes. Carte, vues subjectives et planète 3D. Désactivables dans Nids et Grimlis.
+
+Correctif v1.78.1 : vue subjective GIZEMO/Nova, contexte WebGL compatible et rendu logiciel de secours, contrôle des erreurs et de la capacité du tampon géométrique.
 
 PWA à /neurocore/app/. Même origine, mêmes clés de sauvegarde v1.72.0–v1.74.0. Le cerveau SNN et la simulation de Planète Nova tournent désormais dans un Web Worker dédié (avec repli automatique sur le thread principal si indisponible) afin de garder la planète 3D fluide sur mobile.
 

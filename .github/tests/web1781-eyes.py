@@ -23,12 +23,21 @@ def test_view(browser, expected):
     p.evaluate("""()=>{const e=window.__neurocoreEngine,w=e.island;
       for(let i=0;i<180;i++)w.step(e.gremlin,e.companion);
       w.auto=false;w.cancelPlan();w.zones=[15,15];w.pos=[90,95];
+      const baby={parent:0,laid:w.turn-40};baby.mind=w.newGrimliMind(baby,15,0);w.nests[15]=[baby];w.guardiansEnabled=true;
       w.rail.tickets=[null,null];w.beds=[null,null];w.explored=[65535,65535];
       e.gremlin.sleeping=false;e.gremlin.energy=.95;e.gremlin.hunger=.1;
       e.companion.enabled=true;e.companion.energy=.95;w.novaHunger=.1;
     }""")
     p.click('#openIsland')
     p.click('#islandPause')
+    p.locator('#nursery > summary').click()
+    p.locator('#nestRegions button').nth(15).click()
+    assert 'Néva' in p.locator('#guardianStatus').inner_text()
+    p.locator('#guardianToggle').uncheck()
+    assert 'suspendu' in p.locator('#guardianStatus').inner_text()
+    p.locator('#guardianToggle').check()
+    assert p.evaluate("!!window.__neurocoreEngine.island.guardianPose(15,1)")
+    p.locator('#nursery > summary').click()
     for i,name in ((1,'Gizmo'),(2,'Nova'),(1,'Gizmo')):
         prior=p.evaluate("Number(document.getElementById('eyeWrap').dataset.frames||0)")
         p.locator('#eyeButtons button').nth(i).click()

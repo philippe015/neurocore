@@ -8204,6 +8204,8 @@ class ContextCognition {
   const grimliActions=['Explore','Observe','Joue','Se repose'];
   // Quatre neurones LIF en concurrence, cinq entrées par neurone.
   // Les préférences parentales sont figées à la ponte, les poids restent privés.
+  const guardianNames=['Auréa','Sélène','Lumia','Élia','Noéa','Céleste','Iris','Seraph','Alba','Oria','Nacre','Lyra','Aster','Gaïa','Soléa','Néva'];
+  const guardianActivities=['Repos protégé','Découverte','Éveil','Jeu'];
   const grimliTrades=['Charpentier','Tailleur de cristal','Bâtisseur'];
   class GrimlisMind {
     constructor(parent,seed,data){
@@ -8229,6 +8231,8 @@ class ContextCognition {
       this.counts=vector(data?.counts,0,1e9).map(Math.floor);
       this.potential=vector(data?.potential,0,1);
       this.energy=valid(data?.energy,0,1,1);
+      const care=data?.guardian;
+      this.guardian={visits:Math.min(72,count(care?.visits)),lessons:Math.min(72,count(care?.lessons)),last:count(care?.last),activity:guardianActivities.includes(care?.activity)?care.activity:''};
       this.votes=vector(data?.votes,0,8).map(Math.floor);
       this.history=Array.isArray(data?.history)?data.history.slice(-12).filter(m=>
         Number.isInteger(m?.id)&&m.id>=0&&m.id<4&&Number.isSafeInteger(m.turn)&&m.turn>=0)
@@ -8240,6 +8244,14 @@ class ContextCognition {
       const s=this.social;
       s.training[id]+=.18*(clamp(reward,-1,1)-s.training[id]);
       s.lessons++;
+    }
+    growth(age){return age<0?age:age+Math.min(12,Math.floor(this.guardian.visits/4));}
+    receiveGuardian(turn,climate){
+      const care=this.guardian;if(care.last===turn||care.visits>=72)return;
+      const rest=turn%36>=24||this.energy<.45||climate.temp<6||climate.temp>30;
+      care.last=turn;care.visits++;
+      if(rest){this.energy=clamp(this.energy+.12,0,1);care.activity=guardianActivities[0];}
+      else{const id=[0,1,2][care.lessons%3];this.social.training[id]=clamp(this.social.training[id]+.10*(.7-this.social.training[id]),-1,1);care.lessons++;care.activity=guardianActivities[id+1];}
     }
     chooseTrade(others){
       const s=this.social;
@@ -8314,6 +8326,7 @@ class ContextCognition {
       this.cognitionEnabled=o.cognitionEnabled!==false;
       this.turn=int(o.turn);
       this.laying=o.laying!==false;
+      this.guardiansEnabled=o.guardiansEnabled!==false;
       this.nests=Array.from({length:worldZones},(_,z)=>{
         const rows=o.nests?.[z],nest=[];
         if(Array.isArray(rows))for(const r of rows.slice(0,6)){
@@ -8656,6 +8669,7 @@ class ContextCognition {
       if(!this.awaySince)delete saved.awaySince;
       if(!this.pastPlans.some(a=>a.length))delete saved.pastPlans;
       if(this.laying)delete saved.laying;
+      if(this.guardiansEnabled)delete saved.guardiansEnabled;
       if(!this.nests.some(n=>n.length))delete saved.nests;
       if(!this.turn)delete saved.biomes;
       if(!this.winterStock)delete saved.winterStock;
@@ -9019,18 +9033,19 @@ class ContextCognition {
     }
     grimli(z,k){
       const {parent,laid}=this.nests[z][k],age=this.turn-laid-36;
-      const name=['Lu','Mi','Ki','No','Zi','Ti','Fa','Ro'][z]+['mi','ka','lo','na','ri','zo'][k];
-      const stage=age<0?'Œuf':age<72?'Petit':'Adulte';
+      const name=['Lu','Mi','Ki','No','Zi','Ti','Fa','Ro','Sa','Ve','El','Mo','Yu','Da','Te','Or'][z]+['mi','ka','lo','na','ri','zo'][k];
+      const mind=this.nests[z][k].mind,growth=mind?.growth(age)??age;
+      const stage=age<0?'Œuf':growth<72?'Petit':'Adulte';
       const night=this.turn%36>=24;
       const decision=this.nests[z][k].mind?.history.at(-1);
       const action=age<0?'Incubation':night?'Dort':decision?grimliActions[decision.id]:'Observe';
       const social=this.nests[z][k].mind?.social;
-      const trade=age<72?'Apprenti':grimliTrades[social?.trade]||'En orientation';
+      const trade=growth<72?'Apprenti':grimliTrades[social?.trade]||'En orientation';
       const helping=social?.work?.turn===this.turn;
-      return {name,parent,age,stage,trade,helping,action:helping?'Aide au chantier':action};
+      return {name,parent,age,growth,stage,trade,helping,action:helping?'Aide au chantier':action};
     }
     grimliPose(z,k,t){
-      const resident=this.grimli(z,k),egg=resident.age<0,small=resident.age<72;
+      const resident=this.grimli(z,k),egg=resident.age<0,small=resident.stage!=='Adulte';
       const sleeping=resident.action==='Dort'||resident.action==='Se repose';
       const moving=!egg&&!sleeping&&resident.action!=='Observe';
       const phase=t*(resident.action==='Joue'?1.35:small ? .94:.45)+k*1.73;
@@ -9041,6 +9056,17 @@ class ContextCognition {
         return {...resident,x:u+36,y:v+30,egg,small,sleeping,moving};
       }
       return {...resident,x,y,egg,small,sleeping,moving};
+    }
+    guardian(z){
+      const nest=this.nests[z]||[],children=nest.map((r,k)=>({k,age:this.turn-r.laid-36,mind:r.mind})).filter(a=>a.age>=0&&(a.mind?.growth(a.age)??a.age)<72);
+      const visits=nest.reduce((n,r)=>n+(r.mind?.guardian.visits||0),0),lessons=nest.reduce((n,r)=>n+(r.mind?.guardian.lessons||0),0);
+      const target=children.slice().sort((a,b)=>(a.mind?.guardian.last||0)-(b.mind?.guardian.last||0)||a.k-b.k).at(0);
+      return {name:guardianNames[z],active:this.guardiansEnabled&&children.length>0,children:children.length,visits,lessons,target:target?.k??null};
+    }
+    guardianPose(z,t){
+      const angel=this.guardian(z);if(!angel.active)return null;
+      const child=this.grimliPose(z,angel.target,t);
+      return {...angel,x:child.x+26+3*Math.sin(t*1.6),y:child.y-22+3*Math.sin(t*2)};
     }
     population(){
       const eggs=this.nests.reduce((n,_,z)=>n+Number(this.incubating(z)),0);
@@ -9054,7 +9080,7 @@ class ContextCognition {
       // Un volontaire local, choisi parmi les adultes disponibles au tour précédent.
       const volunteers=nest.map((r,k)=>({r,k,s:r.mind?.social})).filter(({r,s})=>{
         const last=r.mind?.history.at(-1);
-        return this.turn-r.laid>=108 && s && s.trade!==null && r.mind.energy>=.4 &&
+        return (r.mind?.growth(this.turn-r.laid-36)??-1)>=72 && s && s.trade!==null && r.mind.energy>=.4 &&
           last?.turn===this.turn-1 && last.id!==3;
       });
       volunteers.sort((a,b)=>(a.s.wood+a.s.gems)-(b.s.wood+b.s.gems)||b.r.mind.energy-a.r.mind.energy);
@@ -9085,6 +9111,8 @@ class ContextCognition {
         const nest=this.nests[z];
         if(!nest.length)continue;
         const local=this.climate(z),size=nest.length-Number(this.incubating(z));
+        const angel=this.guardian(z);
+        if(angel.active){const mind=nest[angel.target]?.mind;mind?.receiveGuardian(this.turn,local);}
         // Photographier les signaux avant toute décision, pour éviter un effet d’ordre.
         const prior=nest.map(r=>r.mind?.history.at(-1));
         const trades=nest.map(r=>r.mind?.social.trade).filter(Number.isInteger);
@@ -9098,7 +9126,8 @@ class ContextCognition {
             const example=this.minds[p].memory.at(-1);
             if(example && example.action===job.action)mind.learnFromParent(job.action,example.reward);
           }
-          if(age>=72 && mind.social.trade===null){
+          const growth=mind.growth(age);
+          if(growth>=72 && mind.social.trade===null){
             mind.chooseTrade(trades);
             trades.push(mind.social.trade);
           }
@@ -9108,7 +9137,7 @@ class ContextCognition {
             if(source?.turn===this.turn-1)
               signal={from,action:source.id,turn:this.turn,reward:source.reward};
           }
-          mind.decide(this.turn,age,local,size>1,signal);
+          mind.decide(this.turn,growth,local,size>1,signal);
         });
         if(nest.length && this.turn-nest.at(-1).laid===36)
           notes.push('Éclosion · '+this.grimli(z,nest.length-1).name+' rejoint le secteur '+(z+1));
@@ -9353,6 +9382,10 @@ class ContextCognition {
       if(/conscien|ressens|sentiment/.test(q))return 'Je décris mon état numérique. Cela ne prouve pas que je ressens quelque chose. '+status;
       if(/qui es|ton nom|presente.toi|existe/.test(q))return greet+'Je suis '+me.name+'. Je partage l’île avec '+other.name+'. Actions suivies · '+profile.steps+'.';
       if(/\b(hiver|saisons?|reserves? hivernales?)\b/.test(q))return this.seasonalReport(i);
+      if(/anges?|gardiens?|croissance/.test(q)){
+        const all=this.nests.map((_,z)=>this.guardian(z));
+        return all.filter(a=>a.active).length+' ange(s) gardien(s) actif(s) · '+all.reduce((n,a)=>n+a.visits,0)+' soins · '+all.reduce((n,a)=>n+a.lessons,0)+' ateliers d’éveil. Ils accompagnent les petits sans décider à leur place.';
+      }
       if(/metiers?|societe des grimlis|aide des grimlis/.test(q)){
         const all=this.nests.map((_,z)=>this.society(z));
         return grimliTrades.map((job,k)=>job+' · '+all.reduce((n,a)=>n+a.trades[k],0)).join(' / ')+

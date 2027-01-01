@@ -326,6 +326,17 @@ window.createIslandView=function(root,sites,regions){
         oval(x+r*.48*u,.15,z+r*.48*v,.15,.11,.14,0x293456,1,6,4);
       }
     });
+    const angel=w.guardianPose(zone,t);
+    if(angel){
+      const x=(angel.x-300)/16,z=(246-angel.y)/16,y=1.5+.13*sin(t*2);
+      for(const d of [-1,1]){
+        oval(x+d*.48,y+.11,z,.55,.18,.28,0xfff7df,1,8,4);
+        oval(x+d*.75,y+.22,z,.42,.13,.22,0xfff7df,1,8,4);
+      }
+      cone(x,y-.65,z,.40,.65,0xffefd0,10);
+      oval(x,y,z,.22,.24,.22,0xffdba0,1,9,5);
+      for(let j=0;j<12;j++){const a=j*tau/12;oval(x+.27*sin(a),y+.38,z+.27*cos(a),.075,.045,.075,0xffdc75,-1,6,4);}
+    }
     if(!train && (local.weather==='Pluie'||local.weather==='Neige')){
       const rain=local.weather==='Pluie';
       for(let j=0;j<125;j++){
