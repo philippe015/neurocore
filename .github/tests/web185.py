@@ -30,6 +30,7 @@ with sync_playwright() as pw:
         assert not p.evaluate('!!document.fullscreenElement')
         p.locator('#civilizationPanel summary').click()
         assert p.locator('#civilizationRegions button').count()==16
+        p.wait_for_function("document.querySelector('#civilizationSummary').textContent.includes('3 adultes') && document.querySelector('#civilizationSummary').textContent.includes('1 bois, 1 cristal, 1 provisions')")
         summary=p.locator('#civilizationSummary').inner_text()
         assert '3 adultes' in summary and '1 bois, 1 cristal, 1 provisions' in summary,summary
         p.locator('#civilizationRegions button').nth(15).click()
