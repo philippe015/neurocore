@@ -36,7 +36,7 @@ with sync_playwright() as pw:
         assert p.evaluate("window.__neurocoreEngine.gremlin.dialogueMemory.some(x=>x.source==='earth'&&x.a.includes('Musée test'))")
         assert not p.evaluate("!!document.fullscreenElement")
         p.locator('#earthPanel summary').click()
-        assert p.locator('#earthStart').text_content()=='Démarrer les promenades'
+        p.wait_for_function("!document.getElementById('earthPanel').open && document.getElementById('earthStart').textContent==='Démarrer les promenades'")
         p.reload();p.wait_for_function("!document.getElementById('webEnterWorld').disabled")
         p.locator('#earthPanel summary').click()
         assert 'Musée test' in p.locator('#earthLog').text_content()
