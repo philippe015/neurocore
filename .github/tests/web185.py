@@ -18,7 +18,7 @@ with sync_playwright() as pw:
         p.on('pageerror',lambda e:errors.append(str(e)))
         p.on('request',lambda r:earth.append(r.url) if any(x in r.url.lower() for x in ('openstreetmap','overpass','web-earth')) else None)
         p.goto(url);p.wait_for_function("!document.getElementById('webEnterWorld').disabled")
-        assert p.locator('#earthPanel').count()==0 and '1.85.0' in p.title()
+        assert p.locator('#earthPanel').count()==0 and '1.86.0' in p.title()
         if p.locator('#webWorldPause').inner_text()=='Pause':p.click('#webWorldPause')
         p.evaluate("""()=>{
           const w=window.__neurocoreEngine.island;w.turn=234;w.wood=44;w.gems=28;w.food=7;
@@ -28,6 +28,7 @@ with sync_playwright() as pw:
         }""")
         p.click('#webEnterWorld');assert p.locator('#islandPanel').is_visible()
         assert not p.evaluate('!!document.fullscreenElement')
+        p.wait_for_function("document.querySelector('#islandMap').dataset.biome==='meadow'")
         p.locator('#civilizationPanel summary').click()
         assert p.locator('#civilizationRegions button').count()==16
         p.wait_for_function("document.querySelector('#civilizationSummary').textContent.includes('3 adultes') && document.querySelector('#civilizationSummary').textContent.includes('1 bois, 1 cristal, 1 provisions')")
@@ -35,6 +36,7 @@ with sync_playwright() as pw:
         assert '3 adultes' in summary and '1 bois, 1 cristal, 1 provisions' in summary,summary
         p.locator('#civilizationRegions button').nth(15).click()
         assert p.locator('#islandSelect').input_value()=='90'
+        p.wait_for_function("document.querySelector('#islandMap').dataset.biome==='volcanic'")
         p.uncheck('#civilizationWork')
         assert p.evaluate("!window.__neurocoreEngine.island.civilization.enabled")
         p.click('#closeIsland');p.click('#webBackup')
@@ -46,4 +48,4 @@ with sync_playwright() as pw:
         ctx.close()
     browser.close()
 server.shutdown()
-print('Web 1.85.0 : planète locale, 16 villages, navigation, production, sauvegarde et aucun accès terrestre PC/mobile OK')
+print('Web 1.86.0 : planète locale, 16 villages, navigation, production, sauvegarde et aucun accès terrestre PC/mobile OK')
