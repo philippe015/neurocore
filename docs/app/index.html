@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover">
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 64 64%27%3E%3Crect width=%2764%27 height=%2764%27 rx=%2714%27 fill=%27%230b0f14%27/%3E%3Crect x=%273%27 y=%273%27 width=%2758%27 height=%2758%27 rx=%2712%27 fill=%27none%27 stroke=%27%2338bdf8%27 stroke-width=%274%27/%3E%3Ctext x=%2732%27 y=%2741%27 font-family=%27monospace%27 font-size=%2724%27 font-weight=%27bold%27 fill=%27%2338bdf8%27 text-anchor=%27middle%27%3ENC%3C/text%3E%3C/svg%3E">
-<title>NeuroCore Web v1.81.0 — Planète Nova</title>
+<title>NeuroCore Web v1.81.1 — Planète Nova</title>
 <meta name="theme-color" content="#0b0f14">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -1357,8 +1357,8 @@
       <div class="brand">
         <div class="brand-mark">NC</div>
         <div>
-          <h1>NeuroCore <span class="badge accent">SNN v1.81.0</span></h1>
-          <div class="brand-sub">Web v1.81.0 · Worker SNN · Planète 3D</div>
+          <h1>NeuroCore <span class="badge accent">SNN v1.81.1</span></h1>
+          <div class="brand-sub">Web v1.81.1 · Worker SNN · Planète 3D</div>
         </div>
       </div>
       <div class="actions">
@@ -1371,7 +1371,7 @@
       </div>
     </div>
 
-    <button type="button" class="btn btn-primary" id="webEnterWorld" disabled>⛶ Entrer dans leur monde</button>
+    <button type="button" class="btn btn-primary" id="webEnterWorld" disabled>Entrer dans leur monde</button>
     <details id="webInstallHelp" style="margin:8px 0;padding:8px;border:1px solid var(--border);border-radius:10px">
       <summary>Installer NeuroCore sur votre appareil</summary>
       <p>Sur iPhone ou iPad : Safari → Partager → Sur l’écran d’accueil. Sur Android ou ordinateur : utilisez le menu d’installation du navigateur.</p>
@@ -1437,7 +1437,7 @@
         <button type="button" class="btn btn-sm" id="visitLeaveBtn">Quitter la visite</button>
       </div>
     </div>
-    <div class="row" style="gap:8px;flex-wrap:wrap;align-items:center"><strong style="color:#8bf7d8">Planète autonome · Web 1.81.0</strong><span class="badge" id="webWorkerBadge">Worker SNN : initialisation…</span></div>
+    <div class="row" style="gap:8px;flex-wrap:wrap;align-items:center"><strong style="color:#8bf7d8">Planète autonome · Web 1.81.1</strong><span class="badge" id="webWorkerBadge">Worker SNN : initialisation…</span></div>
     <p id="webWorldState" class="hint" role="status">Restauration de la planète…</p>
     <label><input type="checkbox" id="webAutonomy" disabled> Continuer la simulation même lorsque la carte est fermée</label>
     <label style="display:block;margin-top:4px"><input type="checkbox" id="webWorkerEnabled" checked> Exécuter le cerveau SNN et la planète dans un Web Worker (3D plus fluide)</label>
@@ -1872,7 +1872,6 @@
             </div>
           </div>
         </dialog>
-        <label class="check-tap hint"><input id="chkFullscreenStart" type="checkbox"><span>Ouvrir en plein écran au démarrage (après votre premier toucher)</span></label>
 
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
           <span class="save-pill" id="gremlinSavePill">Auto-sauvegarde · initialisation…</span>
@@ -2979,7 +2978,7 @@ brain.importBrain(sauvegarde);</pre>
             const res = await saveManager.restoreSnapshot(s.key);
             if (res.ok) {
               refreshAll();
-              if (typeof syncVoiceControlsFromPrefs === 'function') syncVoiceControlsFromPrefs(); if (typeof syncFreeSpeechUI === 'function') syncFreeSpeechUI(); if (typeof bindCuriosityCallbacks === 'function') { bindCuriosityCallbacks(); syncCuriosityControlsFromEngine(); } if (typeof syncFullscreenPrefUI === 'function') syncFullscreenPrefUI(); if (typeof bindCameraCallbacks === 'function') { bindCameraCallbacks(); syncCameraUI(); } if (typeof bindPortalCallbacks === 'function') { bindPortalCallbacks(); renderPortalUI(); } if (typeof renderCompanionUI === 'function') renderCompanionUI();
+              if (typeof syncVoiceControlsFromPrefs === 'function') syncVoiceControlsFromPrefs(); if (typeof syncFreeSpeechUI === 'function') syncFreeSpeechUI(); if (typeof bindCuriosityCallbacks === 'function') { bindCuriosityCallbacks(); syncCuriosityControlsFromEngine(); } if (typeof bindCameraCallbacks === 'function') { bindCameraCallbacks(); syncCameraUI(); } if (typeof bindPortalCallbacks === 'function') { bindPortalCallbacks(); renderPortalUI(); } if (typeof renderCompanionUI === 'function') renderCompanionUI();
               toast('Snapshot « ' + s.key + ' » restauré (' + (res.summary ? res.summary.words : 0) + ' mots).');
             } else {
               toast('Impossible de restaurer : ' + (res.reason || 'erreur'));
@@ -3059,7 +3058,6 @@ brain.importBrain(sauvegarde);</pre>
       if (typeof syncVoiceControlsFromPrefs === 'function') syncVoiceControlsFromPrefs();
       if (typeof syncFreeSpeechUI === 'function') syncFreeSpeechUI();
       if (typeof bindCuriosityCallbacks === 'function') { bindCuriosityCallbacks(); syncCuriosityControlsFromEngine(); }
-      if (typeof syncFullscreenPrefUI === 'function') syncFullscreenPrefUI();
       if (typeof bindCameraCallbacks === 'function') { bindCameraCallbacks(); syncCameraUI(); }
       if (typeof bindPortalCallbacks === 'function') { bindPortalCallbacks(); renderPortalUI(); } if (typeof renderCompanionUI === 'function') renderCompanionUI();
       if (res.recoveredFromExternal) {
@@ -3239,7 +3237,7 @@ brain.importBrain(sauvegarde);</pre>
         engine.importBrain(String(reader.result));
         await saveManager.flushNow({ reason: 'import', force: true });
         refreshAll();
-        if (typeof syncVoiceControlsFromPrefs === 'function') syncVoiceControlsFromPrefs(); if (typeof syncFreeSpeechUI === 'function') syncFreeSpeechUI(); if (typeof bindCuriosityCallbacks === 'function') { bindCuriosityCallbacks(); syncCuriosityControlsFromEngine(); } if (typeof syncFullscreenPrefUI === 'function') syncFullscreenPrefUI(); if (typeof bindCameraCallbacks === 'function') { bindCameraCallbacks(); syncCameraUI(); }
+        if (typeof syncVoiceControlsFromPrefs === 'function') syncVoiceControlsFromPrefs(); if (typeof syncFreeSpeechUI === 'function') syncFreeSpeechUI(); if (typeof bindCuriosityCallbacks === 'function') { bindCuriosityCallbacks(); syncCuriosityControlsFromEngine(); } if (typeof bindCameraCallbacks === 'function') { bindCameraCallbacks(); syncCameraUI(); }
         toast('Cerveau importé (sauvegarde précédente conservée en backup_1).');
       } catch (err) {
         toast('Erreur import JSON : ' + err.message);
@@ -3256,7 +3254,7 @@ brain.importBrain(sauvegarde);</pre>
     engine.importBrain(fresh.exportBrain());
     await saveManager.flushNow({ reason: 'manual_reset', force: true });
     refreshAll();
-    if (typeof syncVoiceControlsFromPrefs === 'function') syncVoiceControlsFromPrefs(); if (typeof syncFreeSpeechUI === 'function') syncFreeSpeechUI(); if (typeof bindCuriosityCallbacks === 'function') { bindCuriosityCallbacks(); syncCuriosityControlsFromEngine(); } if (typeof syncFullscreenPrefUI === 'function') syncFullscreenPrefUI(); if (typeof bindCameraCallbacks === 'function') { bindCameraCallbacks(); syncCameraUI(); }
+    if (typeof syncVoiceControlsFromPrefs === 'function') syncVoiceControlsFromPrefs(); if (typeof syncFreeSpeechUI === 'function') syncFreeSpeechUI(); if (typeof bindCuriosityCallbacks === 'function') { bindCuriosityCallbacks(); syncCuriosityControlsFromEngine(); } if (typeof bindCameraCallbacks === 'function') { bindCameraCallbacks(); syncCameraUI(); }
     toast('Réseaux réinitialisés (ancien cerveau conservé dans backup_1).');
   });
 
@@ -8249,7 +8247,6 @@ brain.importBrain(sauvegarde);</pre>
   let gremlinFsOpen = false;
   let gremlinFsPure = false;
   let gremlinFsHistoryPushed = false;
-  let gremlinFsStartArmed = false;
   const fsOverlay = $('gremlinFullscreen');
   const gremlinStageEl = $('gremlinStage');
 
@@ -8392,24 +8389,6 @@ brain.importBrain(sauvegarde);</pre>
       updateFullscreenHud();
     });
   }
-
-  function syncFullscreenPrefUI() {
-    const cb = $('chkFullscreenStart');
-    if (cb) cb.checked = !!(engine.gremlin.voicePrefs && engine.gremlin.voicePrefs.fullscreenOnStart);
-  }
-  $('chkFullscreenStart').addEventListener('change', (e) => {
-    engine.gremlin.setVoicePrefs({ fullscreenOnStart: e.target.checked });
-    scheduleAutoSave();
-  });
-  syncFullscreenPrefUI();
-  // Option « plein écran au démarrage » : attend le premier geste utilisateur (jamais d'autoplay / plein écran non sollicité sans geste)
-  document.addEventListener('pointerdown', function armFsStart() {
-    if (gremlinFsStartArmed) return;
-    gremlinFsStartArmed = true;
-    if (engine.gremlin.voicePrefs && engine.gremlin.voicePrefs.fullscreenOnStart && activeTab === 'gremlin') {
-      setTimeout(() => openGremlinFullscreen(true), 0);
-    }
-  }, { capture: true });
 
   /* =========================================================================
    * Vision Caméra Locale (v1.12 — 100 % sur l'appareil, OFF par défaut)
@@ -9318,12 +9297,11 @@ brain.importBrain(sauvegarde);</pre>
     $('openIsland').click();
     if(!islandDialog.open)return;
     if(in3D)openAndroid3D();
-    setIslandFull(true,false,true);
   }
   $('webEnterWorld').onclick=()=>enterWorld(false);
   $('webOpen3D').onclick=()=>enterWorld(true);
   setInterval(webWorldTick,500);
-  // Web 1.81.0 : Worker badge, Visit mode & Web Speech Mic
+  // Web 1.81.1 : Worker badge, Visit mode & Web Speech Mic
   if ($('btnGremlinMicIntent')) $('btnGremlinMicIntent').hidden = true;
 
   function updateWorkerBadge() {

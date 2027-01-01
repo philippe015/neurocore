@@ -38,7 +38,7 @@ def run(browser,backend):
     cdp=ctx.new_cdp_session(p)
     p.goto(url);p.wait_for_function("!document.getElementById('webEnterWorld').disabled")
     p.evaluate("Object.defineProperty(document.documentElement,'requestFullscreen',{value:undefined,configurable:true})")
-    p.click('#webEnterWorld');p.click('#focusPause')
+    p.click('#webEnterWorld');p.click('#islandFullscreen');p.click('#focusPause')
     before=p.input_value('#islandSelect')
     pinch(p,cdp,'#islandMap',2,True)
     p.wait_for_function("Number(document.getElementById('islandMap').dataset.zoom)>1.5")

@@ -20,7 +20,19 @@ def test(browser,mobile):
     if mobile:
         # iOS / embedded browsers: fullscreen API may be absent.
         p.evaluate("Object.defineProperty(document.documentElement,'requestFullscreen',{value:undefined,configurable:true})")
+    # Legacy preference must never open the fullscreen overlay on a first gesture.
+    p.evaluate("window.__neurocoreEngine.gremlin.setVoicePrefs({fullscreenOnStart:true})")
+    p.click('#btnSave')
+    p.wait_for_timeout(1700)
+    p.reload()
+    p.wait_for_function("!document.getElementById('webEnterWorld').disabled")
+    if mobile:
+        p.evaluate("Object.defineProperty(document.documentElement,'requestFullscreen',{value:undefined,configurable:true})")
+    assert p.evaluate("!document.fullscreenElement && !document.getElementById('gremlinFullscreen').classList.contains('open')")
     p.click('#webEnterWorld')
+    assert p.locator('#islandPanel').is_visible()
+    assert p.evaluate("!document.fullscreenElement && !document.getElementById('islandPanel').classList.contains('isleFull') && !document.getElementById('gremlinFullscreen').classList.contains('open')")
+    p.click('#islandFullscreen')
     p.wait_for_function("document.getElementById('islandPanel').classList.contains('isleFull')")
     assert p.locator('#islandMap').is_visible()
     assert p.locator('#islandSettings').is_hidden()
@@ -57,7 +69,7 @@ def test(browser,mobile):
     p.click('#closeIsland')
     p.wait_for_function("!history.state?.novaFull")
     p.click('#webOpen3D')
-    p.wait_for_function("document.getElementById('islandPanel').classList.contains('isleFull') && document.getElementById('world3dPanel').open")
+    p.wait_for_function("!document.getElementById('islandPanel').classList.contains('isleFull') && document.getElementById('world3dPanel').open && !document.fullscreenElement")
     p.click('#closeIsland')
     assert p.locator('#islandPanel').is_hidden()
     p.wait_for_function("!history.state?.novaFull")
