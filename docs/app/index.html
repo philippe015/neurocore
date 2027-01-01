@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover">
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 64 64%27%3E%3Crect width=%2764%27 height=%2764%27 rx=%2714%27 fill=%27%230b0f14%27/%3E%3Crect x=%273%27 y=%273%27 width=%2758%27 height=%2758%27 rx=%2712%27 fill=%27none%27 stroke=%27%2338bdf8%27 stroke-width=%274%27/%3E%3Ctext x=%2732%27 y=%2741%27 font-family=%27monospace%27 font-size=%2724%27 font-weight=%27bold%27 fill=%27%2338bdf8%27 text-anchor=%27middle%27%3ENC%3C/text%3E%3C/svg%3E">
-<title>NeuroCore Web v1.80.0 — Planète Nova</title>
+<title>NeuroCore Web v1.81.0 — Planète Nova</title>
 <meta name="theme-color" content="#0b0f14">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -1178,13 +1178,15 @@
 #islandTitle{font-size:20px}
 #islandPanel button,#islandPanel select{cursor:pointer;min-height:40px;border-radius:10px;padding:7px 10px;background:#172b44;color:#e0f2fe;font:inherit;border:1px solid #305778;max-width:100%;width:auto}
 #islandPanel button[hidden]{display:none}
-#islandMap{width:100%;height:auto;display:block;border-radius:14px;margin:6px 0;cursor:pointer;touch-action:pan-y pinch-zoom}
+#islandMap{width:100%;height:auto;display:block;border-radius:14px;margin:6px 0;cursor:pointer;touch-action:none}
 #islandPanel.throughEyes :is(#climatePanel,#islandMap,#zoneInfo,#zoneControls){display:none}
 #eyeWrap{position:relative;overflow:hidden;border-radius:14px;margin:6px 0;background:#101b30}
 :is(#eyeCanvas,#eyeFallbackCanvas){display:block;width:100%;height:auto;touch-action:none;cursor:grab}
 :is(#eyeCanvas,#eyeFallbackCanvas)[hidden]{display:none!important}
 #eyeTitle,#eyeAction{position:absolute;left:6px;right:6px;text-align:center;color:#fff;font:600 13px/1.4 system-ui;pointer-events:none;text-shadow:0 1px 3px #000;background:#061428bf;border-radius:9px;padding:5px}
 #eyeTitle{top:6px}#eyeAction{bottom:6px}
+#islandPanel #eyeZoomReset{position:absolute;right:8px;top:42px;z-index:2;min-height:44px;background:#061428df;color:#fff4d0;padding:5px 8px;font-size:12px}
+#islandPanel #mapZoomReset{min-height:44px;min-width:66px;font-size:12px}
 #eyeButtons{display:flex;align-items:center;gap:4px;margin:5px 0}
 #viewRow{display:flex;align-items:center;gap:4px}
 #viewRow #eyeButtons{flex:1;min-width:0}
@@ -1355,8 +1357,8 @@
       <div class="brand">
         <div class="brand-mark">NC</div>
         <div>
-          <h1>NeuroCore <span class="badge accent">SNN v1.80.0</span></h1>
-          <div class="brand-sub">Web v1.80.0 · Worker SNN · Planète 3D</div>
+          <h1>NeuroCore <span class="badge accent">SNN v1.81.0</span></h1>
+          <div class="brand-sub">Web v1.81.0 · Worker SNN · Planète 3D</div>
         </div>
       </div>
       <div class="actions">
@@ -1435,7 +1437,7 @@
         <button type="button" class="btn btn-sm" id="visitLeaveBtn">Quitter la visite</button>
       </div>
     </div>
-    <div class="row" style="gap:8px;flex-wrap:wrap;align-items:center"><strong style="color:#8bf7d8">Planète autonome · Web 1.80.0</strong><span class="badge" id="webWorkerBadge">Worker SNN : initialisation…</span></div>
+    <div class="row" style="gap:8px;flex-wrap:wrap;align-items:center"><strong style="color:#8bf7d8">Planète autonome · Web 1.81.0</strong><span class="badge" id="webWorkerBadge">Worker SNN : initialisation…</span></div>
     <p id="webWorldState" class="hint" role="status">Restauration de la planète…</p>
     <label><input type="checkbox" id="webAutonomy" disabled> Continuer la simulation même lorsque la carte est fermée</label>
     <label style="display:block;margin-top:4px"><input type="checkbox" id="webWorkerEnabled" checked> Exécuter le cerveau SNN et la planète dans un Web Worker (3D plus fluide)</label>
@@ -1616,7 +1618,7 @@
                   <button type="button" id="zoomIn" aria-label="Zoomer">+</button>
                 </div>
                 <div class="mapNav"><button type="button" id="flyIn">Descendre en 3D ↓</button></div>
-                <small>Tournez le globe avec un doigt et zoomez avec deux. Touchez un bâtiment ou poursuivez le zoom dessus au-delà de 400 % pour descendre. La liste ouvre les cartes.</small>
+                <small>Tournez le globe avec un doigt et zoomez avec deux. Touchez un bâtiment ou utilisez Descendre en 3D pour l’approcher. La liste ouvre les cartes.</small>
                 <div class="mapNav">
                   <button type="button" id="planetPrev" aria-label="Région précédente">◀</button>
                   <select id="planetRegion" aria-label="Région du globe"></select>
@@ -1626,11 +1628,11 @@
                 <div id="planetReport"></div>
                 <div id="planetLots"></div>
               </section>
-              <canvas width="900" height="720" id="islandMap" aria-label="Monde avec 96 terrains et 16 secteurs. Touchez un terrain ou utilisez le sélecteur."></canvas>
+              <canvas width="900" height="720" id="islandMap" tabindex="0" aria-label="Carte : pincez pour zoomer, glissez pour vous déplacer, touchez un terrain. Clavier plus, moins et zéro."></canvas>
               <div id="eyeWrap" hidden>
                 <canvas id="eyeCanvas" width="800" height="560" tabindex="0" aria-label="Vue subjective en 3D. Glissez ou utilisez les flèches pour regarder autour de vous."></canvas>
                 <canvas id="eyeFallbackCanvas" width="800" height="560" tabindex="0" hidden aria-label="Vue subjective 3D de secours. Glissez ou utilisez les flèches."></canvas>
-                <div id="eyeTitle"></div><div id="eyeAction"></div>
+                <div id="eyeTitle"></div><button id="eyeZoomReset" type="button" aria-label="Réinitialiser le zoom de la vue">100 % ↺</button><div id="eyeAction"></div>
               </div>
               <small id="eyeError" role="status" hidden>Vue 3D indisponible sur cet appareil. La carte reste accessible.</small>
               <div id="eyeOptions" hidden>
@@ -1642,7 +1644,7 @@
               <div class="mapNav" id="zoneControls">
                 <button type="button" id="zonePrev" aria-label="Secteur précédent">◀</button>
                 <button type="button" id="zoneName" aria-label="Changer le niveau de zoom">Carte</button>
-                <button type="button" id="zoneNext" aria-label="Secteur suivant">▶</button>
+                <button type="button" id="zoneNext" aria-label="Secteur suivant">▶</button><button type="button" id="mapZoomReset" aria-label="Réinitialiser le zoom de la carte">100 % ↺</button>
               </div>
               <div style="border:1px solid #34747b;border-radius:12px;padding:10px;margin:8px 0">
                 <strong style="color:#a7fce0">Bac à sable · Nouveaux territoires</strong>
@@ -5643,7 +5645,7 @@ brain.importBrain(sauvegarde);</pre>
     $('zoneN').disabled=!engine.companion.enabled;
     const visited=i=>regions.filter((_,k)=>w.explored[i]&(1<<k)).length;
     const visitors=['GIZEMO','Nova'].filter((_,i)=>w.explored[i]&(1<<zone));
-    $('zoneInfo').textContent=(atlas?'Touchez un secteur · ':'Balayez pour changer de secteur · ')+
+    $('zoneInfo').textContent=(atlas?'Touchez un secteur · ':'Pincez pour zoomer · Balayez à 100 % pour changer de secteur · ')+
       regions[zone]+' '+w.plots.slice(zone*6,zone*6+6).filter(Boolean).length+'/6'+' · Secteurs visités · GIZEMO '+visited(0)+'/'+regions.length+' · Nova '+visited(1)+'/'+regions.length+
       (atlas?'':(visitors.length?' · Visité par · '+visitors.join(' et '):' · Secteur inexploré'));
     const occupied=w.plots.filter(Boolean).length,known=regions.filter((_,z)=>(w.explored[0]|w.explored[1])&(1<<z)).length;
@@ -5763,7 +5765,7 @@ brain.importBrain(sauvegarde);</pre>
   $('sandboxFree').onclick=()=>{const w=engine.island,i=w.plots.findIndex((p,k)=>!p&&k>=48);const first=i<0?w.plots.indexOf(null):i;if(first>=0)pickSite(first);};
   $('zoneNext').onclick=()=>moveZone(1);
   $('zonePrev').onclick=()=>moveZone(-1);
-  $('zoneName').onclick=()=>{atlas=!atlas;refreshIsland();};
+  $('zoneName').onclick=()=>{atlas=!atlas;setMapZoom(1);refreshIsland();};
   $('zoneBuild').onclick=()=>{if(engine.island.project)pickSite(engine.island.project.site);};
   function locate(i){
     const w=engine.island;
@@ -5771,26 +5773,78 @@ brain.importBrain(sauvegarde);</pre>
   }
   $('zoneG').onclick=()=>locate(0);
   $('zoneN').onclick=()=>locate(1);
-  let pointerStart=null,ignoreClickUntil=0;
-  $('islandMap').onpointerdown=e=>{
-    ignoreClickUntil=0;
-    pointerStart=e.isPrimary?[e.clientX,e.clientY]:null;
+  const mapCanvas=$('islandMap'),mapPointers=new Map();
+  let mapZoom=1,mapX=0,mapY=0,mapDrag=null,mapPinch=null,ignoreClickUntil=0;
+  function setMapZoom(value,x=0,y=0){
+    mapZoom=Math.max(1,Math.min(4,value));
+    mapX=Math.max(600*(1-mapZoom),Math.min(0,x));
+    mapY=Math.max(480*(1-mapZoom),Math.min(0,y));
+    mapCanvas.dataset.zoom=String(mapZoom);
+    $('mapZoomReset').textContent=Math.round(mapZoom*100)+' % ↺';
+  }
+  function mapPoint(e){
+    const r=mapCanvas.getBoundingClientRect();
+    return {x:(e.clientX-r.left)*600/Math.max(1,r.width),y:(e.clientY-r.top)*480/Math.max(1,r.height),cx:e.clientX,cy:e.clientY};
+  }
+  function mapPair(){
+    const [a,b]=mapPointers.values();
+    return {x:(a.x+b.x)/2,y:(a.y+b.y)/2,d:Math.max(1,Math.hypot(a.cx-b.cx,a.cy-b.cy))};
+  }
+  function mapAnchor(value,x,y){
+    const next=Math.max(1,Math.min(4,value));
+    setMapZoom(next,x-(x-mapX)*next/mapZoom,y-(y-mapY)*next/mapZoom);
+  }
+  mapCanvas.onpointerdown=e=>{
+    if(mapPointers.size>=2||(e.pointerType==='mouse'&&e.button!==0))return;
+    if(!mapPointers.size)ignoreClickUntil=0;
+    try{mapCanvas.setPointerCapture(e.pointerId);}catch(_){}
+    const p=mapPoint(e);mapPointers.set(e.pointerId,p);
+    if(mapPointers.size===2){
+      const m=mapPair();mapPinch={...m,zoom:mapZoom,ax:(m.x-mapX)/mapZoom,ay:(m.y-mapY)/mapZoom};
+      mapDrag=null;ignoreClickUntil=Infinity;
+    }else mapDrag={...p,panX:mapX,panY:mapY,moved:false,swipe:mapZoom===1};
   };
-  $('islandMap').onpointercancel=()=>{pointerStart=null;};
-  $('islandMap').onpointerup=e=>{
-    if(!pointerStart)return;
-    const dx=e.clientX-pointerStart[0],dy=e.clientY-pointerStart[1];
-    pointerStart=null;
-    if(Math.abs(dx)>45 && Math.abs(dx)>1.5*Math.abs(dy)){
-      ignoreClickUntil=performance.now()+400;
-      moveZone(dx<0?1:-1);
+  mapCanvas.onpointermove=e=>{
+    if(!mapPointers.has(e.pointerId))return;
+    const p=mapPoint(e);mapPointers.set(e.pointerId,p);
+    if(mapPinch){
+      const m=mapPair(),next=Math.max(1,Math.min(4,mapPinch.zoom*m.d/mapPinch.d));
+      setMapZoom(next,m.x-mapPinch.ax*next,m.y-mapPinch.ay*next);return;
     }
+    if(!mapDrag)return;
+    if(Math.hypot(p.cx-mapDrag.cx,p.cy-mapDrag.cy)>8)mapDrag.moved=true;
+    if(mapDrag.moved&&mapZoom>1)setMapZoom(mapZoom,mapDrag.panX+p.x-mapDrag.x,mapDrag.panY+p.y-mapDrag.y);
   };
+  function finishMap(e){
+    if(!mapPointers.delete(e.pointerId))return;
+    const cancelled=e.type!=='pointerup';
+    if(mapPinch){mapPinch=null;const p=mapPointers.values().next().value;
+      mapDrag=p?{...p,panX:mapX,panY:mapY,moved:true,swipe:false}:null;
+      ignoreClickUntil=mapPointers.size?Infinity:performance.now()+400;return;}
+    const d=mapDrag;mapDrag=null;
+    if(cancelled||d?.moved)ignoreClickUntil=performance.now()+400;
+    if(!cancelled&&d?.swipe&&d.moved&&mapZoom===1){
+      const dx=e.clientX-d.cx,dy=e.clientY-d.cy;
+      if(Math.abs(dx)>45&&Math.abs(dx)>1.5*Math.abs(dy))moveZone(dx<0?1:-1);
+    }
+  }
+  mapCanvas.onpointerup=mapCanvas.onpointercancel=mapCanvas.onlostpointercapture=finishMap;
+  mapCanvas.addEventListener('wheel',e=>{e.preventDefault();const p=mapPoint(e);mapAnchor(mapZoom*Math.exp(-e.deltaY*.002),p.x,p.y);},{passive:false});
+  mapCanvas.onkeydown=e=>{
+    if(!['+','=','-','0','Home','ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.key))return;e.preventDefault();
+    if(e.key==='0'||e.key==='Home')setMapZoom(1);
+    else if(['+','=','-'].includes(e.key))mapAnchor(mapZoom*(e.key==='-'?1/1.3:1.3),300,240);
+    else setMapZoom(mapZoom,mapX+({'ArrowLeft':45,'ArrowRight':-45}[e.key]||0),mapY+({'ArrowUp':45,'ArrowDown':-45}[e.key]||0));
+  };
+  $('mapZoomReset').onclick=()=>setMapZoom(1);
+  $('islandPanel').addEventListener('close',()=>{mapPointers.clear();mapDrag=mapPinch=null;ignoreClickUntil=0;setMapZoom(1);});
+  setMapZoom(1);
   function pickSite(i) {
     if(!$('planetView').hidden){
       $('eyeButtons').querySelector('button').click();
       $('islandMap').scrollIntoView({block:'nearest'});
     }
+    if(atlas||Math.floor(i/6)!==Math.floor(islandSelected/6))setMapZoom(1);
     atlas=false;
     islandSelected=i;
     refreshIsland();
@@ -5799,7 +5853,7 @@ brain.importBrain(sauvegarde);</pre>
   $('islandMap').onclick=e=>{
     if(performance.now()<ignoreClickUntil)return;
     const r=e.currentTarget.getBoundingClientRect();
-    const x=(e.clientX-r.left)*600/r.width,y=(e.clientY-r.top)*480/r.height;
+    const x=((e.clientX-r.left)*600/r.width-mapX)/mapZoom,y=((e.clientY-r.top)*480/r.height-mapY)/mapZoom;
     if(atlas){
       const k=Math.min(regions.length-1,Math.max(0,Math.floor(y/120))*4+Math.min(3,Math.max(0,Math.floor(x/150))));
       pickSite(k*6);return;
@@ -5810,12 +5864,12 @@ brain.importBrain(sauvegarde);</pre>
       openStation(station);return;
     }
     if(islandSelected<6 && Math.abs(x-300)<49 && y>182 && y<269){
-      $('pcPanel').open=true;showLibrary();$('pcPanel').scrollIntoView({block:'nearest'});return;
+      $('pcPanel').open=true;showLibrary();if($('islandPanel').classList.contains('isleFull')&&!$('islandPanel').classList.contains('worldSettings'))setIslandSettings(true);$('pcPanel').scrollIntoView({block:'nearest'});return;
     }
     const i=sites.slice(0,6).findIndex(([u,v])=>Math.abs(u-x)<55 && y>=v-60 && y<=v+41);
     if(i>=0){
       pickSite(Math.floor(islandSelected/6)*6+i);
-      if($('islandPanel').classList.contains('isleFull'))$('islandSelect').scrollIntoView({block:'center'});
+      if($('islandPanel').classList.contains('worldSettings'))$('islandSelect').scrollIntoView({block:'center'});
     }
   };
   for(const k of Object.keys(engine.island.recipes)){
@@ -6075,7 +6129,7 @@ brain.importBrain(sauvegarde);</pre>
       return;
     }
     const cv=$('islandMap'),ctx=cv.getContext('2d');
-    ctx.setTransform(cv.width/600,0,0,cv.height/480,0,0);
+    ctx.setTransform(cv.width/600*mapZoom,0,0,cv.height/480*mapZoom,cv.width/600*mapX,cv.height/480*mapY);
     $('islandBar').value=!w.rail.tickets.some(Boolean)&&w.targets(g,c).every(x=>x===null)?0:islandProgress;
     islandArt(ctx,w,g,c,islandTime,islandProgress,islandSelected,(ctx,points)=>{
       const [gx,gy]=points[0]||[300,246];
@@ -9269,7 +9323,7 @@ brain.importBrain(sauvegarde);</pre>
   $('webEnterWorld').onclick=()=>enterWorld(false);
   $('webOpen3D').onclick=()=>enterWorld(true);
   setInterval(webWorldTick,500);
-  // Web 1.80.0 : Worker badge, Visit mode & Web Speech Mic
+  // Web 1.81.0 : Worker badge, Visit mode & Web Speech Mic
   if ($('btnGremlinMicIntent')) $('btnGremlinMicIntent').hidden = true;
 
   function updateWorkerBadge() {

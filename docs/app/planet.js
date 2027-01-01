@@ -18,7 +18,7 @@ window.createPlanet=function(canvas,names,visit,onRegion,onZoom){
   }
   function stop(){
     if(!flight)return;
-    ({lon,lat,zoom,panX,panY}=flight);
+    ({lon,lat,zoom,panX,panY}=flight);canvas.dataset.zoom=String(zoom);onZoom?.(zoom);
     flight=null;dirty=true;
     pointers.clear();pinch=drag=null;
   }
@@ -57,7 +57,7 @@ window.createPlanet=function(canvas,names,visit,onRegion,onZoom){
     // Keep the viewport inside the original star field.
     panX=clamp(x,X*(zoom-1));panY=clamp(y,Y*(zoom-1));
     dirty=true;
-    onZoom?.(zoom);
+    canvas.dataset.zoom=String(zoom);onZoom?.(zoom);
   }
   function zoomBy(factor){
     if(factor===1)return changeZoom(1);
@@ -221,7 +221,7 @@ window.createPlanet=function(canvas,names,visit,onRegion,onZoom){
   }
   canvas.onpointerdown=e=>{
     if(pointers.size>=2||e.button!==0)return;
-    canvas.setPointerCapture(e.pointerId);
+    try{canvas.setPointerCapture(e.pointerId);}catch(_){}
     const p=point(e);
     pointers.set(e.pointerId,p);
     if(pointers.size===2){
@@ -237,17 +237,10 @@ window.createPlanet=function(canvas,names,visit,onRegion,onZoom){
     if(pinch){
       const m=pair(),next=Math.max(1,Math.min(4,pinch.zoom*m.d/pinch.d));
       if(flight){altitude(pinch.progress+Math.log(m.d/pinch.d)*.45);return}
-      if(pinch.zoom*m.d/pinch.d>4.35){
-        const dist=p=>hypot(p.x-X-pinch.x,p.y-Y-pinch.y);
-        const near=hits.filter(p=>!p.label).sort((a,b)=>dist(a)-dist(b))[0];
-        if(near && dist(near)<46){
-          pointers.clear();pinch=drag=null;
-          visit(near.i);return;
-        }
-      }
       changeZoom(next,m.x-pinch.x*next,m.y-pinch.y*next);
       return;
     }
+    if(!drag)return;
     const dx=p.x-drag.x,dy=p.y-drag.y;
     if(hypot(dx,dy)>6)drag.moved=true;
     if(!drag.moved)return;
@@ -267,7 +260,7 @@ window.createPlanet=function(canvas,names,visit,onRegion,onZoom){
       drag={...pointers.values().next().value,lon,lat,orbit:flight?.orbit,tilt:flight?.tilt,moved:true};
       return;
     }
-    const tap=e.type==='pointerup'&&!drag.moved;
+    const tap=e.type==='pointerup'&&drag&&!drag.moved;
     drag=null;
     if(flight)return;
     if(!tap){nearest();dirty=true;return;}
@@ -276,6 +269,7 @@ window.createPlanet=function(canvas,names,visit,onRegion,onZoom){
     if(hit)visit(hit.i);
   }
   canvas.onpointerup=canvas.onlostpointercapture=canvas.onpointercancel=finish;
+  canvas.addEventListener('wheel',e=>{e.preventDefault();if(flight){altitude(flight.progress-e.deltaY*.001);return;}const p=point(e),next=Math.max(1,Math.min(4,zoom*Math.exp(-e.deltaY*.002)));changeZoom(next,p.x-(p.x-panX)*next/zoom,p.y-(p.y-panY)*next/zoom);},{passive:false});
   canvas.onkeydown=e=>{
     if(flight){
       if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','+','=','-','0'].includes(e.key))e.preventDefault();

@@ -1,4 +1,6 @@
-# NeuroCore Web v1.80.0
+# NeuroCore Web v1.81.0
+
+Nouveauté v1.81.0 : zoom tactile interne 1–4× sur carte/globe, zoom optique 1–3× dans les vues subjectives, zoom progressif et reprise du doigt restant en globe 3D, molette/clavier et réinitialisation. Un pincement ne déclenche pas de visite ni de changement de terrain.
 
 Nouveauté v1.80.0 : bouton Entrer dans leur monde, plein écran navigateur si disponible, vue épurée, pause et accès immédiat aux réglages sans quitter le monde. Repli plein écran CSS sur mobile.
 
