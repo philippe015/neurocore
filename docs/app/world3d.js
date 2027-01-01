@@ -1,6 +1,7 @@
 // NeuroCore desktop: original procedural 3D atlas, read-only view of the existing world.
 (function(root,factory){const api=factory();if(typeof module==='object'&&module.exports)module.exports=api;else root.NeuroCoreWorld3D=api;})(typeof globalThis==='object'?globalThis:this,function(){
 'use strict';
+const art=typeof module==='object'&&module.exports?require('./web-world-art.js'):globalThis.NeuroCoreWorldArt;
 const PI=Math.PI,TAU=PI*2,clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 const add=(a,b)=>a.map((v,i)=>v+b[i]),mul=(a,k)=>a.map(v=>v*k),sub=(a,b)=>add(a,mul(b,-1));
 const dot=(a,b)=>a.reduce((s,v,i)=>s+v*b[i],0),cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
@@ -28,8 +29,8 @@ function project(p,c){
   return {x:(x+1)/2,y:(1-y)/2,visible:Math.abs(x)<1&&Math.abs(y)<1&&dot(norm(p),c.eye)>1.002};
 }
 function mesh(w,companionEnabled=true){
-  const data=[],markers=[],counts={buildings:0,tracks:0,sites:w.mapSize,residents:0};
-  const tri=(a,b,c,color,light=1)=>{for(const p of [a,b,c])data.push(...p,...color.map(v=>clamp(v*light,0,1)));};
+  const data=[],markers=[],counts={buildings:0,tracks:0,sites:w.mapSize,residents:0,scenery:0};
+  const tri=(a,b,c,color,light=1)=>{const r=clamp(color[0]*light,0,1),g=clamp(color[1]*light,0,1),bl=clamp(color[2]*light,0,1);for(const p of [a,b,c])data.push(p[0],p[1],p[2],r,g,bl);};
   const quad=(a,b,c,d,color,light=1)=>{tri(a,b,c,color,light);tri(a,c,d,color,light);};
   // Ocean: fully triangulated sphere with polar bands.
   for(let j=0;j<36;j++){
@@ -57,25 +58,44 @@ function mesh(w,companionEnabled=true){
     const top=local(u,v,x,y,base+r*1.5),low=local(u,v,x,y,base),ring=Array.from({length:6},(_,i)=>local(u,v,x+r*Math.cos(i*TAU/6),y+r*Math.sin(i*TAU/6),base+r*.5));
     ring.forEach((a,i)=>{tri(top,a,ring[(i+1)%6],col,.85+.15*Math.cos(i));tri(low,ring[(i+1)%6],a,col,.74);});
   }
+  function peak(u,v,x,y,r,h,stone,cap){
+    const lower=Array.from({length:7},(_,k)=>local(u,v,x+r*Math.cos(k*TAU/7),y+r*Math.sin(k*TAU/7),.005));
+    const middle=Array.from({length:7},(_,k)=>local(u,v,x+r*.35*Math.cos(k*TAU/7),y+r*.35*Math.sin(k*TAU/7),h*.65));
+    const tip=local(u,v,x+r*.12,y-r*.08,h);
+    lower.forEach((a,k)=>{quad(a,lower[(k+1)%7],middle[(k+1)%7],middle[k],stone,.74+.25*Math.sin(k+.9)**2);tri(middle[k],middle[(k+1)%7],tip,cap,.85+.15*Math.cos(k));});
+  }
   for(let z=0;z<centers.length;z++){
-    const [u,v]=centers[z],cl=w.climate(z),color=palette[z];
+    const [u,v]=centers[z],cl=w.climate(z),biome=art.biome(z,cl),color=art.floats(biome.base);
     const land=(a,k)=>{
       const coast=1+.09*Math.sin(5*a+z)+.05*Math.cos(9*a-z),x=.51*k*coast*Math.cos(a),y=.28*k*coast*Math.sin(a);
-      const h=.004+.009*(1-k)+((z===3||z===6)?.019*Math.pow(Math.sin(a*3+z),2)*(1-k):0);
+      const h=k>1?.0015:.003+.009*(1-k)+.0035*Math.sin(5*a+z)**2*k*(1-k)+(biome.rocky?.004*Math.sin(3*a+z)**2*(1-k):0);
       return point(u+x,v+y,1+h);
     };
-    for(let ring=0;ring<6;ring++)for(let j=0;j<48;j++){
-      const a=j*TAU/48,b=(j+1)*TAU/48,k=ring/6,l=(ring+1)/6;
-      const noise=.92+.09*Math.sin(j*5.1+ring*3+z);
-      const c=ring===5?[.71,.63,.39]:cl.snow>=15?[.79,.86,.88]:cl.green<30?color.map((x,i)=>x*.6+[.23,.14,.06][i]):color;
-      quad(land(a,k),land(b,k),land(b,l),land(a,l),c,noise);
+    for(let j=0;j<56;j++){
+      const a=j*TAU/56,b=(j+1)*TAU/56;
+      quad(land(a,1),land(b,1),land(b,1.08),land(a,1.08),art.floats(0x398d9b),.92+.08*Math.sin(j+z));
+    }
+    for(let ring=0;ring<7;ring++)for(let j=0;j<56;j++){
+      const a=j*TAU/56,b=(j+1)*TAU/56,k=ring/7,l=(ring+1)/7;
+      const noise=art.hash(z,ring*56+j);
+      const c=ring===6?art.floats(biome.shore):art.floats(art.mix(biome.base,noise>.5?biome.light:biome.shade,Math.abs(noise-.5)*.42));
+      quad(land(a,k),land(b,k),land(b,l),land(a,l),c,.92+.09*Math.sin(j*5.1+ring*3+z));
     }
     // Regional relief and trees, positioned away from the six construction pads.
-    for(let j=0;j<16;j++){
-      const a=j*2.399+z,x=.37*Math.cos(a),y=.18*Math.sin(a);
-      if(z===3||z===6){roof(u,v,x,y,.075,.055,.055,.009,[.56,.60,.66]);}
-      else if(z!==5){block(u,v,x,y,.012,.012,.034,[.30,.20,.11]);gem(u,v,x,y,.018,[.13,.45+.12*(cl.green/100),.25],.029);}
-      else gem(u,v,x,y,.014,[.83,.69,.38]);
+    for(let j=0;j<20;j++){
+      const a=j*2.399+z,x=(.37+.025*art.hash(z,j))*Math.cos(a),y=(.18+.018*art.hash(z,j+40))*Math.sin(a),s=.8+.36*art.hash(z,j+80);
+      if(biome.rocky){peak(u,v,x,y,.038*s,(biome.kind==='tundra'?.029:.061)*s,art.floats(biome.shade),art.floats(biome.kind==='volcanic'?0xcf7352:biome.kind==='canyon'?biome.light:0xe1e7e5));}
+      else if(biome.kind==='desert'){peak(u,v,x,y,.051*s,.024*s,art.floats(biome.base),art.floats(biome.light));}
+      else{
+        block(u,v,x,y,.010,.010,.025*s,[.30,.20,.11]);
+        gem(u,v,x,y,.021*s,art.floats(biome.leaf),.023*s);
+        if(['forest','taiga','aurora'].includes(biome.kind))gem(u,v,x,y,.015*s,art.floats(art.mix(biome.leaf,biome.light,.25)),.044*s);
+      }
+      counts.scenery++;
+    }
+    if(biome.water)for(let k=0;k<12;k++){
+      const xx=-.35+.025*Math.sin(k*.65),yy=-.13+k*.024;
+      block(u,v,xx,yy,.046,.026,.002,art.floats(0x55bec2),.004);
     }
     markers.push({kind:'region',z,position:point(u,v,1.07)});
     for(let j=0;j<6;j++){
@@ -86,7 +106,7 @@ function mesh(w,companionEnabled=true){
       if(!plot){if(project){for(const x of [-.036,.036])for(const y of [-.026,.026])block(a,b,x,y,.008,.008,.05,[.94,.65,.25]);}continue;}
       counts.buildings++;
       const h=.025+.018*Math.min(4,Math.log2(Math.max(1,plot.level)));
-      if(plot.kind==='home'){block(a,b,0,0,.071,.062,h,[.75,.64,.45]);roof(a,b,0,0,.083,.073,.032,h,[.72,.25,.20]);block(a,b,0,-.032,.016,.005,.019,[.19,.29,.31]);}
+      if(plot.kind==='home'){block(a,b,0,0,.082,.073,.005,[.49,.47,.40]);block(a,b,0,0,.071,.062,h,[.79,.70,.53],.005);roof(a,b,0,0,.083,.073,.032,h+.005,[.72,.25,.20]);block(a,b,0,-.032,.016,.005,.019,[.19,.29,.31]);for(const x of [-.022,.022])block(a,b,x,-.033,.013,.005,.011,[1,.84,.42],.012);block(a,b,.026,.013,.012,.012,.023,[.42,.39,.39],h+.019);}
       else if(plot.kind==='garden'){for(let k=-1;k<=1;k++){block(a,b,.023*k,0,.016,.066,.008,[.40,.22,.13]);for(let n=-1;n<=1;n++)gem(a,b,.023*k,n*.021,.009,[.41,.80,.24],.009);}}
       else if(plot.kind==='tower'){block(a,b,0,0,.04,.04,h+.045,[.68,.71,.74]);block(a,b,0,0,.057,.057,.012,[.32,.45,.62],h+.043);gem(a,b,0,0,.026,[.45,.86,1],h+.055);}
       else {block(a,b,0,0,.062,.058,h,[.65,.51,.33]);roof(a,b,0,0,.07,.065,.024,h,[.34,.36,.42]);for(let k=0;k<4;k++){const angle=k*PI/2;block(a,b,.018*Math.cos(angle),-.033,.012,.009,.02,[.87,.81,.54],h+.015+.015*Math.sin(angle));}}
@@ -135,8 +155,8 @@ function create(canvas){
   const gl=canvas.getContext('webgl',{antialias:true,alpha:false,depth:true,preserveDrawingBuffer:true});
   if(!gl)throw Error('WebGL indisponible');
   const make=(type,source)=>{const s=gl.createShader(type);gl.shaderSource(s,source);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s));return s;};
-  const vert=make(gl.VERTEX_SHADER,'attribute vec3 pos;attribute vec3 color;uniform vec3 eye,right,up,forward;uniform float scale,aspect;varying vec3 vColor;void main(){vec3 q=pos-eye;float d=dot(q,forward);gl_Position=vec4(dot(q,right)*scale/aspect,dot(q,up)*scale,1.005*d-.0501,d);float l=max(0.,dot(normalize(pos),normalize(vec3(-.5,.8,1.))));vColor=color*(.58+.42*l); }');
-  const frag=make(gl.FRAGMENT_SHADER,'precision mediump float;varying vec3 vColor;void main(){gl_FragColor=vec4(vColor,1.);}');
+  const vert=make(gl.VERTEX_SHADER,'attribute vec3 pos;attribute vec3 color;uniform vec3 eye,right,up,forward;uniform float scale,aspect;varying vec3 vColor,vPos;varying float rim;void main(){vec3 q=pos-eye;float d=dot(q,forward);gl_Position=vec4(dot(q,right)*scale/aspect,dot(q,up)*scale,1.005*d-.0501,d);vec3 n=normalize(pos);float l=max(0.,dot(n,normalize(vec3(-.5,.8,1.))));vColor=color*(.50+.50*l);vPos=pos;rim=pow(1.-clamp(dot(n,normalize(eye-pos)),0.,1.),3.); }');
+  const frag=make(gl.FRAGMENT_SHADER,'precision mediump float;varying vec3 vColor,vPos;varying float rim;void main(){vec3 col=vColor;float wave=sin(vPos.x*73.+vPos.z*41.)*sin(vPos.y*87.-vPos.x*33.);if(length(vPos)<1.0015){col+=vec3(.012,.036,.048)*wave;}col=mix(col,vec3(.31,.59,.78),rim*.20);gl_FragColor=vec4(clamp(col,0.,1.),1.);}');
   const program=gl.createProgram();gl.attachShader(program,vert);gl.attachShader(program,frag);gl.linkProgram(program);
   if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program));
   gl.useProgram(program);const buf=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buf);

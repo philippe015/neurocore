@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover">
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 64 64%27%3E%3Crect width=%2764%27 height=%2764%27 rx=%2714%27 fill=%27%230b0f14%27/%3E%3Crect x=%273%27 y=%273%27 width=%2758%27 height=%2758%27 rx=%2712%27 fill=%27none%27 stroke=%27%2338bdf8%27 stroke-width=%274%27/%3E%3Ctext x=%2732%27 y=%2741%27 font-family=%27monospace%27 font-size=%2724%27 font-weight=%27bold%27 fill=%27%2338bdf8%27 text-anchor=%27middle%27%3ENC%3C/text%3E%3C/svg%3E">
-<title>NeuroCore Web v1.85.0 — Planète Nova</title>
+<title>NeuroCore Web v1.86.0 — Planète Nova</title>
 <meta name="theme-color" content="#0b0f14">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -1357,8 +1357,8 @@
       <div class="brand">
         <div class="brand-mark">NC</div>
         <div>
-          <h1>NeuroCore <span class="badge accent">SNN v1.85.0</span></h1>
-          <div class="brand-sub">Web v1.85.0 · Worker SNN · Planète 3D</div>
+          <h1>NeuroCore <span class="badge accent">SNN v1.86.0</span></h1>
+          <div class="brand-sub">Web v1.86.0 · Worker SNN · Planète 3D</div>
         </div>
       </div>
       <div class="actions">
@@ -1437,7 +1437,7 @@
         <button type="button" class="btn btn-sm" id="visitLeaveBtn">Quitter la visite</button>
       </div>
     </div>
-    <div class="row" style="gap:8px;flex-wrap:wrap;align-items:center"><strong style="color:#8bf7d8">Planète autonome · Web 1.85.0</strong><span class="badge" id="webWorkerBadge">Worker SNN : initialisation…</span></div>
+    <div class="row" style="gap:8px;flex-wrap:wrap;align-items:center"><strong style="color:#8bf7d8">Planète autonome · Web 1.86.0</strong><span class="badge" id="webWorkerBadge">Worker SNN : initialisation…</span></div>
     <p id="webWorldState" class="hint" role="status">Restauration de la planète…</p>
     <label><input type="checkbox" id="webAutonomy" disabled> Continuer la simulation même lorsque la carte est fermée</label>
     <label style="display:block;margin-top:4px"><input type="checkbox" id="webWorkerEnabled" checked> Exécuter le cerveau SNN et la planète dans un Web Worker (3D plus fluide)</label>
@@ -2825,6 +2825,7 @@ brain.importBrain(sauvegarde);</pre>
 <script src="web-plasticity.js"></script>
 <script src="web-plasticity-ui.js" defer></script>
 <script src="web-episodic-ui.js" defer></script>
+<script src="web-world-art.js"></script>
 <script src="immersion.js"></script>
 <script src="planet.js"></script>
 <script src="cognition-ui.js"></script>
@@ -4586,6 +4587,10 @@ brain.importBrain(sauvegarde);</pre>
       oval(0,4,50,24,'#0e3549aa');
       if(!view)oval(0,0,49,23,i===selected?'#fff39c':active?'#51fff3':'#94d4ae');
       oval(0,0,45,view?13:20,view?'#26554d':'#285456');
+      if(p&&!view){
+        // Ground-level trim adds depth without hiding construction controls.
+        for(let j=0;j<5;j++)oval(-33+j*16,17,5,2,'#acb8a5');
+      }
       if(!p){
         label(active?'◆':'+',0,-2,active?'#93fffb':'#e0ffde',29);
         if(active){line(-30,0,-30,-44,'#522c36',4);poly('#ffb050',-30,-44,-6,-37,-30,-28);}
@@ -4821,9 +4826,9 @@ brain.importBrain(sauvegarde);</pre>
       line(x,y+5,u,v+5,'#37d8c6',4);
     }
     poly(dark?'#154154':'#20665f',...edge.flat());
-    poly(terrainColors[zone],...edge.flatMap(([x,y])=>[300+(x-300)*.94,240+(y-240)*.94]));
-    if(snowy||dry||autumn)poly(snowy?'#e1f6ffe0':dry?'#e19d4b99':'#e6853644',...edge.flat());
-    if(dark)poly('#07163465',...edge.flat());
+    const art=window.NeuroCoreWorldArt;
+    const biome=art.mapSurface(ctx,edge,zone,local,dark);
+    if(ctx.canvas.dataset)ctx.canvas.dataset.biome=biome.kind;
     if(zone===2||zone===5)for(let i=0;i<3;i++)oval(300,387-i*4,87-i*6,16-i*2,['#edcf92','#80e6ce','#269cb5'][i]);
     if(zone===4)for(let i=0;i<95;i++)oval(242+21*sin(i*.08),110+i*2.85,10,5,'#57dff2');
     if(zone===3||zone===6)for(const x of [105,210,380,480]){
@@ -4836,8 +4841,9 @@ brain.importBrain(sauvegarde);</pre>
       const x=300+sin(i*75)*((i*13)%265), y=247+Math.cos(i*75)*((i*17)%147);
       oval(x,y,2+i%4,1.3,i%3?'#07384844':'#a6efb659');
     }
-    if(!zone)for(const [x,y] of sites.slice(0,8)){
-      line(300,246,x,y,'#184e54',18);line(300,246,x,y,'#77aea0',12);
+    // Village paths are visible in developed regions too; geometry and hit targets remain unchanged.
+    if(!zone||w.plots.slice(start,start+6).some(Boolean))for(const [x,y] of sites.slice(0,8)){
+      line(300,246,x,y,'#213b3d88',19);line(300,246,x,y,art.css(art.mix(biome.shore,biome.light,.22)),12);
       for(let j=1;j<6;j++)oval(300+(x-300)*j/6,246+(y-246)*j/6,5,3,'#b4d7bc');
     }
     poly('#48cbe6',226,371,260,383,253,417,249,480,215,480,225,409);
@@ -4845,6 +4851,22 @@ brain.importBrain(sauvegarde);</pre>
     for(let i=0;i<10;i++){const y=381+(t*55+i*21)%106;line(229+i*2-(y-381)*.08,y,228+i*2-(y-381)*.08,y+13,'#c7ffff99',3);}
     function pine(x,y,h){
       oval(x,y,h*.33,h*.1,'#072c3a88');
+      if(['desert','savanna','canyon','volcanic'].includes(biome.kind)){
+        const leaf=art.css(biome.leaf);
+        line(x,y,x-5,y-h*.65,'#80573b',h*.075);
+        line(x-4,y-h*.32,x-h*.25,y-h*.56,'#80573b',h*.045);
+        oval(x-h*.18,y-h*.61,h*.23,h*.10,leaf);
+        oval(x+3,y-h*.68,h*.29,h*.13,leaf);
+        oval(x-2,y-h*.73,h*.22,h*.075,art.css(art.mix(biome.leaf,biome.light,.35)));
+        return;
+      }
+      if(['lagoon','river','marsh','islands','valley'].includes(biome.kind)&&!snowy){
+        line(x,y,x,y-h*.52,'#68523e',h*.09);
+        const leaf=art.css(biome.leaf);
+        oval(x-10,y-h*.57,h*.28,h*.24,leaf);oval(x+11,y-h*.59,h*.29,h*.22,leaf);
+        oval(x,y-h*.77,h*.28,h*.22,art.css(art.mix(biome.leaf,biome.light,.30)));
+        return;
+      }
       line(x,y,x,y-h*.5,'#553e4a',h*.09);
       for(let i=0;i<3;i++){
         const a=h*(.35-.055*i),b=y-h*(.16+.2*i);
@@ -9334,7 +9356,7 @@ brain.importBrain(sauvegarde);</pre>
   $('webEnterWorld').onclick=()=>enterWorld(false);
   $('webOpen3D').onclick=()=>enterWorld(true);
   setInterval(webWorldTick,500);
-  // Web 1.85.0 : Worker badge, Visit mode & Web Speech Mic
+  // Web 1.86.0 : Worker badge, Visit mode & Web Speech Mic
   if ($('btnGremlinMicIntent')) $('btnGremlinMicIntent').hidden = true;
 
   function updateWorkerBadge() {

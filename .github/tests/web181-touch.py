@@ -60,6 +60,7 @@ def run(browser,backend):
         p.locator('#eyeButtons button').nth(actor).click()
         p.wait_for_function("Number(document.getElementById('eyeWrap').dataset.frames||0)>0")
         assert p.locator('#eyeWrap').get_attribute('data-renderer')==backend
+        p.wait_for_function("Number(document.querySelector('#eyeWrap').dataset.sceneryVertices)>100")
         sel='#eyeCanvas' if backend=='webgl' else '#eyeFallbackCanvas'
         pinch(p,cdp,sel,2,True)
         p.wait_for_function("Number(document.getElementById('eyeWrap').dataset.zoom)>1.5")

@@ -1,4 +1,6 @@
-# NeuroCore Web v1.85.0
+# NeuroCore Web v1.86.0
+
+Graphismes procéduraux : palettes des 16 biomes, terrain cartographique texturé, côtes et relief du globe, eau sinueuse, rochers, arbres et éclairage du jour et de la nuit dans les vues subjectives. Les modèles et couleurs sont calculés localement ; les positions, parcelles, réseaux neuronaux et règles de simulation sont inchangés. Le rendu logiciel demeure disponible.
 
 La planète fictive redevient le seul monde jouable : retrait de la carte terrestre et de ses requêtes. Les cerveaux, bâtiments et habitants déjà enregistrés restent intacts. Le registre « Civilisation · Vie des villages » présente les 16 régions et permet de les ouvrir directement. À midi (tour 18 du jour), les adultes actifs et reposés produisent au plus une unité par métier et par région, si un atelier ou un jardin existe. Le bâtisseur récolte un fruit mûr ; le stock reste plafonné à 12. Les métiers, l’énergie, les ressources et la progression sont sauvegardés par le moteur existant, y compris via le Worker. La production autonome est désactivable. Les versions antérieures partent avec des compteurs nuls.
 
