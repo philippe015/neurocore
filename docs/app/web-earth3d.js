@@ -47,6 +47,7 @@ function draw(ctx,mesh,agents,options){
  ctx.fillStyle='#748b71';ctx.fillRect(0,clamp(horizon,0,h),w,h-clamp(horizon,0,h));
  const range=mode==='eyes'?230:430,near=(obj)=>Math.hypot(obj.center[0]-focus.at[0],obj.center[2]-focus.at[2]);
  const faces=[],ground=[],objects=mesh.objects.filter(o=>near(o)<range).sort((a,b)=>near(a)-near(b)).slice(0,220);
+ const colony=mesh.colony;
  let buildings=0;
  function add(target,pts,color,stroke){const p=screenPoly(pts,c,w,h);if(p)target.push({...p,color,stroke});}
  for(const o of objects){
@@ -57,6 +58,21 @@ function draw(ctx,mesh,agents,options){
   for(let i=0;i<o.pts.length;i++){let j=(i+1)%o.pts.length;add(faces,[o.pts[i],o.pts[j],top[j],top[i]],['#b19b87','#9b8c81','#cfbdab','#817b75'][i%4],'#887c71');}
  }
  for(const r of mesh.roads.filter(r=>near(r)<range+r.radius).sort((a,b)=>near(a)-near(b)).slice(0,650))add(ground,r.pts,'#adb5b8','#d0d5d4');
+ if(colony){
+  const palette={home:'#48c2a0',garden:'#69c36b',mill:'#edb565',tower:'#a99bef'};
+  for(const [a,b] of colony.rails){const dx=b.x-a.x,dz=b.z-a.z,d=Math.hypot(dx,dz)||1,x=dz/d*.65,z=-dx/d*.65;
+   add(ground,[[a.x+x,.06,a.z+z],[b.x+x,.06,b.z+z],[b.x-x,.06,b.z-z],[a.x-x,.06,a.z-z]],'#8859a8','#d3a6f2');}
+  for(const p of colony.plots){
+   if(Math.hypot(p.x-focus.at[0],p.z-focus.at[2])>range)continue;
+   const square=(r,y)=>[[p.x-r,y,p.z-r],[p.x+r,y,p.z-r],[p.x+r,y,p.z+r],[p.x-r,y,p.z+r]];
+   add(ground,square(4.5,.075),p.project?'#bb8a4c':'#304a54',p.project?'#facc70':'#6aabb0');
+   if(!p.kind)continue;
+   const color=palette[p.kind]||'#e4b575',h=p.kind==='garden'?.45:Math.min(16,3+Math.log2(1+p.level)*1.5+(p.kind==='tower'?4:0)),lo=square(3.2,.08),hi=square(3.2,h);
+   add(faces,hi,color,'#233c42');
+   for(let j=0;j<4;j++)add(faces,[lo[j],lo[(j+1)%4],hi[(j+1)%4],hi[j]],color,'#31454b');
+   buildings++;
+  }
+ }
  function paint(list){list.sort((a,b)=>b.depth-a.depth);for(const face of list){ctx.beginPath();face.xy.forEach(([x,y],i)=>i?ctx.lineTo(x,y):ctx.moveTo(x,y));ctx.closePath();ctx.fillStyle=face.color;ctx.fill();if(face.stroke){ctx.strokeStyle=face.stroke;ctx.lineWidth=.65;ctx.stroke();}}}
  paint(ground);
  // Silhouettes des personnages intégrées au tri par profondeur : pas d'affichage à travers les murs.
@@ -64,6 +80,14 @@ function draw(ctx,mesh,agents,options){
   const color=i?'#f2a4d5':'#59d9a8';
   add(faces,[[x-dx,.15,z-dz],[x+dx,.15,z+dz],[x+dx,1.2,z+dz],[x-dx,1.2,z-dz]],color,'#234047');
   add(faces,[[x-dx*.75,1.17,z-dz*.75],[x+dx*.75,1.17,z+dz*.75],[x+dx*.75,1.78,z+dz*.75],[x-dx*.75,1.78,z-dz*.75]],color,'#234047');
+ }
+ if(colony){
+  for(const r of [...colony.residents,...colony.guardians]){
+   if(Math.hypot(r.x-focus.at[0],r.z-focus.at[2])>range)continue;
+   const angel=r.active===true,egg=r.stage==='Œuf',h=angel?1.7:egg?.38:r.stage==='Petit'?.85:1.35;
+   const dx=c.right[0]*(egg?.25:.38),dz=c.right[2]*(egg?.25:.38),y=angel?.7:.08,x=r.x,z=r.z;
+   add(faces,[[x-dx,y,z-dz],[x+dx,y,z+dz],[x+dx,y+h,z+dz],[x-dx,y+h,z-dz]],angel?'#fff5b0':egg?'#f5e1a4':'#c6a9ec','#443d58');
+  }
  }
  paint(faces);
  if(mode==='eyes'){ctx.strokeStyle='rgba(255,255,255,.7)';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(w/2-5,h/2);ctx.lineTo(w/2+5,h/2);ctx.moveTo(w/2,h/2-5);ctx.lineTo(w/2,h/2+5);ctx.stroke();}

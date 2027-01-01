@@ -2,7 +2,7 @@
   "id": "./",
   "name": "NeuroCore — Planète Nova",
   "short_name": "NeuroCore",
-  "description": "NeuroCore Web 1.83.0 : exploration terrestre 3D et caméras subjectives OpenStreetMap, zoom tactile, immersion plein écran, anges gardiens, bac à sable de 96 terrains et 16 secteurs, mémoire épisodique et sommeil, plasticité STDP adaptative, Web Worker SNN, IA WebGPU facultative, lien de visite, micro Web et planète 3D.",
+  "description": "NeuroCore Web 1.84.0 : civilisation terrestre importable, exploration terrestre 3D et caméras subjectives OpenStreetMap, zoom tactile, immersion plein écran, anges gardiens, bac à sable de 96 terrains et 16 secteurs, mémoire épisodique et sommeil, plasticité STDP adaptative, Web Worker SNN, IA WebGPU facultative, lien de visite, micro Web et planète 3D.",
   "lang": "fr",
   "start_url": "./",
   "scope": "./",

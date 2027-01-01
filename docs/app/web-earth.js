@@ -51,11 +51,74 @@ function step(graph,agent,random=Math.random){
 }
 function fact(f){return (f.name||f.type+' '+f.kind)+' : OpenStreetMap indique '+f.type+' ('+f.kind+')'+(f.levels!==null?', '+f.levels+' niveaux renseignés':'')+'. Source : openstreetmap.org/'+f.id+'.';}
 async function fetchBounded(url,ms){const ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(),ms);try{const r=await fetch(url,{signal:ctl.signal,credentials:'omit'});if(!r.ok)throw Error('HTTP '+r.status);return await r.text();}finally{clearTimeout(timer);}}
-function mount({learn,vision,blocked}){
+let activeColony=()=>false;
+function mount({learn,vision,blocked,getWorld,plan,togglePause,isPaused}){
  const $=id=>document.getElementById(id),panel=$('earthPanel');if(!panel)return;
  const key='ncEarthJournal182',status=$('earthStatus'),canvas=$('earthMap'),ctx=canvas.getContext('2d'),viewCanvas=$('earth3DCanvas'),viewCtx=viewCanvas.getContext('2d'),renderer=window.NeuroCoreEarth3D;
  let graph=null,agents=[],timer=null,loading=false,lastLoad=0,journal=[],photoBusy=false;
  let mesh=null,mode='map',selected=0,offset=0,pitch=-.68,zoom=1,raf=0,lastPaint=0;
+ const colonyAPI=window.NeuroCoreEarthColony;
+ let rawData=null,origin=null,land=null,colonyMode=false,colony=null,explorers=[],colonyBusy=false;
+ activeColony=()=>colonyMode&&panel.open;
+ const pointFor=a=>colonyMode?land.plots[Number(String(a.node).split(':')[1])]:graph.nodes.get(a.node);
+ function colonyUI(){
+  $('earthColonyTools').hidden=!colonyMode;
+  $('earthStart').disabled=colonyMode||!graph;
+  $('earthImportColony').disabled=!graph||loading||colonyBusy||colonyMode;
+  $('earthResumeColony').disabled=loading||colonyBusy;
+  if(!colonyMode)return;
+  $('earthColonyPause').textContent=isPaused()?'Reprendre la civilisation':'Suspendre la civilisation';
+ }
+ function syncColony(){
+  if(!colonyMode||!land||blocked())return;
+  const w=getWorld();if(!w)return;
+  colony=colonyAPI.snapshot(w,land);
+  if(mesh)mesh.colony=colony;
+  for(let i=0;i<2;i++){const a=agents[i],node=colony.actors[i].node;if(a.node!==node){a.previous=a.node;a.node=node;a.movedAt=performance.now();}}
+  const stat='Tour '+colony.turn+' · '+colony.buildings+' bâtiments · '+colony.people+' Grimlis · '+colony.eggs+' œufs · Bois '+colony.wood+' · Cristaux '+colony.gems+' · Provisions '+colony.food;
+  if($('earthColonyStats').textContent!==stat)$('earthColonyStats').textContent=stat;
+  const site=Number($('earthColonySite').value),p=colony.plots[site],recipe=w.recipes;
+  const current=p?.kind,project=w.project;
+  for(const opt of $('earthColonyKind').options)opt.disabled=!!current&&opt.value!==current;
+  if(current)$('earthColonyKind').value=current;
+  $('earthColonyProject').textContent=project?'Chantier · Terrain '+(project.site+1)+' · '+recipe[project.kind][0]:'Aucun chantier en cours';
+  $('earthColonyPlan').textContent=current?'Améliorer le terrain':'Planifier la construction';
+  colonyUI();
+ }
+ function leaveColony(){
+  if(!colonyMode)return;stop();colonyMode=false;colony=null;agents=explorers;if(mesh)mesh.colony=null;colonyUI();
+ }
+ function enterColony(){
+  if(!graph||!colonyAPI||!getWorld()||blocked())throw Error('Civilisation indisponible');
+  stop();land=colonyAPI.layout(graph,origin);colonyMode=true;
+  const w=getWorld(),snap=colonyAPI.snapshot(w,land);
+  if(mesh)for(const p of land.plots)mesh.node.set(p.id,renderer.local(origin,p));
+  agents=['Gizmo','Nova'].map((name,i)=>({name,node:snap.actors[i].node,previous:null,heading:0,meters:0,seen:new Set()}));
+  syncColony();$('earthColonyMessage').textContent='Civilisation installée sur cette carte locale. Le cerveau et le monde d’origine restent les mêmes.';
+  render();startAnimation();
+ }
+ $('earthColonySite').replaceChildren(...Array.from({length:96},(_,i)=>new Option('Terrain '+(i+1)+' · Secteur '+(Math.floor(i/6)+1),String(i))));
+ $('earthColonySite').onchange=syncColony;
+ $('earthColonyPause').onclick=()=>{if(!colonyMode||blocked())return;togglePause();syncColony();};
+ $('earthColonyPlan').onclick=()=>{if(!colonyMode||blocked())return;const ok=plan(Number($('earthColonySite').value),$('earthColonyKind').value);$('earthColonyMessage').textContent=ok?'Chantier planifié dans la civilisation.':'Construction incompatible.';syncColony();render();};
+ $('earthLeaveColony').onclick=()=>{leaveColony();$('earthColonyMessage').textContent='Exploration libre. Territoire de civilisation conservé.';render();};
+ $('earthImportColony').onclick=async()=>{
+  if(!graph||!rawData||!colonyAPI||loading||colonyBusy||blocked())return;
+  colonyBusy=true;colonyUI();try{
+   const previous=await colonyAPI.restore();
+   if(previous&&!window.confirm('Remplacer la carte de la civilisation ? Les bâtiments, habitants et ressources sont conservés.'))return;
+   await colonyAPI.store({version:1,origin,raw:rawData});
+   if(blocked())return;enterColony();
+  }catch(e){$('earthColonyMessage').textContent='Transfert impossible : '+text(e.message,140);}finally{colonyBusy=false;colonyUI();}
+ };
+ $('earthResumeColony').onclick=async()=>{
+  if(loading||colonyBusy||blocked())return;colonyBusy=true;colonyUI();
+  try{const saved=await colonyAPI.restore();if(!saved||saved.version!==1||!coord(saved.origin?.lat,saved.origin?.lon))throw Error('Aucun territoire importé');
+   const next=parse(saved.raw);if(blocked())return;setGraph(next,saved.origin,saved.raw);enterColony();
+   status.textContent='Territoire local restauré sans téléchargement.';
+  }catch(e){$('earthColonyMessage').textContent='Restauration : '+text(e.message,140);}finally{colonyBusy=false;colonyUI();}
+ };
+ setInterval(()=>{if(colonyMode&&panel.open&&!document.hidden&&!blocked()){syncColony();render();}},1000);
  const keys3D=['earthViewMap','earthView3D','earthViewGizmo','earthViewNova'];
  try{const j=JSON.parse(localStorage.getItem(key)||'[]');if(Array.isArray(j))journal=j.filter(x=>x&&typeof x.line==='string'&&typeof x.id==='string').slice(0,200);}catch{}
  const persist=()=>{try{localStorage.setItem(key,JSON.stringify(journal.slice(0,200)));}catch{status.textContent='Mémoire locale indisponible.';}};
@@ -69,15 +132,15 @@ function mount({learn,vision,blocked}){
   viewCanvas.dataset.mode=mode;viewCanvas.dataset.agent=agents[selected].name;viewCanvas.dataset.zoom=zoom.toFixed(2);
   viewCanvas.dataset.heading=offset.toFixed(3);
   viewCanvas.dataset.node=String(agents[selected].node);
-  $('earthViewStatus').textContent=(mode==='eyes'?'Yeux de ':'Caméra 3D · ')+agents[selected].name+' · '+Math.round(agents[selected].meters)+' m · '+info.buildings+' bâtiments à proximité';
+  $('earthViewStatus').textContent=(mode==='eyes'?'Yeux de ':'Caméra 3D · ')+agents[selected].name+' · '+(colonyMode?'Civilisation · Tour '+colony.turn:Math.round(agents[selected].meters)+' m')+' · '+info.buildings+' bâtiments à proximité';
  }
  function endAnimation(){if(raf)cancelAnimationFrame(raf);raf=0;}
  function animate(now){
   raf=0;if(!panel.open||document.hidden||mode==='map'||!mesh)return;
   if(now-lastPaint>=70){lastPaint=now;paint3D(now);}
-  if(timer)raf=requestAnimationFrame(animate);
+  if(timer||colonyMode)raf=requestAnimationFrame(animate);
  }
- function startAnimation(){if(!raf&&timer&&mode!=='map'&&panel.open&&!document.hidden)raf=requestAnimationFrame(animate);}
+ function startAnimation(){if(!raf&&(timer||colonyMode)&&mode!=='map'&&panel.open&&!document.hidden)raf=requestAnimationFrame(animate);}
  function renderView(){
   canvas.style.display=mode==='map'?'block':'none';
   viewCanvas.style.display=mode==='map'?'none':'block';
@@ -107,18 +170,24 @@ function mount({learn,vision,blocked}){
  viewCanvas.addEventListener('keydown',e=>{if(!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','+','-'].includes(e.key))return;e.preventDefault();if(e.key==='+'||e.key==='-'){adjustZoom(e.key==='+'?1.2:1/1.2);return;}offset+=(e.key==='ArrowRight'?.1:e.key==='ArrowLeft'?-.1:0);pitch=clamp(pitch+(e.key==='ArrowUp'?.08:e.key==='ArrowDown'?-.08:0),mode==='eyes'?-.65:-1.35,mode==='eyes'?.65:-.25);paint3D();});
  function render(){
   $('earthLog').replaceChildren(...journal.slice(0,12).map(e=>{const li=document.createElement('li');li.textContent=e.line;return li;}));
-  $('earthStats').textContent=agents.map(a=>a.name+' : '+Math.round(a.meters)+' m simulés · '+a.seen.size+' observations').join(' | ');
+  $('earthStats').textContent=colonyMode?'La position des compagnons suit la simulation de leur civilisation.':agents.map(a=>a.name+' : '+Math.round(a.meters)+' m simulés · '+a.seen.size+' observations').join(' | ');
   if(!graph||!panel.open)return;
   if(mode!=='map'){paint3D();startAnimation();return;}
   if(!ctx)return;
   const width=Math.max(280,canvas.clientWidth),height=320,dpr=Math.min(devicePixelRatio||1,2);canvas.width=width*dpr;canvas.height=height*dpr;ctx.scale(dpr,dpr);
   let minLat=Infinity,maxLat=-Infinity,minLon=Infinity,maxLon=-Infinity;for(const p of graph.nodes.values()){minLat=Math.min(minLat,p.lat);maxLat=Math.max(maxLat,p.lat);minLon=Math.min(minLon,p.lon);maxLon=Math.max(maxLon,p.lon);}
+  if(colonyMode)for(const p of land.plots){minLat=Math.min(minLat,p.lat);maxLat=Math.max(maxLat,p.lat);minLon=Math.min(minLon,p.lon);maxLon=Math.max(maxLon,p.lon);}
   const xy=p=>[16+(p.lon-minLon)/Math.max(maxLon-minLon,.00001)*(width-32),16+(maxLat-p.lat)/Math.max(maxLat-minLat,.00001)*(height-32)];
   ctx.fillStyle='#0b1720';ctx.fillRect(0,0,width,height);
   function path(pts,fill,stroke){if(!pts.length)return;ctx.beginPath();pts.forEach((p,i)=>{const [x,y]=xy(p);if(i)ctx.lineTo(x,y);else ctx.moveTo(x,y);});if(fill){ctx.fillStyle=fill;ctx.fill();}if(stroke){ctx.strokeStyle=stroke;ctx.stroke();}}
   graph.features.forEach(f=>{if(f.pts.length>2)path(f.pts,f.type==='bâtiment'?'#485a6a':'#234a3b','#526773');});
   ctx.lineWidth=1.5;graph.roads.forEach(p=>path(p,null,'#8ba3ad'));
-  agents.forEach((a,i)=>{const [x,y]=xy(graph.nodes.get(a.node));ctx.fillStyle=['#7fffd4','#f9a8d4'][i];ctx.beginPath();ctx.arc(x,y,6,0,2*Math.PI);ctx.fill();ctx.font='bold 12px sans-serif';ctx.fillText(a.name,x+9,y-8);});
+  if(colonyMode&&colony){
+   for(const [a,b] of colony.rails){path([a,b],null,'#d3a6f2');}
+   for(const p of colony.plots){const [x,y]=xy(p);ctx.fillStyle=p.kind?colonyAPI.colors[p.kind]:'#2c4b58';ctx.fillRect(x-3,y-3,6,6);if(p.project){ctx.strokeStyle='#ffcb6b';ctx.strokeRect(x-5,y-5,10,10);}}
+   for(const r of [...colony.residents,...colony.guardians]){const [x,y]=xy(r);ctx.fillStyle=r.active?'#fff5b0':r.stage==='Œuf'?'#f5e1a4':'#c6a9ec';ctx.beginPath();ctx.arc(x+3,y+3,r.stage==='Œuf'?2:3,0,Math.PI*2);ctx.fill();}
+  }
+  agents.forEach((a,i)=>{const [x,y]=xy(pointFor(a));ctx.fillStyle=['#7fffd4','#f9a8d4'][i];ctx.beginPath();ctx.arc(x,y,6,0,2*Math.PI);ctx.fill();ctx.font='bold 12px sans-serif';ctx.fillText(a.name,x+9,y-8);});
  }
  function stop(){clearInterval(timer);timer=null;endAnimation();$('earthStart').textContent='Démarrer les promenades';}
  function remember(a,f){
@@ -127,34 +196,38 @@ function mount({learn,vision,blocked}){
   try{learn(a.name,sentence,f.name||f.type+' '+f.kind);}catch(e){status.textContent='Observation sauvegardée ; apprentissage SNN indisponible.';}
  }
  function tick(){if(blocked()||!panel.open||document.hidden){stop();return;}for(const a of agents){const old=a.node,f=step(graph,a);if(a.node!==old)a.movedAt=performance.now();if(f)remember(a,f);}render();}
+ function setGraph(next,center,raw){
+  leaveColony();stop();graph=next;origin=center;rawData=raw;land=null;
+  const node=nearest(next,center);
+  agents=['Gizmo','Nova'].map(name=>({name,node,previous:null,visits:new Map([[node,1]]),seen:new Set(journal.filter(e=>e.id.startsWith(name+':')).map(e=>e.id.slice(name.length+1))),meters:0}));
+  explorers=agents;mesh=renderer&&viewCtx?renderer.scene(graph,center):null;
+  if(mesh)for(const a of agents){const next=graph.edges.get(a.node).keys().next().value,at=mesh.node.get(a.node),to=mesh.node.get(next);if(to)a.heading=Math.atan2(to[0]-at[0],to[2]-at[2]);}
+  keys3D.forEach((id,i)=>$(id).disabled=i>0&&!mesh);
+  mode='map';selected=0;$('earthCameraTarget').value='0';renderView();
+  $('earthStart').disabled=false;$('earthPhoto').disabled=false;colonyUI();
+ }
  async function load(){
-  if(loading||blocked())return;
+  if(loading||colonyBusy||blocked())return;
   if(Date.now()-lastLoad<30000){status.textContent='Patientez 30 secondes entre deux téléchargements.';return;}
   const lat=Number($('earthLat').value),lon=Number($('earthLon').value);if(!$('earthLat').value.trim()||!$('earthLon').value.trim()||!coord(lat,lon)){status.textContent='Coordonnées invalides.';return;}
-  stop();loading=true;lastLoad=Date.now();$('earthLoad').disabled=true;status.textContent='Téléchargement de la zone OpenStreetMap (800 m)…';
+  stop();loading=true;lastLoad=Date.now();$('earthLoad').disabled=true;colonyUI();status.textContent='Téléchargement de la zone OpenStreetMap (800 m)…';
   try{
    const url='https://overpass-api.de/api/interpreter?data='+encodeURIComponent(query(lat,lon));
    const payload=await fetchBounded(url,35000);if(payload.length>15000000)throw Error('Extrait trop volumineux');
-   const next=parse(JSON.parse(payload));if(blocked())throw Error('Mode visite : exploration désactivée');
-   const node=nearest(next,{lat,lon});graph=next;
-   agents=['Gizmo','Nova'].map(name=>({name,node,previous:null,visits:new Map([[node,1]]),seen:new Set(journal.filter(e=>e.id.startsWith(name+':')).map(e=>e.id.slice(name.length+1))),meters:0}));
-   mesh=renderer&&viewCtx?renderer.scene(graph,{lat,lon}):null;
-   if(mesh)for(const a of agents){const next=graph.edges.get(a.node).keys().next().value,at=mesh.node.get(a.node),to=mesh.node.get(next);if(to)a.heading=Math.atan2(to[0]-at[0],to[2]-at[2]);}
-   keys3D.forEach((id,i)=>$(id).disabled=i>0&&!mesh);
-   mode='map';selected=0;$('earthCameraTarget').value='0';renderView();
-   $('earthStart').disabled=false;$('earthPhoto').disabled=false;
+   const raw=JSON.parse(payload),next=parse(raw);if(blocked())throw Error('Mode visite : exploration désactivée');
+   setGraph(next,{lat,lon},raw);
    status.textContent=graph.nodes.size+' points de passage · '+graph.features.length+' éléments géographiques. Le réseau représente des chemins cartographiés, pas une garantie d’accès réel.';
    render();
-  }catch(e){status.textContent='Carte indisponible : '+text(e.message,140)+'. Réessayez plus tard.';}finally{loading=false;$('earthLoad').disabled=false;}
+  }catch(e){status.textContent='Carte indisponible : '+text(e.message,140)+'. Réessayez plus tard.';}finally{loading=false;$('earthLoad').disabled=false;colonyUI();}
  }
  $('earthLoad').onclick=load;
- $('earthStart').onclick=()=>{if(!graph||blocked())return;if(timer){stop();return;}timer=setInterval(tick,1800);$('earthStart').textContent='Suspendre les promenades';tick();};
+ $('earthStart').onclick=()=>{if(!graph||blocked()||colonyMode)return;if(timer){stop();return;}timer=setInterval(tick,1800);$('earthStart').textContent='Suspendre les promenades';tick();};
  panel.addEventListener('toggle',()=>{if(!panel.open)stop();else render();});
  document.addEventListener('visibilitychange',()=>{if(document.hidden)stop();});
  window.addEventListener('resize',()=>{if(panel.open)render();});
  $('earthPhoto').onclick=async()=>{
   if(!graph||photoBusy||blocked())return;photoBusy=true;$('earthPhoto').disabled=true;
-  const p=graph.nodes.get(agents[0].node),out=$('earthPhotoInfo');out.textContent='Recherche de photographies libres à proximité…';
+  const p=pointFor(agents[0]),out=$('earthPhotoInfo');out.textContent='Recherche de photographies libres à proximité…';
   try{
    const q=new URLSearchParams({action:'query',generator:'geosearch',ggsnamespace:'6',ggsradius:'500',ggscoord:p.lat+'|'+p.lon,ggslimit:'10',prop:'imageinfo',iiprop:'url|mime|extmetadata',iiurlwidth:'320',format:'json',origin:'*'});
    const body=await fetchBounded('https://commons.wikimedia.org/w/api.php?'+q,15000);
@@ -171,7 +244,7 @@ function mount({learn,vision,blocked}){
    const a=document.createElement('a');a.textContent=' Voir la source';a.href='https://commons.wikimedia.org/wiki/'+encodeURIComponent(candidate.title.replace(/ /g,'_'));a.target='_blank';a.rel='noopener noreferrer';out.append(a);
   }catch(e){out.textContent='Photo non apprise : '+text(e.message,120);}finally{photoBusy=false;$('earthPhoto').disabled=false;}
  };
- render();
+ colonyUI();render();
 }
-return {query,parse,nearest,nextNode,step,fact,mount};
+return {query,parse,nearest,nextNode,step,fact,mount,isColonyActive:()=>activeColony()};
 });
