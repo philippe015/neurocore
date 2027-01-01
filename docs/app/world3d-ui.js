@@ -34,7 +34,7 @@ window.NeuroCoreWorld3DUI={mount({getEngine,names,openMap,isHidden=()=>document.
     const e=getEngine(),w=e.island,rect=canvas.getBoundingClientRect(),dpr=Math.min(1.25,window.devicePixelRatio||1);
     const width=Math.max(1,Math.min(1280,Math.round(rect.width*dpr))),height=Math.max(1,Math.min(1000,Math.round(rect.height*dpr)));
     if(canvas.width!==width||canvas.height!==height){canvas.width=width;canvas.height=height;dirty=true;}
-    const signature=[w.turn,w.project?.site,w.project?.kind,w.rail.end,w.rail.loop,w.rail.build,w.rail.station,e.companion.enabled,...w.pos,...w.zones,...w.plots.map(p=>p?p.kind+':'+p.level:'')].join('|');
+    const signature=[w.turn,w.project?.site,w.project?.kind,w.rail.end,w.rail.loop,w.rail.build,w.rail.station,...w.urban.roads,e.companion.enabled,...w.pos,...w.zones,...w.plots.map(p=>p?p.kind+':'+p.level:'')].join('|');
     if(w!==lastWorld||signature!==lastSignature){
       renderer.setWorld(w,e.companion.enabled);lastWorld=w;lastTurn=w.turn;lastSignature=signature;populateSites(Number(site.value));dirty=true;
     }
@@ -50,7 +50,7 @@ window.NeuroCoreWorld3DUI={mount({getEngine,names,openMap,isHidden=()=>document.
       if(m.kind==='gizmo')label.style.color='#62f6ce';if(m.kind==='nova')label.style.color='#eaa6ff';if(m.kind==='train')label.style.color='#ffd08b';overlay.append(label);
     }
     const pop=w.population(),selected=Number(region.value);
-    $('world3dHud').textContent='Tour '+w.turn+' · '+renderer.info.counts.buildings+'/'+w.mapSize+' bâtiments · '+pop.residents+' Grimlis · '+pop.eggs+' œufs · '+renderer.info.counts.tracks+' liaisons ferroviaires | '+names[selected];
+    $('world3dHud').textContent='Tour '+w.turn+' · '+renderer.info.counts.buildings+'/'+w.mapSize+' bâtiments · '+pop.residents+' Grimlis · '+pop.eggs+' œufs · '+renderer.info.counts.tracks+' liaisons ferroviaires · '+renderer.info.counts.roads+' routes | '+names[selected];
     status.textContent='WebGL · '+Math.round(level*100)+' % du zoom · '+(w.rail.loop?'Boucle ferroviaire complète':w.rail.end?'Rail jusqu’à '+names[w.rail.end]:'Pas encore de liaison ferroviaire')+' · repères des positions actuelles.';
   }
   panel.addEventListener('toggle',()=>{if(panel.open){populateSites(Number(region.value)*6);dirty=true;request();}else if(frame){cancelAnimationFrame(frame);frame=0;}});

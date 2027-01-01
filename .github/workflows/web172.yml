@@ -1,11 +1,11 @@
-name: NeuroCore Web 1.87.0
+name: NeuroCore Web 1.88.0
 on:
   push:
     branches: [main]
-    paths: ['docs/app/**', '.github/tests/web187.cjs', '.github/tests/web186.cjs', '.github/tests/web185.cjs', '.github/tests/web185.py', '.github/tests/web181-touch.py', '.github/tests/web180-immersion.py', '.github/tests/web179.cjs', '.github/tests/web1781-eyes.py', '.github/tests/web178.py', '.github/tests/web178.cjs', '.github/tests/web177.py', '.github/tests/web177.cjs', '.github/tests/web176.py', '.github/tests/web176.cjs', '.github/workflows/web172.yml']
+    paths: ['docs/app/**', '.github/tests/web188.cjs', '.github/tests/web187.cjs', '.github/tests/web186.cjs', '.github/tests/web185.cjs', '.github/tests/web185.py', '.github/tests/web181-touch.py', '.github/tests/web180-immersion.py', '.github/tests/web179.cjs', '.github/tests/web1781-eyes.py', '.github/tests/web178.py', '.github/tests/web178.cjs', '.github/tests/web177.py', '.github/tests/web177.cjs', '.github/tests/web176.py', '.github/tests/web176.cjs', '.github/workflows/web172.yml']
   pull_request:
     branches: [main]
-    paths: ['docs/app/**', '.github/tests/web187.cjs', '.github/tests/web186.cjs', '.github/tests/web185.cjs', '.github/tests/web185.py', '.github/tests/web181-touch.py', '.github/tests/web180-immersion.py', '.github/tests/web179.cjs', '.github/tests/web1781-eyes.py', '.github/tests/web178.py', '.github/tests/web178.cjs', '.github/tests/web177.py', '.github/tests/web177.cjs', '.github/tests/web176.py', '.github/tests/web176.cjs', '.github/workflows/web172.yml']
+    paths: ['docs/app/**', '.github/tests/web188.cjs', '.github/tests/web187.cjs', '.github/tests/web186.cjs', '.github/tests/web185.cjs', '.github/tests/web185.py', '.github/tests/web181-touch.py', '.github/tests/web180-immersion.py', '.github/tests/web179.cjs', '.github/tests/web1781-eyes.py', '.github/tests/web178.py', '.github/tests/web178.cjs', '.github/tests/web177.py', '.github/tests/web177.cjs', '.github/tests/web176.py', '.github/tests/web176.cjs', '.github/workflows/web172.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -27,6 +27,7 @@ jobs:
       - run: node .github/tests/web185.cjs
       - run: node .github/tests/web186.cjs
       - run: node .github/tests/web187.cjs
+      - run: node .github/tests/web188.cjs
       - run: git fetch --depth=1 origin ebb047a1b16302d955a3008708437de5973a175a
       - run: python .github/tests/web178.py
       - run: python .github/tests/web1781-eyes.py

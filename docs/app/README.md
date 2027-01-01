@@ -1,4 +1,6 @@
-# NeuroCore Web v1.87.0
+# NeuroCore Web v1.88.0
+
+Civilisation autonome : les adultes bâtisseurs actifs construisent ou rénovent une parcelle par jour, avec priorité aux besoins des villages et un plafond de cinq niveaux pour les rénovations communautaires (les compagnons conservent leurs propres règles). Une route maximum par jour, entre villages voisins actifs. Les productions de bois et cristal peuvent être transférées du stock commun aux dépôts locaux (12 de chaque), puis transportées sur les routes ; la réserve de survie et le chantier des compagnons sont protégés. Les voies ferrées historiques restent inchangées.
 
 Monde naturel vivant : populations régionales persistantes (oiseaux, herbivores et poissons), renouvellement quotidien limité selon les habitats, croissance visuelle de la végétation, niveau et gel des eaux, faune animée sur la carte et en vue subjective. Les animaux ne modifient pas les réserves des Grimlis. Les anciennes sauvegardes reçoivent une population initiale proportionnée à leur biome.
 

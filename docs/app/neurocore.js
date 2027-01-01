@@ -7030,6 +7030,16 @@
   // Web 1.78 : 16 secteurs, indices historiques des terrains préservés.
   const worldRegions=['Village','Forêt','Lagune','Monts','Rivière','Dunes','Falaises','Aurore','Taïga','Canyon','Marais','Archipel','Toundra','Savane','Vallée','Volcans'];
   const worldZones=worldRegions.length, worldPlots=worldZones*6;
+  // Same longitude/latitude adjacency as the planetary atlas; routes remain separate from the historic railway.
+  const civicLinks=[];
+  for(const row of [0,4,8,12])for(let k=0;k<4;k++){
+    const a=row+k,b=row+(k+1)%4;civicLinks.push([Math.min(a,b),Math.max(a,b)]);
+  }
+  for(const [a,b] of [[8,0],[0,4],[4,12]])for(let k=0;k<4;k++){
+    const x=a+k,y=b+k;civicLinks.push([Math.min(x,y),Math.max(x,y)]);
+  }
+  const routeKey=(a,b)=>Math.min(a,b)*worldZones+Math.max(a,b);
+  const civicKeys=new Set(civicLinks.map(([a,b])=>routeKey(a,b)));
   const woodSite=worldPlots, crystalSite=worldPlots+1, pcSite=worldPlots+2;
   const oldService=id=>id>=48&&id<=50?id+worldPlots-48:id;
 
@@ -8330,6 +8340,14 @@ class ContextCognition {
       const civ=o.civilization||{};
       this.civilization={enabled:civ.enabled!==false,lastDay:Number.isSafeInteger(civ.lastDay)?clamp(civ.lastDay,-1,Math.floor(this.turn/36)):-1,
         regions:Array.from({length:worldZones},(_,z)=>({wood:int(civ.regions?.[z]?.wood,1e9),gems:int(civ.regions?.[z]?.gems,1e9),food:int(civ.regions?.[z]?.food,1e9)}))};
+      const urban=o.urban||{};
+      this.urban={enabled:urban.enabled!==false,lastDay:Number.isSafeInteger(urban.lastDay)?clamp(urban.lastDay,-1,Math.floor(this.turn/36)):-1,
+        regions:Array.from({length:worldZones},(_,z)=>{
+          const r=urban.regions?.[z]||{};
+          return {wood:int(r.wood,12),gems:int(r.gems,12),built:int(r.built,1e9),upgrades:int(r.upgrades,1e9),
+            sent:int(r.sent,1e9),received:int(r.received,1e9),last:typeof r.last==='string'?r.last.slice(0,120):''};
+        }),
+        roads:[...new Set((Array.isArray(urban.roads)?urban.roads.slice(0,28):[]).filter(k=>Number.isInteger(k)&&civicKeys.has(k)))]};
       this.nests=Array.from({length:worldZones},(_,z)=>{
         const rows=o.nests?.[z],nest=[];
         if(Array.isArray(rows))for(const r of rows.slice(0,6)){
@@ -8681,6 +8699,7 @@ class ContextCognition {
       if(this.laying)delete saved.laying;
       if(this.guardiansEnabled)delete saved.guardiansEnabled;
       if(this.civilization.enabled&&this.civilization.lastDay===-1&&!this.civilization.regions.some(r=>r.wood||r.gems||r.food))delete saved.civilization;
+      if(this.urban.enabled&&this.urban.lastDay===-1&&!this.urban.roads.length&&!this.urban.regions.some(r=>r.wood||r.gems||r.built||r.upgrades||r.sent||r.received))delete saved.urban;
       if(!this.nests.some(n=>n.length))delete saved.nests;
       if(this.ecosystem.lastDay===-1)delete saved.ecosystem;
       if(!this.turn)delete saved.biomes;
@@ -9129,6 +9148,7 @@ class ContextCognition {
       if(!civ.enabled||this.turn%36!==18||civ.lastDay>=day)return;
       civ.lastDay=day;
       const daily={wood:0,gems:0,food:0};
+      const supplied=Array.from({length:worldZones},()=>({wood:0,gems:0}));
       for(let z=0;z<worldZones;z++){
         const buildings=this.plots.slice(z*6,z*6+6).filter((p,k)=>p&&!this.archivedAt(z*6+k));
         const mill=buildings.some(p=>p.kind==='mill'),garden=buildings.some(p=>p.kind==='garden');
@@ -9144,11 +9164,107 @@ class ContextCognition {
           if(trade===2&&(!garden||this.food>=12||this.ripe<1))continue;
           if(trade===2)this.ripe--;
           this[material]++;daily[material]++;
+          if(trade<2)supplied[z][material]++;
           civ.regions[z][material]=Math.min(1e9,civ.regions[z][material]+1);
           r.mind.energy=clamp(r.mind.energy-.08,0,1);
         }
       }
       if(daily.wood||daily.gems||daily.food)notes.push('Villages · production : +'+daily.wood+' bois, +'+daily.gems+' cristal, +'+daily.food+' provisions');
+      return supplied;
+    }
+    civicRoads(){return this.urban.roads.map(k=>[Math.floor(k/worldZones),k%worldZones]);}
+    civicRegion(z){
+      const r=this.urban.regions[z],base=this.civilizationRegion(z);
+      const links=this.civicRoads().flatMap(([a,b])=>a===z?[b]:b===z?[a]:[]);
+      return {...r,links,stage:base.buildings>=5&&base.adult>=3?'Bourg':base.buildings>=3&&base.adult>=1?'Village':base.adult+base.young?'Hameau':base.buildings?'Avant-poste':'Terre sauvage'};
+    }
+    civicWorkers(z){
+      return this.nests[z].map((r,k)=>({r,k})).filter(({r})=>{
+        const m=r.mind,last=m?.history.at(-1);
+        return m&&m.growth(this.turn-r.laid-36)>=72&&m.energy>=.42&&last?.turn===this.turn&&last.id!==3;
+      }).sort((a,b)=>b.r.mind.energy-a.r.mind.energy||a.k-b.k);
+    }
+    civicCandidate(z){
+      const start=z*6,plots=this.plots.slice(start,start+6);
+      const existing=plots.filter((p,k)=>p&&!this.archivedAt(start+k));
+      const kinds=['home','garden','mill','tower'];
+      const need=kinds.find(kind=>!existing.some(p=>p.kind===kind))||
+        (this.nests[z].length>=4&&existing.filter(p=>p.kind==='home').length<2?'home':
+          existing.filter(p=>p.kind==='garden').length<2?'garden':null);
+      // Do not touch the main companions' active project or an archived plot, even if hidden.
+      const free=plots.findIndex((p,k)=>!p&&!this.reserve[start+k-6]&&this.project?.site!==start+k);
+      if(free>=0&&need)return {site:start+free,kind:need};
+      const options=plots.map((p,k)=>({p,site:start+k})).filter(({p,site})=>p&&p.level<5&&!this.archivedAt(site)&&this.project?.site!==site);
+      options.sort((a,b)=>a.p.level-b.p.level||a.site-b.site);
+      return options.length?{site:options[0].site,kind:options[0].p.kind}:null;
+    }
+    civicSpend(z,wood,gems){
+      const r=this.urban.regions[z],pending=this.cost;
+      const costs={wood,gems},reserve={wood:8+pending[0],gems:4+pending[1]};
+      if(Object.keys(costs).some(k=>costs[k]>r[k]+Math.max(0,this[k]-reserve[k])))return false;
+      for(const k of Object.keys(costs)){
+        const local=Math.min(r[k],costs[k]);r[k]-=local;this[k]-=costs[k]-local;
+      }
+      return true;
+    }
+    advanceUrban(notes,supplied=[]){
+      const u=this.urban,day=Math.floor(this.turn/36);
+      if(!u.enabled||!this.auto||!this.civilization.enabled||this.turn%36!==18||u.lastDay>=day)return;
+      u.lastDay=day;
+      const workers=Array.from({length:worldZones},(_,z)=>this.civicWorkers(z));
+      const order=Array.from({length:worldZones},(_,i)=>(i+day)%worldZones);
+      // Allocate only real newly produced materials, never mint a second unit from cumulative counters.
+      const pending=this.cost;
+      for(const z of order)for(const k of ['wood','gems']){
+        const r=u.regions[z],reserve=k==='wood'?8+pending[0]:4+pending[1];
+        if(supplied[z]?.[k]===1&&r[k]<12&&this[k]>reserve){this[k]--;r[k]++;}
+      }
+      // One shipment per participating village/day, carried along completed routes.
+      const busy=new Set();
+      for(const [a,b] of this.civicRoads()){
+        if(busy.has(a)||busy.has(b)||!workers[a].length||!workers[b].length)continue;
+        let done=false;
+        for(const [from,to] of [[a,b],[b,a]])for(const k of ['wood','gems']){
+          if(done)continue;
+          const source=u.regions[from],target=u.regions[to];
+          if(source[k]<3||target[k]>=2)continue;
+          source[k]--;target[k]++;source.sent=Math.min(1e9,source.sent+1);target.received=Math.min(1e9,target.received+1);
+          busy.add(a);busy.add(b);done=true;
+          notes.push('Commerce · '+worldRegions[from]+' → '+worldRegions[to]+' · 1 '+(k==='wood'?'bois':'cristal'));
+        }
+      }
+      // The council funds one actual plot construction or upgrade per day.
+      const candidates=order.map(z=>({z,worker:workers[z].find(({r})=>r.mind.social.trade===2),plan:this.civicCandidate(z)}))
+        .filter(a=>a.worker&&a.plan).sort((a,b)=>Number(!!this.plots[a.plan.site])-Number(!!this.plots[b.plan.site]));
+      for(const {z,worker,plan} of candidates){
+        const {site,kind}=plan,old=this.plots[site],level=(old?.level||0)+1;
+        const [,wood,gems]=this.recipes[kind];
+        if(!this.civicSpend(z,wood*level,gems*level))continue;
+        this.plots[site]={kind,level};
+        // Adult construction has no invented architect identity; existing designs are preserved on upgrade.
+        if(!old)this.designs[site]=null;
+        const row=u.regions[z],key=old?'upgrades':'built';
+        row[key]=Math.min(1e9,row[key]+1);
+        const name=this.grimli(z,worker.k).name;
+        row.last=name+' · '+this.recipes[kind][0]+' niv. '+level+' · terrain '+(site+1);
+        worker.r.mind.energy=clamp(worker.r.mind.energy-.15,0,1);
+        worker.r.mind.social.work={site,turn:this.turn,material:'wood'};
+        notes.push('Construction autonome · '+worldRegions[z]+' · '+row.last);
+        break;
+      }
+      // At most one new liaison per day, when both ends have active inhabited settlements.
+      const links=civicLinks.slice(day%civicLinks.length).concat(civicLinks.slice(0,day%civicLinks.length));
+      for(const [a,b] of links){
+        const key=routeKey(a,b);
+        if(u.roads.includes(key)||!workers[a].length||!workers[b].length||
+          this.civilizationRegion(a).buildings<2||this.civilizationRegion(b).buildings<2)continue;
+        const source=[a,b].find(z=>workers[z].some(({r})=>r.mind.social.trade===2&&r.mind.energy>=.42));
+        if(source===undefined||!this.civicSpend(source,4,2))continue;
+        const builder=workers[source].find(({r})=>r.mind.social.trade===2&&r.mind.energy>=.42);
+        builder.r.mind.energy=clamp(builder.r.mind.energy-.12,0,1);u.roads.push(key);
+        notes.push('Route ouverte · '+worldRegions[a]+' ↔ '+worldRegions[b]);
+        break;
+      }
     }
     advanceNests(jobs,g,c,notes){
       const last=[-36,-36];
@@ -10134,7 +10250,8 @@ class ContextCognition {
       }
       this.strategies.forEach((plan,i)=>plan.observe(this,i,jobs,g,finished));
       this.advanceNests(jobs,g,c,notes);
-      this.advanceCivilization(notes);
+      const supplied=this.advanceCivilization(notes);
+      this.advanceUrban(notes,supplied);
       this.advanceRail(notes,[g,c],jobs);
       jobs.forEach(({journey},i)=>{
         if(journey&&this.reserveTrain(i,journey.to,journey.from)){

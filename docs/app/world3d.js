@@ -29,7 +29,7 @@ function project(p,c){
   return {x:(x+1)/2,y:(1-y)/2,visible:Math.abs(x)<1&&Math.abs(y)<1&&dot(norm(p),c.eye)>1.002};
 }
 function mesh(w,companionEnabled=true){
-  const data=[],markers=[],counts={buildings:0,tracks:0,sites:w.mapSize,residents:0,scenery:0};
+  const data=[],markers=[],counts={buildings:0,tracks:0,roads:0,sites:w.mapSize,residents:0,scenery:0};
   const tri=(a,b,c,color,light=1)=>{const r=clamp(color[0]*light,0,1),g=clamp(color[1]*light,0,1),bl=clamp(color[2]*light,0,1);for(const p of [a,b,c])data.push(p[0],p[1],p[2],r,g,bl);};
   const quad=(a,b,c,d,color,light=1)=>{tri(a,b,c,color,light);tri(a,c,d,color,light);};
   // Ocean: fully triangulated sphere with polar bands.
@@ -128,18 +128,20 @@ function mesh(w,companionEnabled=true){
     }
     if(w.rail.end&&z<=w.rail.end)block(u,v,0,-.055,.10,.045,.025,[.52,.68,.80]);
   }
-  const route=(a,b,works)=>{
+  const route=(a,b,works,road=false)=>{
     const A=point(...centers[a]),B=point(...centers[b]),axis=norm(cross(A,B)),angle=Math.acos(clamp(dot(A,B),-1,1));
-    const at=(t,offset)=>mul(norm(add(add(mul(A,Math.sin((1-t)*angle)/Math.sin(angle)),mul(B,Math.sin(t*angle)/Math.sin(angle))),mul(axis,offset))),1.027);
+    const at=(t,offset)=>mul(norm(add(add(mul(A,Math.sin((1-t)*angle)/Math.sin(angle)),mul(B,Math.sin(t*angle)/Math.sin(angle))),mul(axis,offset+(road?.034:0)))),road?1.029:1.027);
     const N=48;
     for(let j=0;j<N;j++){
       if(works&&j%4>=2)continue;
       const a=j/N,b=(j+1)/N;
-      quad(at(a,-.016),at(b,-.016),at(b,.016),at(a,.016),works?[.9,.48,.14]:[.16,.20,.24]);
-      for(const k of [-.009,.009])quad(at(a,k-.002),at(b,k-.002),at(b,k+.002),at(a,k+.002),[.89,.79,.52]);
+      quad(at(a,-.016),at(b,-.016),at(b,.016),at(a,.016),road?[.72,.51,.28]:works?[.9,.48,.14]:[.16,.20,.24]);
+      if(road){if(j%3===0)quad(at(a,-.002),at(b,-.002),at(b,.002),at(a,.002),[.98,.85,.58]);}
+      else for(const k of [-.009,.009])quad(at(a,k-.002),at(b,k-.002),at(b,k+.002),at(a,k+.002),[.89,.79,.52]);
     }
-    if(!works)counts.tracks++;
+    if(road)counts.roads++;else if(!works)counts.tracks++;
   };
+  for(const [a,b] of w.civicRoads())route(a,b,false,true);
   const end=clamp(w.rail.end,0,7);
   for(let z=1;z<=end;z++)route(z-1,z,false);
   if(w.rail.loop&&end===7)route(7,0,false);
