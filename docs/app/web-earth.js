@@ -26,7 +26,7 @@ function parse(raw){
    if((t.building||t.leisure)&&features.length<10000){
     const type=t.building?'bâtiment':'loisir';const kind=text(t.building||t.leisure,40);
     const center={lat:pts.reduce((a,p)=>a+p.lat,0)/pts.length,lon:pts.reduce((a,p)=>a+p.lon,0)/pts.length};
-    if(coord(center.lat,center.lon))features.push({id:'way/'+e.id,type,kind,name:text(t.name),center,pts,levels:/^\d{1,2}$/.test(t['building:levels']||'')?Number(t['building:levels']):null});
+    if(coord(center.lat,center.lon))features.push({id:'way/'+e.id,type,kind,name:text(t.name),center,pts,levels:/^\d{1,2}$/.test(t['building:levels']||'')?Number(t['building:levels']):null,height:/^\d{1,3}(?:\.\d+)?(?: ?m)?$/.test(t.height||'')?parseFloat(t.height):null});
    }
   }else if(e.type==='node'&&coord(e.lat,e.lon)&&(t.amenity||t.tourism)&&features.length<10000){
    features.push({id:'node/'+e.id,type:'lieu',kind:text(t.amenity||t.tourism,40),name:text(t.name),center:{lat:e.lat,lon:e.lon},pts:[],levels:null});
@@ -53,14 +53,64 @@ function fact(f){return (f.name||f.type+' '+f.kind)+' : OpenStreetMap indique '+
 async function fetchBounded(url,ms){const ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(),ms);try{const r=await fetch(url,{signal:ctl.signal,credentials:'omit'});if(!r.ok)throw Error('HTTP '+r.status);return await r.text();}finally{clearTimeout(timer);}}
 function mount({learn,vision,blocked}){
  const $=id=>document.getElementById(id),panel=$('earthPanel');if(!panel)return;
- const key='ncEarthJournal182',status=$('earthStatus'),canvas=$('earthMap'),ctx=canvas.getContext('2d');
+ const key='ncEarthJournal182',status=$('earthStatus'),canvas=$('earthMap'),ctx=canvas.getContext('2d'),viewCanvas=$('earth3DCanvas'),viewCtx=viewCanvas.getContext('2d'),renderer=window.NeuroCoreEarth3D;
  let graph=null,agents=[],timer=null,loading=false,lastLoad=0,journal=[],photoBusy=false;
+ let mesh=null,mode='map',selected=0,offset=0,pitch=-.68,zoom=1,raf=0,lastPaint=0;
+ const keys3D=['earthViewMap','earthView3D','earthViewGizmo','earthViewNova'];
  try{const j=JSON.parse(localStorage.getItem(key)||'[]');if(Array.isArray(j))journal=j.filter(x=>x&&typeof x.line==='string'&&typeof x.id==='string').slice(0,200);}catch{}
  const persist=()=>{try{localStorage.setItem(key,JSON.stringify(journal.slice(0,200)));}catch{status.textContent='Mémoire locale indisponible.';}};
+ function paint3D(now=performance.now()){
+  if(!mesh||!renderer||!viewCtx||mode==='map'||!panel.open||document.hidden)return;
+  const w=Math.max(280,viewCanvas.clientWidth),h=Math.max(280,viewCanvas.clientHeight),dpr=Math.min(devicePixelRatio||1,1.5);
+  if(viewCanvas.width!==Math.round(w*dpr)||viewCanvas.height!==Math.round(h*dpr)){viewCanvas.width=Math.round(w*dpr);viewCanvas.height=Math.round(h*dpr);}
+  viewCtx.setTransform(dpr,0,0,dpr,0,0);
+  const info=renderer.draw(viewCtx,mesh,agents,{width:w,height:h,mode,selected,offset,pitch,zoom,now});
+  viewCanvas.dataset.faces=String(info.faces);viewCanvas.dataset.buildings=String(info.buildings);
+  viewCanvas.dataset.mode=mode;viewCanvas.dataset.agent=agents[selected].name;viewCanvas.dataset.zoom=zoom.toFixed(2);
+  viewCanvas.dataset.heading=offset.toFixed(3);
+  viewCanvas.dataset.node=String(agents[selected].node);
+  $('earthViewStatus').textContent=(mode==='eyes'?'Yeux de ':'Caméra 3D · ')+agents[selected].name+' · '+Math.round(agents[selected].meters)+' m · '+info.buildings+' bâtiments à proximité';
+ }
+ function endAnimation(){if(raf)cancelAnimationFrame(raf);raf=0;}
+ function animate(now){
+  raf=0;if(!panel.open||document.hidden||mode==='map'||!mesh)return;
+  if(now-lastPaint>=70){lastPaint=now;paint3D(now);}
+  if(timer)raf=requestAnimationFrame(animate);
+ }
+ function startAnimation(){if(!raf&&timer&&mode!=='map'&&panel.open&&!document.hidden)raf=requestAnimationFrame(animate);}
+ function renderView(){
+  canvas.style.display=mode==='map'?'block':'none';
+  viewCanvas.style.display=mode==='map'?'none':'block';
+  $('earthCameraTools').hidden=mode==='map';
+  const active=mode==='map'?0:mode==='3d'?1:selected===0?2:3;
+  keys3D.forEach((id,i)=>{$(id).setAttribute('aria-pressed',String(i===active));$(id).classList.toggle('btn-primary',i===active);});
+  if(mode==='map'){endAnimation();return;}
+  paint3D();startAnimation();
+ }
+ function chooseView(next,who=selected){if(!mesh||!renderer||!viewCtx||blocked())return;mode=next;selected=who;$('earthCameraTarget').value=String(who);offset=0;pitch=mode==='eyes'?0:-.68;zoom=1;renderView();render();}
+ function adjustZoom(factor){zoom=clamp(zoom*factor,.7,1.8);paint3D();}
+ keys3D.forEach((id,i)=>{$(id).onclick=()=>chooseView(i===0?'map':i===1?'3d':'eyes',i===3?1:i===2?0:selected);});
+ $('earthCameraTarget').onchange=e=>{selected=Number(e.target.value)===1?1:0;chooseView(mode,selected);};
+ $('earthZoomIn').onclick=()=>adjustZoom(1.2);$('earthZoomOut').onclick=()=>adjustZoom(1/1.2);
+ $('earthCameraReset').onclick=()=>chooseView(mode,selected);
+ const pointers=new Map();
+ function distance(){const [a,b]=[...pointers.values()];return a&&b?Math.hypot(a.x-b.x,a.y-b.y):0;}
+ viewCanvas.addEventListener('pointerdown',e=>{if(mode==='map')return;e.preventDefault();pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});try{viewCanvas.setPointerCapture(e.pointerId);}catch{}});
+ viewCanvas.addEventListener('pointermove',e=>{
+  if(!pointers.has(e.pointerId))return;const old=pointers.get(e.pointerId),before=distance();
+  pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
+  if(pointers.size===2&&before>4){adjustZoom(distance()/before);return;}
+  if(pointers.size===1){offset-= (e.clientX-old.x)*.008;pitch=clamp(pitch+(e.clientY-old.y)*.006,mode==='eyes'?-.65:-1.35,mode==='eyes'?.65:-.25);paint3D();}
+ });
+ for(const type of ['pointerup','pointercancel','lostpointercapture'])viewCanvas.addEventListener(type,e=>pointers.delete(e.pointerId));
+ viewCanvas.addEventListener('wheel',e=>{if(mode==='map')return;e.preventDefault();adjustZoom(e.deltaY<0?1.12:1/1.12);},{passive:false});
+ viewCanvas.addEventListener('keydown',e=>{if(!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','+','-'].includes(e.key))return;e.preventDefault();if(e.key==='+'||e.key==='-'){adjustZoom(e.key==='+'?1.2:1/1.2);return;}offset+=(e.key==='ArrowRight'?.1:e.key==='ArrowLeft'?-.1:0);pitch=clamp(pitch+(e.key==='ArrowUp'?.08:e.key==='ArrowDown'?-.08:0),mode==='eyes'?-.65:-1.35,mode==='eyes'?.65:-.25);paint3D();});
  function render(){
   $('earthLog').replaceChildren(...journal.slice(0,12).map(e=>{const li=document.createElement('li');li.textContent=e.line;return li;}));
   $('earthStats').textContent=agents.map(a=>a.name+' : '+Math.round(a.meters)+' m simulés · '+a.seen.size+' observations').join(' | ');
-  if(!graph||!ctx||!panel.open)return;
+  if(!graph||!panel.open)return;
+  if(mode!=='map'){paint3D();startAnimation();return;}
+  if(!ctx)return;
   const width=Math.max(280,canvas.clientWidth),height=320,dpr=Math.min(devicePixelRatio||1,2);canvas.width=width*dpr;canvas.height=height*dpr;ctx.scale(dpr,dpr);
   let minLat=Infinity,maxLat=-Infinity,minLon=Infinity,maxLon=-Infinity;for(const p of graph.nodes.values()){minLat=Math.min(minLat,p.lat);maxLat=Math.max(maxLat,p.lat);minLon=Math.min(minLon,p.lon);maxLon=Math.max(maxLon,p.lon);}
   const xy=p=>[16+(p.lon-minLon)/Math.max(maxLon-minLon,.00001)*(width-32),16+(maxLat-p.lat)/Math.max(maxLat-minLat,.00001)*(height-32)];
@@ -70,13 +120,13 @@ function mount({learn,vision,blocked}){
   ctx.lineWidth=1.5;graph.roads.forEach(p=>path(p,null,'#8ba3ad'));
   agents.forEach((a,i)=>{const [x,y]=xy(graph.nodes.get(a.node));ctx.fillStyle=['#7fffd4','#f9a8d4'][i];ctx.beginPath();ctx.arc(x,y,6,0,2*Math.PI);ctx.fill();ctx.font='bold 12px sans-serif';ctx.fillText(a.name,x+9,y-8);});
  }
- function stop(){clearInterval(timer);timer=null;$('earthStart').textContent='Démarrer les promenades';}
+ function stop(){clearInterval(timer);timer=null;endAnimation();$('earthStart').textContent='Démarrer les promenades';}
  function remember(a,f){
   const id=a.name+':'+f.id;if(journal.some(e=>e.id===id))return;
   const sentence=fact(f);journal.unshift({id,line:a.name+' · '+sentence});journal=journal.slice(0,200);persist();
   try{learn(a.name,sentence,f.name||f.type+' '+f.kind);}catch(e){status.textContent='Observation sauvegardée ; apprentissage SNN indisponible.';}
  }
- function tick(){if(blocked()||!panel.open||document.hidden){stop();return;}for(const a of agents){const f=step(graph,a);if(f)remember(a,f);}render();}
+ function tick(){if(blocked()||!panel.open||document.hidden){stop();return;}for(const a of agents){const old=a.node,f=step(graph,a);if(a.node!==old)a.movedAt=performance.now();if(f)remember(a,f);}render();}
  async function load(){
   if(loading||blocked())return;
   if(Date.now()-lastLoad<30000){status.textContent='Patientez 30 secondes entre deux téléchargements.';return;}
@@ -88,6 +138,10 @@ function mount({learn,vision,blocked}){
    const next=parse(JSON.parse(payload));if(blocked())throw Error('Mode visite : exploration désactivée');
    const node=nearest(next,{lat,lon});graph=next;
    agents=['Gizmo','Nova'].map(name=>({name,node,previous:null,visits:new Map([[node,1]]),seen:new Set(journal.filter(e=>e.id.startsWith(name+':')).map(e=>e.id.slice(name.length+1))),meters:0}));
+   mesh=renderer&&viewCtx?renderer.scene(graph,{lat,lon}):null;
+   if(mesh)for(const a of agents){const next=graph.edges.get(a.node).keys().next().value,at=mesh.node.get(a.node),to=mesh.node.get(next);if(to)a.heading=Math.atan2(to[0]-at[0],to[2]-at[2]);}
+   keys3D.forEach((id,i)=>$(id).disabled=i>0&&!mesh);
+   mode='map';selected=0;$('earthCameraTarget').value='0';renderView();
    $('earthStart').disabled=false;$('earthPhoto').disabled=false;
    status.textContent=graph.nodes.size+' points de passage · '+graph.features.length+' éléments géographiques. Le réseau représente des chemins cartographiés, pas une garantie d’accès réel.';
    render();
