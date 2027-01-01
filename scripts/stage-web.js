@@ -38,6 +38,6 @@ replace('!islandPaused && !backgroundPaused && !w.awaySince','!islandPaused && !
 replace('<script src="background-clock.js"></script>','<script src="web-install.js" defer></script>');
 replace('Vérifie le moteur vocal Android et les voix françaises installées.','Vérifiez les voix françaises disponibles sur votre appareil.');
 replace('⚠ Android bloque les URL','⚠ Le navigateur peut bloquer les URL');
-write('index.html',require('./web179-profile.cjs')('index.html',require('./web1781-profile.cjs')('index.html',require('./web178-profile.cjs')('index.html',require('./web177-profile.cjs')(require('./web176-profile.cjs')(require('./web175-profile.cjs')(require('./web174-profile.cjs')(html))))))));
+write('index.html',require('./web180-profile.cjs')('index.html',require('./web179-profile.cjs')('index.html',require('./web1781-profile.cjs')('index.html',require('./web178-profile.cjs')('index.html',require('./web177-profile.cjs')(require('./web176-profile.cjs')(require('./web175-profile.cjs')(require('./web174-profile.cjs')(html)))))))));
 for(const file of ['neurocore.js','immersion.js','planet.js','cognition-ui.js','world3d.js','world3d-ui.js'])write(file,require('./web179-profile.cjs')(file,require('./web1781-profile.cjs')(file,require('./web178-profile.cjs')(file,file==='neurocore.js'?require('./web177-engine.cjs')(read(file)):read(file)))));
-console.log('NeuroCore Web v1.79.0 préparé.');
+console.log('NeuroCore Web v1.80.0 préparé.');

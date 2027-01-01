@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover">
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 64 64%27%3E%3Crect width=%2764%27 height=%2764%27 rx=%2714%27 fill=%27%230b0f14%27/%3E%3Crect x=%273%27 y=%273%27 width=%2758%27 height=%2758%27 rx=%2712%27 fill=%27none%27 stroke=%27%2338bdf8%27 stroke-width=%274%27/%3E%3Ctext x=%2732%27 y=%2741%27 font-family=%27monospace%27 font-size=%2724%27 font-weight=%27bold%27 fill=%27%2338bdf8%27 text-anchor=%27middle%27%3ENC%3C/text%3E%3C/svg%3E">
-<title>NeuroCore Web v1.79.0 — Planète Nova</title>
+<title>NeuroCore Web v1.80.0 — Planète Nova</title>
 <meta name="theme-color" content="#0b0f14">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -1309,6 +1309,41 @@
 #world3dPanel label{max-width:100%;font-size:12px}
 #world3dPanel #world3dCanvas{max-width:100%}
 #islandPanel.isleFull #world3dCanvas{height:clamp(280px,62vh,680px)!important}
+#webEnterWorld{width:100%;min-height:48px;margin:9px 0 2px;font-size:16px;font-weight:700}
+/* Mode immersion : les commandes de simulation restent dans le panneau de réglages. */
+#islandPanel:not(.isleFull) :is(#focusSettings,#focusPause){display:none}
+#islandPanel.isleFull .isleHeader{padding: max(5px,env(safe-area-inset-top)) max(8px,env(safe-area-inset-right)) 5px max(8px,env(safe-area-inset-left));gap:5px}
+#islandPanel.isleFull #islandTitle{font-size:clamp(14px,2.4vw,20px)}
+#islandPanel.isleFull .isleHeader button{min-height:44px;font-size:13px;padding:5px 9px}
+#islandPanel.isleFull #islandFullscreen{margin-left:0}
+#islandPanel.isleFull:not(.worldSettings) .isleGrid{max-width:none;padding:0 10px max(8px,env(safe-area-inset-bottom))}
+#islandPanel.isleFull:not(.worldSettings) .isleGrid>div:first-child> :not(:is(#islandStock,#viewRow,#world3dPanel,#planetView,#islandMap,#eyeWrap,#eyeError,#zoneControls)){display:none!important}
+#islandPanel.isleFull:not(.worldSettings) .isleBuild{display:none!important}
+#islandPanel.isleFull:not(.worldSettings) .isleGrid>div:first-child> :not(#islandMap){margin-inline:auto}
+#islandPanel.isleFull:not(.worldSettings) #viewRow{max-width:760px;flex-wrap:wrap;margin:3px auto}
+#islandPanel.isleFull:not(.worldSettings) #viewRow button{min-height:44px}
+#islandPanel.isleFull:not(.worldSettings) #islandStock{padding:3px;font-size:12px}
+#islandPanel.isleFull:not(.worldSettings) #islandMap{width:min(100%,max(240px,calc(125dvh - 220px)));max-width:1200px;margin:0 auto 4px;object-fit:contain}
+#islandPanel.isleFull:not(.worldSettings) #eyeWrap{width:min(100%,max(240px,calc(142dvh - 180px)));max-width:1360px;margin:0 auto}
+#islandPanel.isleFull:not(.worldSettings) #planetView{max-width:1200px}
+#islandPanel.isleFull:not(.worldSettings) #planetCanvas{width:min(100%,max(240px,calc(125dvh - 265px)));margin:auto}
+#islandPanel.isleFull:not(.worldSettings) #planetView :is(header,#planetLots,#planetReport,small){display:none!important}
+#islandPanel.isleFull:not(.worldSettings) #orbitControls>.mapNav:last-child{display:none}
+#islandPanel.isleFull:not(.worldSettings) #world3dPanel{padding:0!important;margin:0 auto!important;max-width:1600px;border:none;background:transparent}
+#islandPanel.isleFull:not(.worldSettings) #world3dPanel :is(summary,.row:last-of-type){display:none}
+#islandPanel.isleFull:not(.worldSettings) #world3dPanel>.row:first-of-type{margin:4px 0!important;justify-content:center}
+#islandPanel.isleFull:not(.worldSettings) #world3dPanel>.row:first-of-type> :not(:is(label:first-child,#world3dFocus,#world3dOrbit)){display:none}
+#islandPanel.isleFull:not(.worldSettings) #world3dCanvas{height:max(200px,calc(100dvh - 194px))!important}
+#islandPanel.isleFull:not(.worldSettings) #world3dStatus{margin:3px 4px;font-size:11px}
+#islandPanel.isleFull:not(.worldSettings) #world3dHud{max-width:90%;font-size:11px}
+#islandPanel.isleFull.worldSettings .isleGrid{max-width:1080px}
+@media(max-width:540px){
+ #islandPanel.isleFull .isleHeader{justify-content:flex-start}
+ #islandPanel.isleFull .isleHeader button{padding:4px 6px;font-size:12px;flex:0 1 auto}
+ #islandPanel.isleFull #islandTitle{flex:1 0 100%;text-align:left}
+ #islandPanel.isleFull:not(.worldSettings) #world3dCanvas{height:max(180px,calc(100dvh - 271px))!important}
+ #islandPanel.isleFull:not(.worldSettings) #viewRow button{touch-action:manipulation}
+}
 @media(max-width:420px){#viewRow{flex-wrap:wrap}#viewRow #eyeButtons{min-width:100%;order:2}#world3dPanel{padding:8px!important}#world3dPanel #world3dHud{font-size:10px!important}}
 </style>
 </head>
@@ -1320,8 +1355,8 @@
       <div class="brand">
         <div class="brand-mark">NC</div>
         <div>
-          <h1>NeuroCore <span class="badge accent">SNN v1.79.0</span></h1>
-          <div class="brand-sub">Web v1.79.0 · Worker SNN · Planète 3D</div>
+          <h1>NeuroCore <span class="badge accent">SNN v1.80.0</span></h1>
+          <div class="brand-sub">Web v1.80.0 · Worker SNN · Planète 3D</div>
         </div>
       </div>
       <div class="actions">
@@ -1334,6 +1369,7 @@
       </div>
     </div>
 
+    <button type="button" class="btn btn-primary" id="webEnterWorld" disabled>⛶ Entrer dans leur monde</button>
     <details id="webInstallHelp" style="margin:8px 0;padding:8px;border:1px solid var(--border);border-radius:10px">
       <summary>Installer NeuroCore sur votre appareil</summary>
       <p>Sur iPhone ou iPad : Safari → Partager → Sur l’écran d’accueil. Sur Android ou ordinateur : utilisez le menu d’installation du navigateur.</p>
@@ -1399,13 +1435,13 @@
         <button type="button" class="btn btn-sm" id="visitLeaveBtn">Quitter la visite</button>
       </div>
     </div>
-    <div class="row" style="gap:8px;flex-wrap:wrap;align-items:center"><strong style="color:#8bf7d8">Planète autonome · Web 1.79.0</strong><span class="badge" id="webWorkerBadge">Worker SNN : initialisation…</span></div>
+    <div class="row" style="gap:8px;flex-wrap:wrap;align-items:center"><strong style="color:#8bf7d8">Planète autonome · Web 1.80.0</strong><span class="badge" id="webWorkerBadge">Worker SNN : initialisation…</span></div>
     <p id="webWorldState" class="hint" role="status">Restauration de la planète…</p>
     <label><input type="checkbox" id="webAutonomy" disabled> Continuer la simulation même lorsque la carte est fermée</label>
     <label style="display:block;margin-top:4px"><input type="checkbox" id="webWorkerEnabled" checked> Exécuter le cerveau SNN et la planète dans un Web Worker (3D plus fluide)</label>
     <div class="row" style="gap:8px;flex-wrap:wrap;margin-top:8px">
       <button type="button" class="btn btn-sm" id="webWorldPause" disabled>Pause</button>
-      <button type="button" class="btn btn-sm" id="webOpen3D" disabled>Explorer la planète 3D</button>
+      <button type="button" class="btn btn-sm" id="webOpen3D" disabled>Explorer en 3D</button>
       <button type="button" class="btn btn-sm" id="webBackup" disabled>Sauvegarder</button>
       <button type="button" class="btn btn-sm" id="webVisitToggle" disabled>Partager ma planète (visite)</button>
     </div>
@@ -1523,10 +1559,10 @@
           <canvas id="gremlinCanvas" aria-label="Habitat interactif du Gremlin SNN"></canvas>
           <button class="fs-open-btn" id="btnGremlinFullscreen" type="button" aria-label="Ouvrir le Gremlin en plein écran">⛶ Plein écran</button>
         </div>
-        <button id="openIsland" type="button" class="btn btn-primary" disabled>🏝 Ouvrir le bac à sable · Île de Nova</button>
+        <button id="openIsland" type="button" class="btn" disabled>🏝 Carte et paramètres · Île de Nova</button>
         <dialog id="islandPanel" aria-labelledby="islandTitle">
           <div class="isleTop isleHeader"><strong id="islandTitle">Île de Nova</strong>
-            <button type="button" id="islandFullscreen" aria-pressed="false" aria-controls="islandPanel">⛶ Plein écran</button><button type="button" id="closeIsland">Fermer ✕</button></div>
+            <button type="button" id="focusPause">Pause</button><button type="button" id="focusSettings" aria-expanded="false" aria-controls="islandSettings">Réglages</button><button type="button" id="islandFullscreen" aria-pressed="false" aria-controls="islandPanel">⛶ Plein écran</button><button type="button" id="closeIsland">Fermer ✕</button></div>
           <div class="isleGrid">
             <div>
               <div id="islandStock"></div>
@@ -1816,7 +1852,7 @@
               <div id="islandGoal"></div>
               <progress max="1" value="0" id="islandBar" aria-label="Prochaine action"></progress>
             </div>
-            <div class="isleBuild">
+            <div class="isleBuild" id="islandSettings">
               <div class="isleTop"><label><input id="islandAuto" type="checkbox"> Projets automatiques de l’île</label><button type="button" id="islandPause">Pause</button></div>
               <div class="isleTop"><select id="islandSelect" aria-label="Choisir le terrain"><option value="0">Terrain 1</option><option value="1">Terrain 2</option><option value="2">Terrain 3</option><option value="3">Terrain 4</option><option value="4">Terrain 5</option><option value="5">Terrain 6</option></select><span id="islandProject"></span></div>
               <div id="buildingDesign" style="white-space:pre-line;color:#fee6a1;margin:8px 0;overflow-wrap:anywhere"></div>
@@ -5595,6 +5631,8 @@ brain.importBrain(sauvegarde);</pre>
     $('islandAuto').checked=w.auto;
     $('islandAway').checked=w.awayEnabled;
     $('islandPause').textContent=islandPaused?'Reprendre':'Pause';
+    $('focusPause').textContent=islandPaused?'Reprendre':'Pause';
+    $('focusPause').disabled=!!window.__neurocoreVisitMode||!!replaying;
     $('islandSelect').value=String(islandSelected);
     const zone=Math.floor(islandSelected/6);
     showClimate(w,zone);
@@ -5804,6 +5842,7 @@ brain.importBrain(sauvegarde);</pre>
     $('webAutonomy').disabled=!webReady||!!replaying;
     $('webWorldPause').disabled=!webReady||!!replaying;
     $('webOpen3D').disabled=!webReady||!!replaying;
+    $('webEnterWorld').disabled=!webReady||!!replaying;
     $('webBackup').disabled=!webReady||!!replaying||!!window.__neurocoreVisitMode;
     if ($('webVisitToggle')) $('webVisitToggle').disabled=!webReady||!!replaying||!!window.__neurocoreVisitMode;
     $('webWorldPause').textContent=islandPaused?'Reprendre':'Pause';
@@ -5917,18 +5956,38 @@ brain.importBrain(sauvegarde);</pre>
     refreshIsland();
   };
   const islandDialog=$('islandPanel'), islandToggle=$('islandFullscreen');
-  function setIslandFull(on,fromBack=false){
+  let islandOwnFullscreen=false;
+  function setIslandSettings(on){
+    islandDialog.classList.toggle('worldSettings',on);
+    $('focusSettings').textContent=on?'Masquer réglages':'Réglages';
+    $('focusSettings').setAttribute('aria-expanded',String(on));
+    islandDialog.scrollTop=0;
+  }
+  function setIslandFull(on,fromBack=false,gesture=false){
     if(islandDialog.classList.contains('isleFull')===on)return;
     islandDialog.classList.toggle('isleFull',on);
+    setIslandSettings(false);
     islandToggle.textContent=on?'⛶ Réduire':'⛶ Plein écran';
     islandToggle.setAttribute('aria-pressed',String(on));
-    islandDialog.scrollTop=0;
     setNativeImmersive(on);
     if(on){
       try{history.pushState({...history.state,novaFull:true},'');}catch(e){}
-    }else if(!fromBack && history.state?.novaFull)history.back();
+      if(gesture&&!document.fullscreenElement&&document.documentElement.requestFullscreen){
+        try{Promise.resolve(document.documentElement.requestFullscreen({navigationUI:'hide'})).then(()=>{
+          if(islandDialog.open&&islandDialog.classList.contains('isleFull'))islandOwnFullscreen=true;
+          else if(document.fullscreenElement===document.documentElement&&document.exitFullscreen)document.exitFullscreen().catch(()=>{});
+        }).catch(()=>{});}catch(e){}
+      }
+    }else{
+      if(islandOwnFullscreen&&document.fullscreenElement===document.documentElement&&document.exitFullscreen)document.exitFullscreen().catch(()=>{});
+      islandOwnFullscreen=false;
+      if(!fromBack&&history.state?.novaFull)history.back();
+    }
   }
-  islandToggle.onclick=()=>setIslandFull(!islandDialog.classList.contains('isleFull'));
+  islandToggle.onclick=()=>setIslandFull(!islandDialog.classList.contains('isleFull'),false,true);
+  $('focusSettings').onclick=()=>setIslandSettings(!islandDialog.classList.contains('worldSettings'));
+  $('focusPause').onclick=()=>{if(!window.__neurocoreVisitMode&&!replaying)setWebPause(!islandPaused);};
+  document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement)islandOwnFullscreen=false;});
   islandDialog.addEventListener('cancel',e=>{
     if(islandDialog.classList.contains('isleFull')){
       e.preventDefault();
@@ -9192,7 +9251,7 @@ brain.importBrain(sauvegarde);</pre>
   android3DPanel.addEventListener('toggle',()=>{if(!android3DPanel.open)closeAndroid3D();});
   window.NeuroCoreWorld3DUI.mount({getEngine:()=>engine,names:regions,isHidden:()=>appHidden||document.hidden||!$('islandPanel').open,
     openMap:i=>{closeAndroid3D();pickSite(i);}});
-  $('world3dFull').onclick=()=>setIslandFull(!$('islandPanel').classList.contains('isleFull'));
+  $('world3dFull').onclick=()=>setIslandFull(!$('islandPanel').classList.contains('isleFull'),false,true);
   $('webAutonomy').onchange=()=>{
     webAutonomy=$('webAutonomy').checked;webNextTurn=0;
     try{localStorage.setItem('ncWebAutonomy174',webAutonomy?'1':'0');}catch{}
@@ -9200,9 +9259,17 @@ brain.importBrain(sauvegarde);</pre>
   };
   $('webWorldPause').onclick=()=>setWebPause(!islandPaused);
   $('webBackup').onclick=triggerManualSave;
-  $('webOpen3D').onclick=()=>{if(!webReady||replaying)return;$('openIsland').click();if($('islandPanel').open)openAndroid3D();};
+  function enterWorld(in3D){
+    if(!webReady||replaying)return;
+    $('openIsland').click();
+    if(!islandDialog.open)return;
+    if(in3D)openAndroid3D();
+    setIslandFull(true,false,true);
+  }
+  $('webEnterWorld').onclick=()=>enterWorld(false);
+  $('webOpen3D').onclick=()=>enterWorld(true);
   setInterval(webWorldTick,500);
-  // Web 1.79.0 : Worker badge, Visit mode & Web Speech Mic
+  // Web 1.80.0 : Worker badge, Visit mode & Web Speech Mic
   if ($('btnGremlinMicIntent')) $('btnGremlinMicIntent').hidden = true;
 
   function updateWorkerBadge() {
@@ -9276,8 +9343,8 @@ brain.importBrain(sauvegarde);</pre>
   }
 
   window.addEventListener('hashchange', () => { if (window.NeuroCoreVisit.extractHashToken()) void applyPendingVisitHash(); });
-  if ($('visitOpen3D')) $('visitOpen3D').onclick = () => { $('openIsland').click(); if ($('islandPanel').open) openAndroid3D(); };
-  if ($('visitOpenMap')) $('visitOpenMap').onclick = () => { $('openIsland').click(); };
+  if ($('visitOpen3D')) $('visitOpen3D').onclick = () => enterWorld(true);
+  if ($('visitOpenMap')) $('visitOpenMap').onclick = () => enterWorld(false);
   if ($('visitLeaveBtn')) $('visitLeaveBtn').onclick = () => {
     try { history.replaceState(null, '', location.pathname + location.search); } catch { location.hash = ''; }
     location.reload();

@@ -1,4 +1,6 @@
-# NeuroCore Web v1.79.0
+# NeuroCore Web v1.80.0
+
+Nouveauté v1.80.0 : bouton Entrer dans leur monde, plein écran navigateur si disponible, vue épurée, pause et accès immédiat aux réglages sans quitter le monde. Repli plein écran CSS sur mobile.
 
 Nouveauté v1.79.0 : anges gardiens dans les 16 régions. Soins équitables, repos, ateliers d’éveil, maturation jusqu’à 12 tours plus tôt, statistiques et sauvegardes. Carte, vues subjectives et planète 3D. Désactivables dans Nids et Grimlis.
 
