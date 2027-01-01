@@ -1,5 +1,5 @@
 'use strict';
-const CACHE='neurocore-web-1.80.0-r1';
+const CACHE='neurocore-web-1.81.0-r1';
 const ASSETS=['./','./index.html','./manifest.webmanifest','./icon-192.png','./icon-512.png','./web-install.js','./neurocore.js','./web-plasticity.js','./web-plasticity-ui.js','./web-episodic-ui.js','./immersion.js','./planet.js','./cognition-ui.js','./world3d.js','./world3d-ui.js','./web-voice.js','./web-local-ai.js','./local-ai-ui.js','./snn-worker.js','./web-worker-bridge.js','./web-browser-ai.js','./web-visit.js','./web-mic.js'];
 const keys=new Set(ASSETS.map(p=>new URL(p,self.registration.scope).href));
 self.addEventListener('install',e=>e.waitUntil(caches.open(CACHE).then(c=>c.addAll(ASSETS.map(p=>new Request(p,{cache:'reload'})))).then(()=>self.skipWaiting())));

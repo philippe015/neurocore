@@ -23,9 +23,9 @@ window.NeuroCoreWorld3DUI={mount({getEngine,names,openMap,isHidden=()=>document.
     catch(e){status.textContent='Rendu WebGL indisponible sur ce téléphone. La carte originale reste accessible.';canvas.style.display='none';canvas.hidden=true;overlay.hidden=true;$('world3dHud').hidden=true;}
   }
   function focusRegion(close){
-    z=Number(region.value);[lon,lat]=lib.centers[z];level=close?.94:level;zoom.value=String(Math.round(level*100));dirty=true;request();
+    z=Number(region.value);[lon,lat]=lib.centers[z];level=close?.94:level;zoom.value=String(Math.round(level*100));canvas.dataset.zoom=String(level);dirty=true;request();
   }
-  function setZoom(n){level=Math.max(0,Math.min(1,n));zoom.value=String(Math.round(level*100));dirty=true;request();}
+  function setZoom(n){level=Math.max(0,Math.min(1,n));zoom.value=String(Math.round(level*100));canvas.dataset.zoom=String(level);dirty=true;request();}
   function request(){if(!frame&&panel.open&&!isHidden())frame=requestAnimationFrame(draw);}
   function draw(){
     frame=0;
@@ -67,7 +67,7 @@ window.NeuroCoreWorld3DUI={mount({getEngine,names,openMap,isHidden=()=>document.
   const pointers=new Map();let pinch=null;
   const pair=()=>{const [a,b]=pointers.values();return Math.max(1,Math.hypot(a.x-b.x,a.y-b.y));};
   canvas.addEventListener('pointerdown',e=>{
-    if(e.pointerType==='mouse'&&e.button!==0)return;
+    if(pointers.size>=2||(e.pointerType==='mouse'&&e.button!==0))return;
     try{canvas.setPointerCapture(e.pointerId);}catch{}
     pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
     if(pointers.size===1)drag={id:e.pointerId,x:e.clientX,y:e.clientY,travel:0};
@@ -83,9 +83,10 @@ window.NeuroCoreWorld3DUI={mount({getEngine,names,openMap,isHidden=()=>document.
     const speed=.010*(1-.65*level);lon-=dx*speed;lat=Math.max(-1.48,Math.min(1.48,lat+dy*speed));dirty=true;request();
   });
   function release(e,cancel=false){
+    if(!pointers.has(e.pointerId))return;
     const click=!cancel&&!pinch&&drag&&drag.id===e.pointerId&&drag.travel<10;
     pointers.delete(e.pointerId);
-    if(pinch&&pointers.size<2){pinch=null;drag=null;}
+    if(pinch&&pointers.size<2){pinch=null;const p=pointers.entries().next().value;drag=p?{id:p[0],x:p[1].x,y:p[1].y,travel:Infinity}:null;}
     if(!pointers.size){drag=null;canvas.style.cursor='grab';}
     if(!click||!renderer)return;
     const r=canvas.getBoundingClientRect(),c=lib.camera(lon,lat,level,canvas.width/canvas.height),x=(e.clientX-r.left)/r.width,y=(e.clientY-r.top)/r.height;
@@ -102,7 +103,7 @@ window.NeuroCoreWorld3DUI={mount({getEngine,names,openMap,isHidden=()=>document.
   canvas.addEventListener('lostpointercapture',e=>{if(pointers.has(e.pointerId))release(e,true);});
   canvas.addEventListener('keydown',e=>{
     const d=.13*(1-.6*level);
-    if(e.key==='ArrowLeft')lon-=d;else if(e.key==='ArrowRight')lon+=d;else if(e.key==='ArrowUp')lat=Math.min(1.48,lat+d);else if(e.key==='ArrowDown')lat=Math.max(-1.48,lat-d);else if(e.key==='+'||e.key==='=')setZoom(level+.1);else if(e.key==='-')setZoom(level-.1);else return;
+    if(e.key==='ArrowLeft')lon-=d;else if(e.key==='ArrowRight')lon+=d;else if(e.key==='ArrowUp')lat=Math.min(1.48,lat+d);else if(e.key==='ArrowDown')lat=Math.max(-1.48,lat-d);else if(e.key==='+'||e.key==='=')setZoom(level+.1);else if(e.key==='-')setZoom(level-.1);else if(e.key==='0'||e.key==='Home')setZoom(0);else return;
     e.preventDefault();dirty=true;request();
   });
   canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();renderer=null;attempted=false;status.textContent='Contexte graphique perdu. La carte classique reste accessible.';});
