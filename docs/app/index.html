@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover">
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 64 64%27%3E%3Crect width=%2764%27 height=%2764%27 rx=%2714%27 fill=%27%230b0f14%27/%3E%3Crect x=%273%27 y=%273%27 width=%2758%27 height=%2758%27 rx=%2712%27 fill=%27none%27 stroke=%27%2338bdf8%27 stroke-width=%274%27/%3E%3Ctext x=%2732%27 y=%2741%27 font-family=%27monospace%27 font-size=%2724%27 font-weight=%27bold%27 fill=%27%2338bdf8%27 text-anchor=%27middle%27%3ENC%3C/text%3E%3C/svg%3E">
-<title>NeuroCore Web v1.84.0 — Planète Nova</title>
+<title>NeuroCore Web v1.85.0 — Planète Nova</title>
 <meta name="theme-color" content="#0b0f14">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -1357,8 +1357,8 @@
       <div class="brand">
         <div class="brand-mark">NC</div>
         <div>
-          <h1>NeuroCore <span class="badge accent">SNN v1.84.0</span></h1>
-          <div class="brand-sub">Web v1.84.0 · Worker SNN · Planète 3D</div>
+          <h1>NeuroCore <span class="badge accent">SNN v1.85.0</span></h1>
+          <div class="brand-sub">Web v1.85.0 · Worker SNN · Planète 3D</div>
         </div>
       </div>
       <div class="actions">
@@ -1437,7 +1437,7 @@
         <button type="button" class="btn btn-sm" id="visitLeaveBtn">Quitter la visite</button>
       </div>
     </div>
-    <div class="row" style="gap:8px;flex-wrap:wrap;align-items:center"><strong style="color:#8bf7d8">Planète autonome · Web 1.84.0</strong><span class="badge" id="webWorkerBadge">Worker SNN : initialisation…</span></div>
+    <div class="row" style="gap:8px;flex-wrap:wrap;align-items:center"><strong style="color:#8bf7d8">Planète autonome · Web 1.85.0</strong><span class="badge" id="webWorkerBadge">Worker SNN : initialisation…</span></div>
     <p id="webWorldState" class="hint" role="status">Restauration de la planète…</p>
     <label><input type="checkbox" id="webAutonomy" disabled> Continuer la simulation même lorsque la carte est fermée</label>
     <label style="display:block;margin-top:4px"><input type="checkbox" id="webWorkerEnabled" checked> Exécuter le cerveau SNN et la planète dans un Web Worker (3D plus fluide)</label>
@@ -1448,61 +1448,6 @@
       <button type="button" class="btn btn-sm" id="webVisitToggle" disabled>Partager ma planète (visite)</button>
     </div>
     <p class="hint">Un tour toutes les 5 secondes, sans rendu 3D ni voix lorsque la carte est fermée. Si le navigateur suspend la page, le rattrapage est limité à 8 h (option Progression en veille). Utilisez une seule instance de NeuroCore.</p>
-    <details id="earthPanel" style="margin-top:12px;padding:12px;border:1px solid var(--border);border-radius:12px">
-      <summary style="font-weight:700;color:#8bf7d8">🌍 Exploration terrestre · OpenStreetMap</summary>
-      <p class="hint">Les compagnons parcourent un véritable réseau cartographié et apprennent des informations géographiques. La simulation ne nécessite ni Google ni compte. Le téléchargement de la zone se fait seulement sur demande.</p>
-      <div class="row" style="gap:8px;flex-wrap:wrap;align-items:end">
-        <label>Latitude <input id="earthLat" type="number" step="any" value="48.82351" style="width:118px"></label>
-        <label>Longitude <input id="earthLon" type="number" step="any" value="2.4654293" style="width:118px"></label>
-        <button id="earthLoad" type="button" class="btn btn-sm">Charger la zone</button>
-        <button id="earthStart" type="button" class="btn btn-sm btn-primary" disabled>Démarrer les promenades</button>
-      </div>
-      <p id="earthStatus" role="status" class="hint">Aucune carte téléchargée.</p>
-      <div class="row" style="gap:6px;flex-wrap:wrap;margin:8px 0">
-        <button id="earthImportColony" type="button" class="btn btn-sm btn-primary" disabled>Transférer leur civilisation ici</button>
-        <button id="earthResumeColony" type="button" class="btn btn-sm">Reprendre leur territoire</button>
-      </div>
-      <p id="earthColonyMessage" class="hint" role="status">Une seule civilisation : la nouvelle carte reste locale et le monde d’origine demeure accessible.</p>
-      <div id="earthColonyTools" hidden style="padding:8px;border:1px solid var(--border);border-radius:8px">
-        <strong style="color:#8bf7d8">Civilisation terrestre · 16 secteurs, 96 terrains</strong>
-        <p id="earthColonyStats" class="hint" role="status"></p>
-        <div class="row" style="gap:6px;flex-wrap:wrap">
-          <button id="earthColonyPause" type="button" class="btn btn-sm">Suspendre la civilisation</button>
-          <button id="earthLeaveColony" type="button" class="btn btn-sm">Exploration libre</button>
-        </div>
-        <p class="hint">Terrains colorés = constructions virtuelles ; violet = Grimlis et voie ferrée virtuelle ; jaune = œufs et anges. Les bâtiments OSM restent en gris. Les positions des habitants sont schématiques.</p>
-        <div class="row" style="gap:6px;flex-wrap:wrap;align-items:end">
-          <label>Terrain <select id="earthColonySite" style="max-width:100%"></select></label>
-          <label>Bâtiment <select id="earthColonyKind"><option value="home">Refuge</option><option value="garden">Jardin</option><option value="mill">Atelier</option><option value="tower">Observatoire</option></select></label>
-          <button id="earthColonyPlan" type="button" class="btn btn-sm">Planifier la construction</button>
-        </div>
-        <p id="earthColonyProject" class="hint"></p>
-      </div>
-      <div class="row" style="gap:6px;flex-wrap:wrap;margin:8px 0" role="group" aria-label="Choisir la vue terrestre">
-        <button id="earthViewMap" type="button" class="btn btn-sm btn-primary" aria-pressed="true">Carte 2D</button>
-        <button id="earthView3D" type="button" class="btn btn-sm" aria-pressed="false" disabled>Monde 3D</button>
-        <button id="earthViewGizmo" type="button" class="btn btn-sm" aria-pressed="false" disabled>👁 Yeux de Gizmo</button>
-        <button id="earthViewNova" type="button" class="btn btn-sm" aria-pressed="false" disabled>👁 Yeux de Nova</button>
-      </div>
-      <canvas id="earthMap" width="320" height="320" style="display:block;width:100%;height:320px;background:#0b1720;border-radius:8px" aria-label="Carte du réseau piéton et positions simulées de Gizmo et Nova"></canvas>
-      <canvas id="earth3DCanvas" width="640" height="360" tabindex="0" style="display:none;width:100%;height:clamp(280px,48vh,520px);border-radius:8px;background:#0b1720;touch-action:none;cursor:grab" aria-label="Vue terrestre en perspective 3D. Glissez pour tourner la caméra, pincez pour zoomer ou utilisez les flèches du clavier."></canvas>
-      <div id="earthCameraTools" hidden>
-        <div class="row" style="gap:6px;flex-wrap:wrap;margin:6px 0">
-          <label>Suivre <select id="earthCameraTarget"><option value="0">Gizmo</option><option value="1">Nova</option></select></label>
-          <button type="button" class="btn btn-sm" id="earthZoomOut" aria-label="Dézoomer la caméra">−</button>
-          <button type="button" class="btn btn-sm" id="earthZoomIn" aria-label="Zoomer la caméra">+</button>
-          <button type="button" class="btn btn-sm" id="earthCameraReset">Recentrer</button>
-        </div>
-        <p id="earthViewStatus" class="hint" role="status"></p>
-        <p class="hint">Glissez pour regarder autour de vous, pincez pour zoomer. Vue reconstruite en 3D selon les contours OpenStreetMap ; hauteurs déduites des données ou estimées. Ce n’est ni une photo Street View ni une lecture directe des neurones.</p>
-      </div>
-      <p class="hint"><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© contributeurs OpenStreetMap · ODbL</a> · rendu local schématique, sans tuiles.</p>
-      <p id="earthStats" class="hint"></p>
-      <button id="earthPhoto" type="button" class="btn btn-sm" disabled>Analyser une photo libre à proximité</button>
-      <p id="earthPhotoInfo" role="status" class="hint">Wikimedia Commons · apprentissage de motifs 12×12, pas de reconnaissance d’objets.</p>
-      <h4>Journal des découvertes (200 dernières, mémoire locale)</h4>
-      <ul id="earthLog" style="padding-left:20px;overflow-wrap:anywhere;max-height:220px;overflow:auto"></ul>
-    </details>
   </section>
   <section class="card" id="webMicCard" style="margin:12px 0;padding:12px" aria-label="Écoute micro Web">
     <div class="row" style="gap:8px;flex-wrap:wrap;align-items:center">
@@ -1707,6 +1652,14 @@
                 <div class="mapNav"><button type="button" id="sandboxFrontier">Secteur inexploré</button><button type="button" id="sandboxFree">Terrain libre</button></div>
                 <small>Explorez 16 secteurs et 96 terrains. Sélectionnez une parcelle pour construire ou envoyer un compagnon. Les nouvelles régions sont accessibles à pied ; le train historique conserve ses 8 gares.</small>
               </div>
+              <details id="civilizationPanel" style="border:1px solid #34747b;background:#082237;border-radius:12px;padding:10px;margin-bottom:8px">
+                <summary style="color:#a7fce0;font-weight:700">Civilisation · Vie des villages</summary>
+                <p id="civilizationSummary" role="status" style="margin:8px 0"></p>
+                <label><input id="civilizationWork" type="checkbox"> Production autonome des adultes</label>
+                <p class="hint">À midi, les adultes actifs et reposés peuvent produire du bois ou du cristal dans un atelier, ou récolter un fruit mûr dans un jardin. Un maximum d’une unité par métier et par région ; les provisions restent limitées à 12. Les décisions neuronales et les soins restent autonomes.</p>
+                <div id="civilizationRegions" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(145px,100%),1fr));gap:6px"></div>
+                <small>Choisissez une région pour consulter sa carte. Les compteurs de production sont cumulés depuis cette mise à jour.</small>
+              </details>
               <details id="climatePanel" style="border:1px solid #34747b;background:#082237;border-radius:12px;padding:10px;margin-bottom:8px">
                 <summary id="climateNow" style="color:#a7fce0">Planète vivante</summary>
                 <div id="biomeStats" style="white-space:pre-line;line-height:1.6"></div>
@@ -2884,9 +2837,6 @@ brain.importBrain(sauvegarde);</pre>
 <script src="local-ai-ui.js"></script>
 <script src="web-visit.js"></script>
 <script src="web-mic.js"></script>
-<script src="web-earth-colony.js"></script>
-<script src="web-earth3d.js"></script>
-<script src="web-earth.js"></script>
 <script src="web-install.js" defer></script>
 
 <!-- Contrôleur d'interface -->
@@ -5708,6 +5658,7 @@ brain.importBrain(sauvegarde);</pre>
     $('sandboxStats').textContent=occupied+'/'+w.mapSize+' terrains bâtis · '+(w.mapSize-occupied)+' libres · '+known+'/'+regions.length+' secteurs découverts';
     $('sandboxFrontier').disabled=known===regions.length;
     $('sandboxFree').disabled=occupied===w.mapSize;
+    if($('civilizationPanel').open)refreshCivilization(w);
     $('zoneG').textContent='GIZEMO · '+(w.zones[0]+1);
     $('zoneN').textContent='Nova · '+(w.zones[1]+1);
     $('zoneBuild').textContent=p?'Chantier · '+regions[Math.floor(p.site/6)]+' '+(p.site+1):'Pas de chantier';
@@ -5817,6 +5768,30 @@ brain.importBrain(sauvegarde);</pre>
   }
   for(let i=6;i<regions.length*6;i++)$('islandSelect').add(new Option(regions[Math.floor(i/6)]+' · '+(i+1),String(i)));
   function moveZone(delta){pickSite((Math.floor(islandSelected/6)+delta+regions.length)%regions.length*6);}
+  const civilizationRegions=regions.map((name,z)=>{
+    const b=document.createElement('button');b.type='button';b.className='btn btn-sm';
+    b.style.cssText='white-space:pre-line;text-align:left;min-height:62px;overflow-wrap:anywhere';
+    b.onclick=()=>{$('eyeButtons').querySelector('button').click();pickSite(z*6);$('islandMap').scrollIntoView({block:'nearest'});};
+    $('civilizationRegions').append(b);return b;
+  });
+  function refreshCivilization(w){
+    const rows=regions.map((_,z)=>w.civilizationRegion(z));
+    const sum=k=>rows.reduce((n,r)=>n+r[k],0);
+    $('civilizationWork').checked=w.civilization.enabled;
+    $('civilizationWork').disabled=!!window.__neurocoreVisitMode||!!replaying;
+    $('civilizationSummary').textContent=sum('adult')+' adultes · '+sum('young')+' petits · '+sum('eggs')+' œufs · '+rows.filter(r=>r.adult+r.young>0).length+'/'+regions.length+' villages habités · Production : '+sum('wood')+' bois, '+sum('gems')+' cristal, '+sum('food')+' provisions';
+    civilizationRegions.forEach((b,z)=>{
+      const r=rows[z],message=regions[z]+' · '+r.buildings+'/6 bâtis\n'+r.adult+' adultes · '+r.young+' petits · '+r.eggs+' œufs\n'+r.wood+' bois · '+r.gems+' cristal · '+r.food+' repas';
+      if(b.textContent!==message)b.textContent=message;
+      b.setAttribute('aria-pressed',String(Math.floor(islandSelected/6)===z));
+    });
+  }
+  $('civilizationPanel').ontoggle=()=>{if($('civilizationPanel').open)refreshCivilization(engine.island);};
+  $('civilizationWork').onchange=e=>{
+    if(window.__neurocoreVisitMode||replaying)return;
+    engine.island.civilization.enabled=e.target.checked;
+    window.NeuroCoreWorkerBridge?.markIslandDirty();scheduleAutoSave();refreshCivilization(engine.island);
+  };
   $('sandboxFrontier').onclick=()=>{const w=engine.island,z=regions.findIndex((_,k)=>!((w.explored[0]|w.explored[1])&(1<<k)));if(z>=0)pickSite(z*6);};
   $('sandboxFree').onclick=()=>{const w=engine.island,i=w.plots.findIndex((p,k)=>!p&&k>=48);const first=i<0?w.plots.indexOf(null):i;if(first>=0)pickSite(first);};
   $('zoneNext').onclick=()=>moveZone(1);
@@ -5956,7 +5931,7 @@ brain.importBrain(sauvegarde);</pre>
     $('webBackup').disabled=!webReady||!!replaying||!!window.__neurocoreVisitMode;
     if ($('webVisitToggle')) $('webVisitToggle').disabled=!webReady||!!replaying||!!window.__neurocoreVisitMode;
     $('webWorldPause').textContent=islandPaused?'Reprendre':'Pause';
-    const state=(!webReady?'Restauration…':replaying?'Rattrapage en cours':islandPaused?'En pause':$('islandPanel').open?'Carte active':window.NeuroCoreEarth.isColonyActive()?'Civilisation terrestre active':webAutonomy?'Autonomie active':'Carte fermée · arrêt')+' · Tour '+w.turn+' · Grimlis '+p.residents+' · Œufs '+p.eggs+' · Bois '+w.wood+' · Cristaux '+w.gems;
+    const state=(!webReady?'Restauration…':replaying?'Rattrapage en cours':islandPaused?'En pause':$('islandPanel').open?'Carte active':webAutonomy?'Autonomie active':'Carte fermée · arrêt')+' · Tour '+w.turn+' · Grimlis '+p.residents+' · Œufs '+p.eggs+' · Bois '+w.wood+' · Cristaux '+w.gems;
     if($('webWorldState').textContent!==state)$('webWorldState').textContent=state;
   }
   function setWebPause(value){
@@ -5971,7 +5946,7 @@ brain.importBrain(sauvegarde);</pre>
     const w=engine.island;
     if(webWorldOwner!==w){webWorldOwner=w;webNextTurn=0;}
     if(w.awaySince&&!replaying){resumeVillage();return;}
-    if(replaying||(!webAutonomy&&!window.NeuroCoreEarth.isColonyActive())||islandPaused||$('islandPanel').open){webNextTurn=0;webWorldStatus();return;}
+    if(replaying||!webAutonomy||islandPaused||$('islandPanel').open){webNextTurn=0;webWorldStatus();return;}
     const now=Date.now();
     if(!webNextTurn){webNextTurn=now+5000;webWorldStatus();return;}
     if(now<webNextTurn)return;
@@ -5992,7 +5967,7 @@ brain.importBrain(sauvegarde);</pre>
   }
   function markIslandAway(){
     webNextTurn=0;
-    if(!webReady||(!$('islandPanel').open&&!webAutonomy&&!window.NeuroCoreEarth.isColonyActive())||islandPaused)return;
+    if(!webReady||(!$('islandPanel').open&&!webAutonomy)||islandPaused)return;
     if(engine.island.leaveIslandRunning())scheduleAutoSave();
   }
   function resumeVillage(){
@@ -9358,31 +9333,8 @@ brain.importBrain(sauvegarde);</pre>
   }
   $('webEnterWorld').onclick=()=>enterWorld(false);
   $('webOpen3D').onclick=()=>enterWorld(true);
-  window.NeuroCoreEarth.mount({
-    getWorld:()=>engine.island,
-    plan:(site,kind)=>{if(!webReady||replaying||window.__neurocoreVisitMode||saveManager.isRestoring)return false;if(!engine.island.plan(site,kind))return false;worldChange();return true;},
-    togglePause:()=>setWebPause(!islandPaused),
-    isPaused:()=>islandPaused,
-    blocked:()=>!webReady||!!replaying||!!window.__neurocoreVisitMode||saveManager.isRestoring,
-    learn:(who,fact,title)=>{
-      if(window.__neurocoreVisitMode||!webReady||saveManager.isRestoring)return;
-      if(who==='Gizmo'){
-        engine.gremlin.teachWebKnowledge(title,fact,{source:'earth'});
-        engine.sequence.learnSequence(fact,{epochs:1,modulate:.18});
-      }else if(engine.companion?.enabled){
-        engine.companion.sequence.learnSequence(fact,{epochs:1,modulate:.18});
-      }
-      scheduleAutoSave();
-    },
-    vision:async (url,label)=>{
-      const dec=await window.NeuroCore.decodeImageUrlToGrid12(url,{timeoutMs:10000});
-      if(!dec?.ok||dec.flat||dec.activeCells<6||window.__neurocoreVisitMode||!webReady||saveManager.isRestoring)return false;
-      engine.gremlin.observePattern(dec.grid,{train:true,label:label.slice(0,40),source:'web-image',url});
-      scheduleAutoSave();return true;
-    }
-  });
   setInterval(webWorldTick,500);
-  // Web 1.84.0 : Worker badge, Visit mode & Web Speech Mic
+  // Web 1.85.0 : Worker badge, Visit mode & Web Speech Mic
   if ($('btnGremlinMicIntent')) $('btnGremlinMicIntent').hidden = true;
 
   function updateWorkerBadge() {
