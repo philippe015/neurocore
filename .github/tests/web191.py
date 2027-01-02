@@ -31,11 +31,14 @@ def check_page(browser, backend, mobile):
     p.click('#cameraToggle')
     p.wait_for_function("document.querySelector('#eyeWrap').dataset.camera")
     assert p.locator('#eyeWrap').get_attribute('data-renderer') == backend
-    assert p.locator('#cameraControls').is_visible()
+    # Les commandes sont en position absolue, leur parent est sans hauteur.
+    for selector in ('#cameraStick', '#cameraUp', '#cameraDown'):
+        assert p.locator(selector).is_visible(), selector
     assert p.locator('#cameraResident').is_disabled()
     assert p.locator('#cameraRegion option').count() == 16
     assert p.locator('#islandPanel').evaluate('d=>d.scrollWidth<=d.clientWidth+3')
     assert not p.evaluate('!!document.fullscreenElement')
+    print(backend, 'Ouverture sur une région vide et commandes visibles OK', flush=True)
     p.locator('#eyeButtons button').nth(0).click()
     p.evaluate("""()=>{
       const w=window.__neurocoreEngine.island;
@@ -56,6 +59,7 @@ def check_page(browser, backend, mobile):
     p.wait_for_function("document.querySelector('#eyeTitle').textContent.includes('Orka')")
     assert 'À l’école' in p.locator('#eyeAction').inner_text()
     assert p.locator('#cameraAim').is_visible()
+    assert p.locator('#cameraStick').is_hidden()
     assert p.locator('#islandMap').is_hidden()
     canvas = '#eyeCanvas' if backend == 'webgl' else '#eyeFallbackCanvas'
     assert p.locator(canvas).is_visible()
@@ -69,6 +73,7 @@ def check_page(browser, backend, mobile):
       }
       return false;
     }""")
+    print(backend, 'Regard de la jeune Orka à l’école et rendu 3D OK', flush=True)
     if mobile:
         cdp = context.new_cdp_session(p)
         box = p.locator(canvas).bounding_box()
@@ -107,6 +112,7 @@ def check_page(browser, backend, mobile):
     p.wait_for_function("Number("+camera+".split(',')[1])>6")
     p.click('#cameraHome')
     p.wait_for_function("initial=>"+camera+"===initial", arg=initial)
+    print(backend, 'Navigation, suivi et vol libre OK', flush=True)
     p.select_option('#cameraRegion', '0')
     assert p.locator('#cameraResident').is_disabled()
     p.select_option('#cameraRegion', '15')
@@ -137,10 +143,14 @@ with Server(('127.0.0.1', 0), partial(Quiet, directory=str(Path('docs').resolve(
     Thread(target=server.serve_forever, daemon=True).start()
     url = f'http://127.0.0.1:{server.server_port}/app/?noworker=1'
     channel = os.getenv('NC_BROWSER_CHANNEL')
-    with sync_playwright() as pw:
-        for backend, args in [('webgl', ['--enable-unsafe-swiftshader', '--use-angle=swiftshader']),
-                              ('software', ['--disable-webgl'])]:
-            b = pw.chromium.launch(args=args, **({'channel': channel} if channel else {}))
-            check_page(b, backend, backend == 'software')
-            b.close()
-    server.shutdown()
+    try:
+        with sync_playwright() as pw:
+            for backend, args in [('webgl', ['--enable-unsafe-swiftshader', '--use-angle=swiftshader']),
+                                  ('software', ['--disable-webgl'])]:
+                b = pw.chromium.launch(args=args, **({'channel': channel} if channel else {}))
+                try:
+                    check_page(b, backend, backend == 'software')
+                finally:
+                    b.close()
+    finally:
+        server.shutdown()
