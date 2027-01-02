@@ -7,7 +7,10 @@ from playwright.sync_api import sync_playwright
 
 class Quiet(SimpleHTTPRequestHandler):
     def log_message(self,*args): pass
-server=ThreadingHTTPServer(('127.0.0.1',0),partial(Quiet,directory=str(Path('docs').resolve())))
+# Allow the parallel script requests made at startup on Windows and Linux.
+class AppServer(ThreadingHTTPServer):
+    request_queue_size=64
+server=AppServer(('127.0.0.1',0),partial(Quiet,directory=str(Path('docs').resolve())))
 Thread(target=server.serve_forever,daemon=True).start()
 url=f'http://127.0.0.1:{server.server_port}/app/?noworker=1'
 

@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover">
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 64 64%27%3E%3Crect width=%2764%27 height=%2764%27 rx=%2714%27 fill=%27%230b0f14%27/%3E%3Crect x=%273%27 y=%273%27 width=%2758%27 height=%2758%27 rx=%2712%27 fill=%27none%27 stroke=%27%2338bdf8%27 stroke-width=%274%27/%3E%3Ctext x=%2732%27 y=%2741%27 font-family=%27monospace%27 font-size=%2724%27 font-weight=%27bold%27 fill=%27%2338bdf8%27 text-anchor=%27middle%27%3ENC%3C/text%3E%3C/svg%3E">
-<title>NeuroCore Web v1.89.0 — Planète Nova</title>
+<title>NeuroCore Web v1.90.0 — Planète Nova</title>
 <meta name="theme-color" content="#0b0f14">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -1357,8 +1357,8 @@
       <div class="brand">
         <div class="brand-mark">NC</div>
         <div>
-          <h1>NeuroCore <span class="badge accent">SNN v1.89.0</span></h1>
-          <div class="brand-sub">Web v1.89.0 · Worker SNN · Planète 3D</div>
+          <h1>NeuroCore <span class="badge accent">SNN v1.90.0</span></h1>
+          <div class="brand-sub">Web v1.90.0 · Worker SNN · Planète 3D</div>
         </div>
       </div>
       <div class="actions">
@@ -1437,7 +1437,7 @@
         <button type="button" class="btn btn-sm" id="visitLeaveBtn">Quitter la visite</button>
       </div>
     </div>
-    <div class="row" style="gap:8px;flex-wrap:wrap;align-items:center"><strong style="color:#8bf7d8">Planète autonome · Web 1.89.0</strong><span class="badge" id="webWorkerBadge">Worker SNN : initialisation…</span></div>
+    <div class="row" style="gap:8px;flex-wrap:wrap;align-items:center"><strong style="color:#8bf7d8">Planète autonome · Web 1.90.0</strong><span class="badge" id="webWorkerBadge">Worker SNN : initialisation…</span></div>
     <p id="webWorldState" class="hint" role="status">Restauration de la planète…</p>
     <label><input type="checkbox" id="webAutonomy" disabled> Continuer la simulation même lorsque la carte est fermée</label>
     <label style="display:block;margin-top:4px"><input type="checkbox" id="webWorkerEnabled" checked> Exécuter le cerveau SNN et la planète dans un Web Worker (3D plus fluide)</label>
@@ -1692,6 +1692,23 @@
                     <small>En journée, un adulte actif et suffisamment reposé peut aider à terminer un chantier local. Le charpentier économise un bois, le tailleur un cristal et le bâtisseur une unité du matériau le plus demandé. Une seule aide par chantier, au prix de 12 points d’énergie.</small>
                   </details>
                 </section>
+                <details id="schoolPanel" style="background:#123343;border:1px solid #427179;border-radius:12px;padding:12px;margin:10px 0;overflow-wrap:anywhere">
+                  <summary style="color:#97fbe0;font-weight:600">École et générations</summary>
+                  <label style="display:flex;align-items:center;gap:8px;min-height:44px"><input id="educationAuto" type="checkbox"> Activer les écoles, la recherche et le suivi des liens</label>
+                  <div id="schoolStats" style="white-space:pre-line;line-height:1.55;margin:6px 0"></div>
+                  <div style="display:flex;flex-wrap:wrap;gap:8px;margin:10px 0">
+                    <button class="btn btn-sm" id="schoolLocate" type="button" style="min-height:44px">Voir l’école sur la carte</button>
+                    <button class="btn btn-sm" id="schoolNext" type="button" style="min-height:44px">École suivante</button>
+                  </div>
+                  <details id="schoolArchive"><summary>Registre des savoirs</summary>
+                    <div id="schoolArchiveList" tabindex="0" style="white-space:pre-line;line-height:1.5;max-height:34vh;overflow:auto;padding:8px"></div>
+                  </details>
+                  <details><summary>Comment les Grimlis apprennent-ils ?</summary>
+                    <p>Un adulte ayant vécu au moins six expériences peut instruire jusqu’à deux petits par jour. Il lui faut 48 % d’énergie et chaque élève doit en avoir au moins 35 %.</p>
+                    <p>Au tour 16, l’observatoire étudie une activité vécue dans la journée. Trois études positives sur la même activité, menées par au moins deux adultes, font naître une tradition. L’ange gardien la reprend un atelier sur quatre.</p>
+                    <p>Le registre garde les 24 derniers cours et les 24 dernières études de ce village. Les Grimlis de parents différents deviennent amis après 12 échanges. Ce lien appartient à la simulation.</p>
+                  </details>
+                </details>
                 <section style="background:#26334a;border:1px solid #9a8b61;border-radius:12px;padding:10px;margin:10px 0">
                   <strong style="color:#ffe7a4">Anges gardiens</strong>
                   <label style="display:block;margin:6px 0"><input type="checkbox" id="guardianToggle"> Accompagnement des petits</label>
@@ -5052,6 +5069,13 @@ brain.importBrain(sauvegarde);</pre>
       const q=r*r*(3-2*r);
       return [a[0]+(b[0]-a[0])*q+(i?25:-25),a[1]+(b[1]-a[1])*q+19-10*sin(r*Math.PI)];
     });
+    const school=w.schoolSite(zone);
+    if(school!==null&&w.education.enabled){
+      const [x,y]=sites[school%6],active=w.schoolSession(zone);
+      ctx.fillStyle=active?'#78511b':'#123b4c';
+      ctx.fillRect(x-37,y-99,74,18);
+      label(active?'EN COURS':'ÉCOLE',x,y-90,'#ffe7a4',12);
+    }
     w.nests[zone].forEach((_,k)=>{
       const a=w.grimliPose(zone,k,t),color=a.parent?'#d698ff':'#57eed4';
       ctx.save();ctx.translate(a.x,a.y);
@@ -5083,6 +5107,7 @@ brain.importBrain(sauvegarde);</pre>
           line(12,-5,20,-18,'#aa6d47',4);
           line(15,-22,26,-15,'#d2def3',6);
         }
+        if(a.educating||a.studying)label('✦',0,-32,'#ffe7a4',16);
         if(a.action==='Joue')oval(14,-5-12*Math.abs(sin(4*t+k)),4,4,'#ffba55');
         if(a.age<3)label('✦',0,-37,'#fff59b',18);
       }
@@ -5634,6 +5659,7 @@ brain.importBrain(sauvegarde);</pre>
     $('childSocial').textContent=[
       'Croissance '+Math.min(72,a.growth)+'/72 · '+care.visits+' soins · '+care.lessons+' ateliers'+(care.activity?' · '+care.activity:''),
       a.trade+' · '+s.lessons+' observations de '+parent,
+      w.education.regions[z].pupils[k]+' cours suivis · '+w.education.regions[z].teachers[k]+' cours donnés',
       s.signals+' signaux reçus · '+(s.wood+s.gems)+' chantiers aidés',
       sender?sender+' → '+a.name+' au tour '+msg.turn+' · '+mind.labels[msg.action]+' · bilan '+msg.reward.toFixed(2).replace('.',','):'En attente du premier signal',
       work?'Dernière aide · terrain '+(work.site+1)+' au tour '+work.turn+' · 1 '+(work.material==='wood'?'bois':'cristal')+' économisé':''
@@ -5652,10 +5678,24 @@ brain.importBrain(sauvegarde);</pre>
   function showNests(){
     const w=engine.island,z=Math.floor(islandSelected/6);
     const pop=w.population();
-    $('nestCount').textContent='Nids · '+pop.eggs+' œuf'+(pop.eggs===1?'':'s')+' · '+pop.residents+' Grimlis';
+    $('nestCount').textContent='Nids et Grimlis · '+pop.eggs+' œuf'+(pop.eggs===1?'':'s')+' · '+pop.residents+' Grimlis';
     if(!$('nursery').open)return;
     showChild();
     $('layEggs').checked=w.laying;
+    if($('schoolPanel').open){
+      const school=w.schoolReport(z);
+      $('educationAuto').checked=w.education.enabled;
+      $('educationAuto').disabled=!!window.__neurocoreVisitMode||!!replaying;
+      if($('schoolStats').textContent!==school.text)$('schoolStats').textContent=school.text;
+      $('schoolLocate').hidden=school.site===null||!w.education.enabled;
+      const next=nextSchool(w,z);
+      $('schoolNext').hidden=next===null||!w.education.enabled;
+      if(next!==null)$('schoolNext').textContent='Voir l’école de '+regions[next];
+      if($('schoolArchive').open){
+        const log=w.schoolLog(z),list=$('schoolArchiveList');
+        if(list.textContent!==log){list.textContent=log;list.scrollTop=0;}
+      }
+    }
     $('guardianToggle').checked=w.guardiansEnabled;
     $('guardianToggle').disabled=!!window.__neurocoreVisitMode;
     const guardian=w.guardian(z),total=w.nests.map((_,j)=>w.guardian(j));
@@ -5683,6 +5723,33 @@ brain.importBrain(sauvegarde);</pre>
     });
   }
   $('nursery').ontoggle=showNests;
+  $('schoolPanel').ontoggle=()=>{if($('schoolPanel').open)showNests();};
+  $('schoolArchive').ontoggle=()=>{if($('schoolArchive').open)showNests();};
+  $('educationAuto').onchange=e=>{
+    if(window.__neurocoreVisitMode||replaying)return;
+    engine.island.education.enabled=e.target.checked;
+    window.NeuroCoreWorkerBridge?.markIslandDirty();scheduleAutoSave();showNests();
+  };
+  function nextSchool(w,z){
+    for(let i=1;i<regions.length;i++){
+      const target=(z+i)%regions.length;
+      if(w.schoolSite(target)!==null)return target;
+    }
+    return null;
+  }
+  $('schoolNext').onclick=()=>{
+    const w=engine.island,z=nextSchool(w,Math.floor(islandSelected/6));
+    if(z!==null){pickSite(w.schoolSite(z));$('schoolPanel').scrollIntoView({block:'nearest'});}
+  };
+  $('schoolLocate').onclick=()=>{
+    const site=engine.island.schoolSite(Math.floor(islandSelected/6));
+    if(site===null)return;
+    $('eyeButtons').querySelector('button').click();
+    pickSite(site);
+    const [x,y]=sites[site%6];
+    setMapZoom(2,300-2*x,240-2*y);
+    $('islandMap').scrollIntoView({block:'nearest'});
+  };
   $('guardianToggle').onchange=e=>{if(window.__neurocoreVisitMode)return;engine.island.guardiansEnabled=e.target.checked;if(window.NeuroCoreWorkerBridge)window.NeuroCoreWorkerBridge.markIslandDirty();showNests();scheduleAutoSave();};
   $('layEggs').onchange=e=>{engine.island.laying=e.target.checked;showNests();scheduleAutoSave();};
   function refreshIsland() {
@@ -9403,7 +9470,7 @@ brain.importBrain(sauvegarde);</pre>
   $('webEnterWorld').onclick=()=>enterWorld(false);
   $('webOpen3D').onclick=()=>enterWorld(true);
   setInterval(webWorldTick,500);
-  // Web 1.89.0 : Worker badge, Visit mode & Web Speech Mic
+  // Web 1.90.0 : Worker badge, Visit mode & Web Speech Mic
   if ($('btnGremlinMicIntent')) $('btnGremlinMicIntent').hidden = true;
 
   function updateWorkerBadge() {

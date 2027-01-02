@@ -73,7 +73,7 @@ with sync_playwright() as pw:
     p.on('console', lambda m: console_errors.append(m.text) if m.type == 'error' else None)
     p.on('request', lambda r: external_requests.append(r.url) if not r.url.startswith(f'http://127.0.0.1:{server.server_port}') and not r.url.startswith('data:') and not r.url.startswith('blob:') else None)
 
-    # 1. Start on v1.77.0, mutate save state, then upgrade in-place to v1.89.0
+    # 1. Start on v1.77.0, mutate save state, then upgrade in-place to v1.90.0
     p.goto(url)
     p.wait_for_function("navigator.serviceWorker.controller !== null")
     assert p.title().startswith('NeuroCore Web v1.77.0')
@@ -88,11 +88,11 @@ with sync_playwright() as pw:
 
     Handler.use_legacy = False
     p.evaluate("window.ncOldController=navigator.serviceWorker.controller; navigator.serviceWorker.getRegistration().then(r=>r.update())")
-    p.wait_for_function("caches.keys().then(k=>k.includes('neurocore-web-1.89.0-r1')&&!k.includes('neurocore-web-1.77.0-r1'))")
+    p.wait_for_function("caches.keys().then(k=>k.includes('neurocore-web-1.90.0-r1')&&!k.includes('neurocore-web-1.77.0-r1'))")
     p.wait_for_function("navigator.serviceWorker.controller!==window.ncOldController")
     p.reload()
     p.wait_for_function("document.getElementById('openIsland').disabled===false")
-    assert p.title().startswith('NeuroCore Web v1.89.0')
+    assert p.title().startswith('NeuroCore Web v1.90.0')
     assert p.evaluate('window.__neurocoreEngine.island.cognitionEnabled') is False
 
     assert p.evaluate("window.__neurocoreEngine.island.mapSize===96")

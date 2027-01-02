@@ -8272,12 +8272,15 @@ class ContextCognition {
       s.lessons++;
     }
     growth(age){return age<0?age:age+Math.min(12,Math.floor(this.guardian.visits/4));}
-    receiveGuardian(turn,climate){
+    receiveGuardian(turn,climate,tradition=null){
       const care=this.guardian;if(care.last===turn||care.visits>=72)return;
       const rest=turn%36>=24||this.energy<.45||climate.temp<6||climate.temp>30;
       care.last=turn;care.visits++;
       if(rest){this.energy=clamp(this.energy+.12,0,1);care.activity=guardianActivities[0];}
-      else{const id=[0,1,2][care.lessons%3];this.social.training[id]=clamp(this.social.training[id]+.10*(.7-this.social.training[id]),-1,1);care.lessons++;care.activity=guardianActivities[id+1];}
+      else{
+        // Le quatrième atelier reprend la pratique locale, les trois autres restent diversifiés.
+        const id=tradition&&care.lessons%4===3?tradition.id:care.lessons%3;
+        this.social.training[id]=clamp(this.social.training[id]+.10*(.7-this.social.training[id]),-1,1);care.lessons++;care.activity=guardianActivities[id+1];}
     }
     chooseTrade(others){
       const s=this.social;
@@ -8436,6 +8439,37 @@ class ContextCognition {
         }
         return nest;
       });
+      // Registres régionaux bornés. Les anciennes sauvegardes commencent sans cours ni études.
+      const education=o.education||{},day=Math.floor(this.turn/36);
+      this.education={enabled:education.enabled!==false,regions:this.nests.map((nest,z)=>{
+        const r=education.regions?.[z]||{};
+        const born=(k,t)=>Number.isInteger(k)&&!!nest[k]&&nest[k].laid+36<=t;
+        const readLog=(rows,hour)=>{
+          let last=-1;
+          return (Array.isArray(rows)?rows.slice(-24):[]).flatMap(a=>{
+            if(!Number.isSafeInteger(a?.turn)||a.turn<=last||a.turn>this.turn||a.turn%36!==hour||
+              !Number.isInteger(a.site)||Math.floor(a.site/6)!==z||
+              !Number.isSafeInteger(a.sourceTurn)||a.sourceTurn>=a.turn||!born(a.teacher,a.sourceTurn)||
+              !Number.isInteger(a.context)||a.context<0||a.context>=grimliContexts||
+              !Number.isInteger(a.id)||a.id<0||a.id>=grimliActions.length||!Number.isFinite(a.reward))return [];
+            const item={turn:a.turn,site:a.site,teacher:a.teacher,sourceTurn:a.sourceTurn,
+              context:a.context,id:a.id,reward:clamp(a.reward,-1,1)};
+            if(hour===12){
+              if(!Array.isArray(a.pupils)||!a.pupils.length||a.pupils.length>2||
+                !a.pupils.every(k=>k!==a.teacher&&born(k,a.turn)))return [];
+              item.pupils=[...new Set(a.pupils)];
+            }
+            last=a.turn;
+            return [item];
+          });
+        };
+        const archive=readLog(r.archive,12),studies=readLog(r.studies,16);
+        const counters=rows=>Array.from({length:6},(_,k)=>born(k,this.turn)?int(rows?.[k],1e9):0);
+        return {day:Math.max(Number.isSafeInteger(r.day)?clamp(r.day,-1,day):-1,Math.floor((archive.at(-1)?.turn??-1)/36)),
+          sessions:int(r.sessions,1e9),pupils:counters(r.pupils),teachers:counters(r.teachers),
+          bonds:Array.from({length:6},(_,a)=>Array.from({length:a},(_,b)=>born(a,this.turn)&&born(b,this.turn)?int(r.bonds?.[a]?.[b],1e9):0)),
+          archive,studies};
+      })};
       this.winterStock=int(o.winterStock,6);
       this.seasonMemory=[0,1].map(i=>{
         const m=o.seasonMemory?.[i];
@@ -8779,6 +8813,7 @@ class ContextCognition {
       if(this.guardiansEnabled)delete saved.guardiansEnabled;
       if(this.civilization.enabled&&this.civilization.lastDay===-1&&!this.civilization.regions.some(r=>r.wood||r.gems||r.food))delete saved.civilization;
       if(this.urban.enabled&&this.urban.lastDay===-1&&!this.urban.roads.length&&!this.urban.regions.some(r=>r.wood||r.gems||r.built||r.upgrades||r.sent||r.received))delete saved.urban;
+      if(this.education.enabled&&!this.education.regions.some(r=>r.sessions||r.archive.length||r.studies.length||r.bonds.some(row=>row.some(Boolean))))delete saved.education;
       if(!this.nests.some(n=>n.length))delete saved.nests;
       if(this.ecosystem.lastDay===-1)delete saved.ecosystem;
       if(!this.turn)delete saved.biomes;
@@ -9141,6 +9176,127 @@ class ContextCognition {
     newGrimliMind(r,z,k,data){
       return new GrimlisMind(this.minds[r.parent],r.laid+z*101+k*17,data);
     }
+    schoolSite(z){
+      // A shared observatory or refuge is reused: never replace an existing building or archived plot.
+      const start=z*6,occupied=this.nests[z].some(r=>this.turn-r.laid>=36);
+      if(!occupied)return null;
+      for(const kind of ['tower','home'])for(let i=start;i<start+6;i++){
+        if(this.plots[i]?.kind===kind&&!this.archivedAt(i))return i;
+      }
+      return null;
+    }
+    socialBond(z,a,b){
+      return a===b?0:this.education.regions[z].bonds[Math.max(a,b)]?.[Math.min(a,b)]||0;
+    }
+    recordSocial(z,a,b){
+      if(a===b||!this.education.enabled)return;
+      const row=this.education.regions[z].bonds[Math.max(a,b)],k=Math.min(a,b);
+      row[k]=Math.min(1e9,row[k]+1);
+    }
+    schoolSession(z){
+      const session=this.education.regions[z].archive.at(-1);
+      return this.education.enabled&&session?.turn===this.turn&&session.site===this.schoolSite(z)?session:null;
+    }
+    // Une tradition prend forme après trois études positives menées par au moins deux adultes.
+    villageTradition(z){
+      const studies=this.education.regions[z].studies;
+      const candidates=[0,1,2].map(id=>{
+        const good=studies.filter(s=>s.id===id&&s.reward>0);
+        return {id,count:good.length,authors:new Set(good.map(s=>s.teacher)).size,last:good.at(-1)?.turn||0};
+      }).filter(t=>t.count>=3&&t.authors>=2);
+      return candidates.sort((a,b)=>b.count-a.count||b.last-a.last)[0]||null;
+    }
+    advanceResearch(z,notes){
+      if(!this.education.enabled||this.turn%36!==16)return;
+      const studies=this.education.regions[z].studies;
+      if(studies.at(-1)?.turn===this.turn)return;
+      const site=this.schoolSite(z);
+      if(site===null||this.plots[site].kind!=='tower')return;
+      // Comparer les activités de la journée, sans réutiliser un souvenir d’une étude antérieure.
+      const candidates=[];
+      this.nests[z].forEach(({mind:m,laid},k)=>{
+        if(!m||m.growth(this.turn-laid-36)<72||m.energy<.30||m.social.work?.turn===this.turn)return;
+        const episode=m.learning.episodes.filter(a=>a.turn>=this.turn-16&&a.turn<this.turn&&a.id<3)
+          .sort((a,b)=>b.reward-a.reward||b.turn-a.turn)[0];
+        if(episode)candidates.push({k,episode,prior:studies.filter(a=>a.teacher===k).length});
+      });
+      const author=candidates.sort((a,b)=>a.prior-b.prior||b.episode.reward-a.episode.reward||a.k-b.k)[0];
+      if(!author)return;
+      const {k,episode}=author,previous=this.villageTradition(z);
+      studies.push({turn:this.turn,site,teacher:k,sourceTurn:episode.turn,
+        context:episode.context,id:episode.id,reward:episode.reward});
+      if(studies.length>24)studies.shift();
+      const tradition=this.villageTradition(z);
+      if(tradition&&tradition.id!==previous?.id)notes.push(worldRegions[z]+' · Nouvelle tradition · '+guardianActivities[tradition.id+1]);
+    }
+    schoolReport(z){
+      const r=this.education.regions[z],site=this.schoolSite(z),last=r.archive.at(-1);
+      const residents=this.nests[z].map((_,k)=>this.grimli(z,k));
+      const bonds=[],lessons=r.pupils.reduce((a,b)=>a+b,0);
+      for(let a=1;a<residents.length;a++)for(let b=0;b<a;b++){
+        const count=this.socialBond(z,a,b);
+        if(count&&residents[a].age>=0&&residents[b].age>=0){
+          const relation=residents[a].parent===residents[b].parent?'même parent':count>=12?'amis':'voisins';
+          bonds.push({a,b,count,relation});
+        }
+      }
+      bonds.sort((a,b)=>b.count-a.count||a.a-b.a||a.b-b.b);
+      const tradition=this.villageTradition(z),tower=site!==null&&this.plots[site].kind==='tower';
+      const stage=type=>residents.some(a=>a.stage===type);
+      const status=!this.education.enabled?'Éducation et suivi des liens en pause':
+        !stage('Adulte')&&!stage('Petit')?'En attente d’une première éclosion':
+        site===null?'Un refuge ou un observatoire est nécessaire':
+        !stage('Adulte')?'Les petits attendent un adulte':
+        !stage('Petit')?'Le village compte uniquement des adultes':
+        this.schoolSession(z)?'Cours en cours':'Cours au tour 12 si les participants ont assez d’énergie';
+      return {site,sessions:r.sessions,lessons,archive:r.archive.length,bonds,tradition,
+        text:[worldRegions[z]+(site===null?'':' · '+(tower?'Observatoire':'Refuge')+' · terrain '+(site+1)),status,
+          r.sessions+' cours · '+lessons+' participation'+(lessons>1?'s':''),
+          last?'Dernier cours · '+residents[last.teacher].name+' → '+last.pupils.map(k=>residents[k].name).join(', ')+' · '+grimliActions[last.id]:'',
+          tower?'Centre de recherche · '+r.studies.length+'/24 études conservées':'La recherche nécessite un observatoire.',
+          tradition?'Tradition · '+guardianActivities[tradition.id+1]+' · '+tradition.count+' études positives par '+tradition.authors+' adultes':'',
+          bonds.length?'Liens les plus actifs\n'+bonds.slice(0,3).map(({a,b,count,relation})=>residents[a].name+' ↔ '+residents[b].name+' · '+relation+' · '+count+' échange'+(count>1?'s':'')).join('\n'):'Aucun échange enregistré'].filter(Boolean).join('\n')};
+    }
+    schoolLog(z){
+      const {archive,studies}=this.education.regions[z],name=k=>this.grimli(z,k).name;
+      return [...archive,...studies].sort((a,b)=>b.turn-a.turn).map(a=>{
+        const context=[a.context&1?'fatigué':'en forme',a.context&2?'temps favorable':'temps difficile',a.context&4?'en groupe':'seul'];
+        return 'Jour '+(Math.floor(a.turn/36)+1)+' · '+(a.pupils?'Cours':'Étude')+' · '+name(a.teacher)+
+          (a.pupils?' → '+a.pupils.map(name).join(', '):'')+'\n'+grimliActions[a.id]+' · '+context.join(', ')+
+          '\nBilan '+a.reward.toFixed(2).replace('.',',')+' · expérience du tour '+a.sourceTurn;
+      }).join('\n\n')||'Aucun cours ni étude pour le moment.';
+    }
+    advanceEducation(z,notes){
+      const r=this.education.regions[z],day=Math.floor(this.turn/36);
+      if(!this.education.enabled||this.turn%36!==12||r.day>=day)return;
+      r.day=day;
+      const site=this.schoolSite(z);if(site===null)return;
+      const residents=this.nests[z].map((a,k)=>({k,m:a.mind,age:a.mind?.growth(this.turn-a.laid-36)??-1}));
+      const pupils=residents.filter(a=>a.age>=0&&a.age<72&&a.m.energy>=.35&&a.m.learning.lastLesson<this.turn)
+        .sort((a,b)=>r.pupils[a.k]-r.pupils[b.k]||a.k-b.k).slice(0,2);
+      if(!pupils.length)return;
+      const teachers=residents.filter(a=>a.age>=72&&a.m.social.work?.turn!==this.turn&&a.m.energy>=.48&&a.m.learning.lived>=6)
+        .sort((a,b)=>r.teachers[a.k]-r.teachers[b.k]||b.m.energy-a.m.energy||a.k-b.k);
+      for(const teacher of teachers){
+        const previous=r.archive.filter(a=>a.teacher===teacher.k).at(-1)?.sourceTurn??-1;
+        const episode=teacher.m.learning.episodes.slice().reverse().find(a=>a.turn>previous&&a.turn<this.turn);
+        if(!episode)continue;
+        const session={turn:this.turn,site,teacher:teacher.k,pupils:[],sourceTurn:episode.turn,context:episode.context,id:episode.id,reward:episode.reward};
+        for(const pupil of pupils){
+          pupil.m.observeMentor(this.turn,{mentor:true,context:episode.context,action:episode.id,reward:episode.reward});
+          if(pupil.m.learning.lastLesson!==this.turn)continue;
+          pupil.m.energy=clamp(pupil.m.energy-.025,0,1);
+          r.pupils[pupil.k]=Math.min(1e9,r.pupils[pupil.k]+1);
+          this.recordSocial(z,teacher.k,pupil.k);session.pupils.push(pupil.k);
+        }
+        if(!session.pupils.length)continue;
+        teacher.m.energy=clamp(teacher.m.energy-.08,0,1);
+        r.teachers[teacher.k]=Math.min(1e9,r.teachers[teacher.k]+1);r.sessions=Math.min(1e9,r.sessions+1);
+        r.archive.push(session);if(r.archive.length>24)r.archive.shift();
+        notes.push('École · '+worldRegions[z]+' · '+this.grimli(z,teacher.k).name+' accompagne '+session.pupils.length+' petit'+(session.pupils.length===1?'':'s'));
+        break;
+      }
+    }
     grimli(z,k){
       const {parent,laid}=this.nests[z][k],age=this.turn-laid-36;
       const name=['Lu','Mi','Ki','No','Zi','Ti','Fa','Ro','Sa','Ve','El','Mo','Yu','Da','Te','Or'][z]+['mi','ka','lo','na','ri','zo'][k];
@@ -9152,7 +9308,8 @@ class ContextCognition {
       const social=this.nests[z][k].mind?.social;
       const trade=growth<72?'Apprenti':grimliTrades[social?.trade]||'En orientation';
       const helping=social?.work?.turn===this.turn;
-      return {name,parent,age,growth,stage,trade,helping,action:helping?'Aide au chantier':action};
+      const session=this.schoolSession(z),educating=session?.teacher===k,studying=!!session?.pupils.includes(k);
+      return {name,parent,age,growth,stage,trade,helping,educating,studying,action:helping?'Aide au chantier':educating?'Enseigne':studying?'À l’école':action};
     }
     grimliPose(z,k,t){
       const resident=this.grimli(z,k),egg=resident.age<0,small=resident.stage!=='Adulte';
@@ -9164,6 +9321,11 @@ class ContextCognition {
       if(resident.helping){
         const [u,v]=landmark(this.nests[z][k].mind.social.work.site);
         return {...resident,x:u+36,y:v+30,egg,small,sleeping,moving};
+      }
+      if(resident.educating||resident.studying){
+        const lesson=this.schoolSession(z),[u,v]=landmark(lesson.site);
+        const offset=resident.educating?-32:8+lesson.pupils.indexOf(k)*32;
+        return {...resident,x:u+offset,y:v+49,egg,small,sleeping:false,moving:false};
       }
       return {...resident,x,y,egg,small,sleeping,moving};
     }
@@ -9352,7 +9514,10 @@ class ContextCognition {
         if(!nest.length)continue;
         const local=this.climate(z),size=nest.length-Number(this.incubating(z));
         const angel=this.guardian(z);
-        if(angel.active){const mind=nest[angel.target]?.mind;mind?.receiveGuardian(this.turn,local);}
+        if(angel.active){
+          const mind=nest[angel.target]?.mind;
+          mind?.receiveGuardian(this.turn,local,this.education.enabled?this.villageTradition(z):null);
+        }
         // Photographier les signaux avant toute décision, pour éviter un effet d’ordre.
         const prior=nest.map(r=>{
           const mind=r.mind,last=mind?.history.at(-1),episode=mind?.learning.episodes.at(-1);
@@ -9360,6 +9525,8 @@ class ContextCognition {
           return {...last,context:episode?.turn===last.turn&&episode.id===last.id?episode.context:null,
             mentor:!!mind&&mind.growth(this.turn-r.laid-36)>=72&&mind.learning.lived>=6};
         });
+        this.advanceEducation(z,notes);
+        this.advanceResearch(z,notes);
         const trades=nest.map(r=>r.mind?.social.trade).filter(Number.isInteger);
         nest.forEach((r,k)=>{
           last[r.parent]=Math.max(last[r.parent],r.laid);
@@ -9382,6 +9549,7 @@ class ContextCognition {
             if(source?.turn===this.turn-1)
               signal={from,action:source.id,turn:this.turn,reward:source.reward,context:source.context,mentor:source.mentor};
           }
+          if(signal&&this.turn%36<24)this.recordSocial(z,k,signal.from);
           mind.decide(this.turn,growth,local,size>1,signal);
         });
         if(nest.length && this.turn-nest.at(-1).laid===36)

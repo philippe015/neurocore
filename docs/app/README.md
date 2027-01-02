@@ -1,4 +1,15 @@
-# NeuroCore Web v1.89.0
+# NeuroCore Web v1.90.0
+
+## Société et générations
+
+Ouvrez **Entrer dans leur monde → Nids et Grimlis → École et générations**. Le bouton « Voir l’école sur la carte » centre la vue à 200 %. Le registre regroupe les 24 derniers cours et les 24 dernières études de la région. Les anciennes sauvegardes conservent leurs cerveaux et leurs bâtiments. Les liens de visite excluent le registre et les relations.
+
+- Au tour 12 de chaque journée, un adulte ayant au moins six expériences et 48 % d’énergie peut enseigner à un ou deux petits disposant d’au moins 35 % d’énergie. Un observatoire ou un refuge habité accueille le cours. L’enseignant dépense huit points d’énergie, chaque élève en dépense deux et demi. L’élève apprend par observation et garde ses propres poids neuronaux.
+- Au tour 16, un observatoire peut consigner une activité vécue le jour même. Les adultes ayant le moins publié passent en premier. Trois études positives sur la même activité, signées par au moins deux adultes, font émerger une tradition parmi les études conservées. L’ange gardien la transmet un atelier sur quatre.
+- Les signaux reçus et les participations aux cours alimentent les liens des habitants. Le tableau distingue les Grimlis de même parent et les voisins. Deux voisins de parents différents deviennent amis après douze échanges. Ce classement décrit une règle de simulation.
+- La case du panneau suspend les cours, les nouvelles études, le suivi des liens et la transmission des traditions dans tous les villages. Les soins des anges et l’apprentissage ordinaire conservent leurs réglages.
+
+## Versions précédentes
 
 Intelligence neuronale avancée : chaque Grimli conserve 48 expériences réelles et 8 contextes (fatigue, météo, compagnie). Le gain de plasticité du réseau décisionnel s’adapte à l’erreur (0,10–0,34). Les poids existants sont conservés ; au maximum deux rejeux correctifs par nuit, ciblant les expériences dont l’erreur peut effectivement diminuer. Les adultes transmettent des résultats observés, distincts des expériences individuelles. Les préférences évoluent lentement. Les liens de visite ne contiennent ni poids ni mémoires privées.
 
