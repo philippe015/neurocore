@@ -8217,6 +8217,8 @@ class ContextCognition {
   const guardianNames=['Auréa','Sélène','Lumia','Élia','Noéa','Céleste','Iris','Seraph','Alba','Oria','Nacre','Lyra','Aster','Gaïa','Soléa','Néva'];
   const guardianActivities=['Repos protégé','Découverte','Éveil','Jeu'];
   const grimliTrades=['Charpentier','Tailleur de cristal','Bâtisseur'];
+  const grimliContexts=8,grimliMemoryLimit=48;
+  const grimliContext=(energy,pleasant,company)=>(energy<.45?1:0)+(pleasant?2:0)+(company?4:0);
   class GrimlisMind {
     constructor(parent,seed,data){
       const valid=(v,lo,hi,fallback=0)=>Number.isFinite(v)?clamp(v,lo,hi):fallback;
@@ -8247,6 +8249,20 @@ class ContextCognition {
       this.history=Array.isArray(data?.history)?data.history.slice(-12).filter(m=>
         Number.isInteger(m?.id)&&m.id>=0&&m.id<4&&Number.isSafeInteger(m.turn)&&m.turn>=0)
         .map(m=>({turn:m.turn,id:m.id,reward:valid(m.reward,-1,1),expected:valid(m.expected,-1,1)})):[];
+      // Old brains retain every learned weight and trait. Contexts begin empty; no reconstructed memories.
+      const l=data?.learning;
+      const day=v=>Number.isSafeInteger(v)&&v>=0?v:-1;
+      const episodes=(Array.isArray(l?.episodes)?l.episodes.slice(-grimliMemoryLimit):[]).filter(e=>
+        Number.isSafeInteger(e?.turn)&&e.turn>=0&&Number.isInteger(e.id)&&e.id>=0&&e.id<4&&
+        Number.isInteger(e.context)&&e.context>=0&&e.context<grimliContexts&&Array.isArray(e.x)&&e.x.length===5&&e.x.every(Number.isFinite));
+      this.learning={contexts:Array.from({length:grimliContexts},(_,c)=>grimliActions.map((_,j)=>{
+        const cell=l?.contexts?.[c]?.[j];
+        return {n:count(cell?.n),seen:count(cell?.seen),value:valid(cell?.value,-1,1)};
+      })),episodes:episodes.map(e=>({turn:e.turn,id:e.id,context:e.context,x:e.x.map(n=>valid(n,-1,1)),
+        reward:valid(e.reward,-1,1),error:valid(e.error,0,2)})),
+        lived:count(l?.lived),taught:count(l?.taught),replayed:count(l?.replayed),
+        rate:valid(l?.rate,.10,.34,.24),error:valid(l?.error,0,2,.5),
+        lastReplayDay:day(l?.lastReplayDay),lastLesson:day(l?.lastLesson),lastContext:Number.isInteger(l?.lastContext)&&l.lastContext>=0&&l.lastContext<8?l.lastContext:-1};
     }
     learnFromParent(action,reward){
       const id={walk:0,gather:0,study:1,computer:1,build:2,harvest:2,sleep:3}[action];
@@ -8270,20 +8286,76 @@ class ContextCognition {
         this.counts[j]/Math.max(1,this.decisions)-.55*others.filter(id=>id===j).length);
       s.trade=scores.indexOf(Math.max(...scores));
     }
+    predictGrimli(id,x){
+      return clamp(this.weights[id].reduce((s,w,k)=>s+w*x[k],0),-1,1);
+    }
+    learnGrimli(id,x,reward,rate){
+      const row=this.weights[id],before=this.predictGrimli(id,x);
+      const delta=(reward-before)*rate/Math.max(1,x.reduce((s,v)=>s+v*v,0));
+      const next=row.map((w,k)=>clamp(w+delta*x[k],-1,1));
+      const predicted=clamp(next.reduce((s,w,k)=>s+w*x[k],0),-1,1);
+      if(Math.abs(reward-predicted)+1e-10<Math.abs(reward-before)){
+        this.weights[id]=next;return true;
+      }
+      return false;
+    }
+    observeMentor(turn,signal){
+      const l=this.learning,context=signal?.context,id=signal?.action;
+      if(!signal?.mentor||l.lastLesson>=turn||!Number.isInteger(context)||context<0||context>=grimliContexts||
+        !Number.isInteger(id)||id<0||id>=4||!Number.isFinite(signal.reward))return;
+      const cell=l.contexts[context][id],rate=.12/(1+Math.min(12,cell.n)*.16);
+      cell.value=clamp(cell.value+rate*(clamp(signal.reward,-1,1)-cell.value),-1,1);
+      cell.seen=Math.min(1e9,cell.seen+1);l.taught=Math.min(1e9,l.taught+1);l.lastLesson=turn;
+    }
+    replayGrimli(turn){
+      const l=this.learning,day=Math.floor(turn/36);
+      if(l.lastReplayDay>=day)return;
+      l.lastReplayDay=day;
+      // Two distinct remembered actions per night; use actual reward, never synthetic examples.
+      const selected=new Set();
+      const rank=l.episodes.filter(e=>e.turn<turn&&turn-e.turn<=144).map(e=>({e,error:Math.abs(e.reward-this.predictGrimli(e.id,e.x))}))
+        .sort((a,b)=>b.error-a.error||b.e.turn-a.e.turn);
+      for(const {e,error} of rank){
+        const key=e.context*4+e.id;
+        if(selected.has(key)||error<.025)continue;
+        if(this.learnGrimli(e.id,e.x,e.reward,.085)){
+          l.replayed=Math.min(1e9,l.replayed+1);selected.add(key);
+          if(selected.size>=2)break;
+        }
+      }
+    }
+    learningReport(){
+      const l=this.learning,experienced=l.contexts.filter(row=>row.some(c=>c.n>0)).length;
+      const labels=['Reposé','Fatigué'];
+      const context=l.lastContext<0?'Aucune situation vécue':labels[l.lastContext&1]+(l.lastContext&2?' · climat favorable':' · climat difficile')+(l.lastContext&4?' · en groupe':' · seul');
+      const knowledge=l.lastContext<0?[]:l.contexts[l.lastContext].map((cell,id)=>({cell,id})).filter(({cell})=>cell.n+cell.seen>0);
+      knowledge.sort((a,b)=>b.cell.value-a.cell.value);
+      return ['Mémoire '+l.episodes.length+'/'+grimliMemoryLimit+' · '+l.lived+' expériences vécues',
+        'Situations apprises '+experienced+'/'+grimliContexts+' · '+l.taught+' observations transmises · '+l.replayed+' rejeux nocturnes',
+        'Taux adaptatif '+Math.round(l.rate*100)+' % · erreur de prévision lissée '+l.error.toFixed(2),
+        context,knowledge.length?'Dans cette situation : '+knowledge.map(({cell,id})=>grimliActions[id]+' '+cell.value.toFixed(2)+' ('+cell.n+' vécues / '+cell.seen+' observées)').join(' · '):''].filter(Boolean).join('\n');
+    }
     decide(turn,age,climate,company,signal=null){
       if(turn%36>=24){
         this.energy=Math.min(1,this.energy+.11);
         this.potential.fill(0);this.votes.fill(0);
+        this.replayGrimli(turn);
         return;
       }
       if(signal){
-        this.social.message=signal;
+        this.social.message={from:signal.from,action:signal.action,turn:signal.turn,reward:signal.reward};
         this.social.signals++;
+        this.observeMentor(turn,signal);
       }
       const pleasant=climate.temp>=6&&climate.temp<30&&!['Pluie','Neige'].includes(climate.weather);
       const x=[1,this.energy*2-1,pleasant?1:-1,climate.green/50-1,company?1:-1];
       const last=this.history.at(-1)?.id;
-      const expected=this.weights.map(row=>clamp(row.reduce((s,w,k)=>s+w*x[k],0),-1,1));
+      const l=this.learning,context=grimliContext(this.energy,pleasant,company);
+      const base=this.weights.map((_,id)=>this.predictGrimli(id,x));
+      const expected=base.map((value,id)=>{
+        const cell=l.contexts[context][id],confidence=Math.min(.42,.055*cell.n+.025*cell.seen);
+        return value*(1-confidence)+cell.value*confidence;
+      });
       const bias=[.15*this.energy,.08,age<72 ? .22:.05,.8*(.55-this.energy)];
       let winner=0,highest=-Infinity;
       for(let j=0;j<4;j++){
@@ -8305,10 +8377,17 @@ class ContextCognition {
         pleasant ? .21:.55,(company ? .58:-.1)+(age<72 ? .15:0),.9-1.5*this.energy];
       const reward=clamp(outcomes[winner]-(winner!==3&&this.energy<.28 ? .5:0),-1,1);
       this.energy=clamp(this.energy-costs[winner],0,1);
-      const delta=(reward-expected[winner])*.24/x.reduce((s,v)=>s+v*v,0);
-      const row=this.weights[winner];
-      for(let k=0;k<5;k++)row[k]=clamp(row[k]+delta*x[k],-1,1);
-      this.counts[winner]++;
+      const error=Math.abs(reward-expected[winner]),cell=l.contexts[context][winner];
+      l.error=.90*l.error+.10*error;
+      l.rate=clamp(.10+.18*l.error+.06/Math.sqrt(1+cell.n),.10,.34);
+      this.learnGrimli(winner,x,reward,l.rate);
+      cell.value=clamp(cell.value+Math.max(.06,l.rate)*(reward-cell.value),-1,1);
+      cell.n=Math.min(1e9,cell.n+1);l.lived=Math.min(1e9,l.lived+1);
+      l.lastContext=context;
+      l.episodes.push({turn,id:winner,context,x:x.slice(),reward,error});
+      if(l.episodes.length>grimliMemoryLimit)l.episodes.shift();
+      this.traits[winner]=clamp(this.traits[winner]+.008*(reward-this.traits[winner]),-1,1);
+      this.counts[winner]=Math.min(1e9,this.counts[winner]+1);
       this.history.push({turn,id:winner,reward,expected:expected[winner]});
       if(this.history.length>12)this.history.shift();
     }
@@ -9275,7 +9354,12 @@ class ContextCognition {
         const angel=this.guardian(z);
         if(angel.active){const mind=nest[angel.target]?.mind;mind?.receiveGuardian(this.turn,local);}
         // Photographier les signaux avant toute décision, pour éviter un effet d’ordre.
-        const prior=nest.map(r=>r.mind?.history.at(-1));
+        const prior=nest.map(r=>{
+          const mind=r.mind,last=mind?.history.at(-1),episode=mind?.learning.episodes.at(-1);
+          if(!last)return null;
+          return {...last,context:episode?.turn===last.turn&&episode.id===last.id?episode.context:null,
+            mentor:!!mind&&mind.growth(this.turn-r.laid-36)>=72&&mind.learning.lived>=6};
+        });
         const trades=nest.map(r=>r.mind?.social.trade).filter(Number.isInteger);
         nest.forEach((r,k)=>{
           last[r.parent]=Math.max(last[r.parent],r.laid);
@@ -9296,7 +9380,7 @@ class ContextCognition {
           if(size>1){
             const from=(k+1+this.turn%(size-1))%size,source=prior[from];
             if(source?.turn===this.turn-1)
-              signal={from,action:source.id,turn:this.turn,reward:source.reward};
+              signal={from,action:source.id,turn:this.turn,reward:source.reward,context:source.context,mentor:source.mentor};
           }
           mind.decide(this.turn,growth,local,size>1,signal);
         });
