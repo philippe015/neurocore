@@ -1,4 +1,6 @@
-# NeuroCore Web v1.88.0
+# NeuroCore Web v1.89.0
+
+Intelligence neuronale avancée : chaque Grimli conserve 48 expériences réelles et 8 contextes (fatigue, météo, compagnie). Le gain de plasticité du réseau décisionnel s’adapte à l’erreur (0,10–0,34). Les poids existants sont conservés ; au maximum deux rejeux correctifs par nuit, ciblant les expériences dont l’erreur peut effectivement diminuer. Les adultes transmettent des résultats observés, distincts des expériences individuelles. Les préférences évoluent lentement. Les liens de visite ne contiennent ni poids ni mémoires privées.
 
 Civilisation autonome : les adultes bâtisseurs actifs construisent ou rénovent une parcelle par jour, avec priorité aux besoins des villages et un plafond de cinq niveaux pour les rénovations communautaires (les compagnons conservent leurs propres règles). Une route maximum par jour, entre villages voisins actifs. Les productions de bois et cristal peuvent être transférées du stock commun aux dépôts locaux (12 de chaque), puis transportées sur les routes ; la réserve de survie et le chantier des compagnons sont protégés. Les voies ferrées historiques restent inchangées.
 
