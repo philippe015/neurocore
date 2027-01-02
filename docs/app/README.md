@@ -1,4 +1,6 @@
-# NeuroCore Web v1.89.0
+# NeuroCore Web v1.90.0
+
+Société et générations : les villages habitables accueillent une école partagée dans un observatoire ou un refuge. Au tour 12 du jour, un adulte expérimenté peut transmettre une expérience réelle à deux petits disponibles, avec un coût énergétique. Le choix privilégie les habitants les moins servis ; les 24 derniers cours sont archivés et les échanges entre pairs sont comptés. Les anciennes sauvegardes conservent leurs données neuronales et commencent avec un registre social vide.
 
 Intelligence neuronale avancée : chaque Grimli conserve 48 expériences réelles et 8 contextes (fatigue, météo, compagnie). Le gain de plasticité du réseau décisionnel s’adapte à l’erreur (0,10–0,34). Les poids existants sont conservés ; au maximum deux rejeux correctifs par nuit, ciblant les expériences dont l’erreur peut effectivement diminuer. Les adultes transmettent des résultats observés, distincts des expériences individuelles. Les préférences évoluent lentement. Les liens de visite ne contiennent ni poids ni mémoires privées.
 
