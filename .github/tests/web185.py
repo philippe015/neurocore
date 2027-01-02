@@ -32,10 +32,10 @@ with sync_playwright() as pw:
         p.locator('#climatePanel summary').click()
         p.wait_for_function("document.querySelector('#natureStats').textContent.includes('Oiseaux') && Number(document.querySelector('#islandMap').dataset.wildlife)>0")
         p.locator('#climatePanel summary').click()
-        p.locator('#nursery summary').click()
+        p.locator('#nursery > summary').click()
         p.locator('#childLearning summary').click()
         p.wait_for_function("document.querySelector('#childLearningStats').textContent.includes('Mémoire 1/48') && document.querySelector('#childLearningStats').textContent.includes('Taux adaptatif')")
-        p.locator('#nursery summary').click()
+        p.locator('#nursery > summary').click()
         p.locator('#civilizationPanel summary').click()
         assert p.locator('#civilizationRegions button').count()==16
         p.wait_for_function("document.querySelector('#civilizationSummary').textContent.includes('3 adultes') && document.querySelector('#civilizationSummary').textContent.includes('1 bois, 1 cristal, 1 provisions')")
