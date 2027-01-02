@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover">
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 64 64%27%3E%3Crect width=%2764%27 height=%2764%27 rx=%2714%27 fill=%27%230b0f14%27/%3E%3Crect x=%273%27 y=%273%27 width=%2758%27 height=%2758%27 rx=%2712%27 fill=%27none%27 stroke=%27%2338bdf8%27 stroke-width=%274%27/%3E%3Ctext x=%2732%27 y=%2741%27 font-family=%27monospace%27 font-size=%2724%27 font-weight=%27bold%27 fill=%27%2338bdf8%27 text-anchor=%27middle%27%3ENC%3C/text%3E%3C/svg%3E">
-<title>NeuroCore Web v1.90.0 — Planète Nova</title>
+<title>NeuroCore Web v1.91.0 — Planète Nova</title>
 <meta name="theme-color" content="#0b0f14">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -1319,7 +1319,7 @@
 #islandPanel.isleFull .isleHeader button{min-height:44px;font-size:13px;padding:5px 9px}
 #islandPanel.isleFull #islandFullscreen{margin-left:0}
 #islandPanel.isleFull:not(.worldSettings) .isleGrid{max-width:none;padding:0 10px max(8px,env(safe-area-inset-bottom))}
-#islandPanel.isleFull:not(.worldSettings) .isleGrid>div:first-child> :not(:is(#islandStock,#viewRow,#world3dPanel,#planetView,#islandMap,#eyeWrap,#eyeError,#zoneControls)){display:none!important}
+#islandPanel.isleFull:not(.worldSettings) .isleGrid>div:first-child> :not(:is(#islandStock,#viewRow,#cameraDeck,#world3dPanel,#planetView,#islandMap,#eyeWrap,#eyeError,#zoneControls)){display:none!important}
 #islandPanel.isleFull:not(.worldSettings) .isleBuild{display:none!important}
 #islandPanel.isleFull:not(.worldSettings) .isleGrid>div:first-child> :not(#islandMap){margin-inline:auto}
 #islandPanel.isleFull:not(.worldSettings) #viewRow{max-width:760px;flex-wrap:wrap;margin:3px auto}
@@ -1347,6 +1347,41 @@
  #islandPanel.isleFull:not(.worldSettings) #viewRow button{touch-action:manipulation}
 }
 @media(max-width:420px){#viewRow{flex-wrap:wrap}#viewRow #eyeButtons{min-width:100%;order:2}#world3dPanel{padding:8px!important}#world3dPanel #world3dHud{font-size:10px!important}}
+/* Caméra locale · les commandes restent accessibles en immersion. */
+#islandPanel #cameraToggle{color:#ffe1a0;border-color:#a38050}
+#islandPanel #cameraToggle[aria-pressed=true]{color:#241b0a;background:#ffda8b;border-color:#ffe8b7}
+#cameraDeck{max-width:760px;margin:4px auto 8px;padding:8px;background:#10253a;border:1px solid #33586d;border-radius:14px}
+#cameraDeck .cameraPick,#cameraDeck .cameraModes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+#cameraDeck .cameraModes{grid-template-columns:1.15fr 1fr 1fr 44px;margin-top:6px}
+#islandPanel #cameraDeck :is(button,select){min-height:44px;width:100%;min-width:0;font-size:13px;padding:5px}
+#islandPanel #cameraDeck select{background:#0b1c2f;text-overflow:ellipsis}
+#islandPanel #cameraDeck button:disabled{opacity:.48;cursor:default}
+#islandPanel #cameraDeck #cameraHome{font-size:21px;line-height:1}
+#cameraHint{font-size:12px;line-height:1.4;color:#c1d9e8;padding:6px 3px 0}
+#eyeWrap.localCamera{border:1px solid #406272}
+#eyeWrap.localCamera #eyeTitle{right:86px;text-align:left;padding:7px 10px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#islandPanel #eyeWrap.localCamera #eyeZoomReset{top:6px;right:6px;min-width:72px}
+#eyeWrap.localCamera #eyeAction{font-size:12px;color:#d9fff6;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#cameraAim{pointer-events:none;position:absolute;left:50%;top:50%;width:7px;height:7px;transform:translate(-50%,-50%);background:#fff;border:1px solid #203645;border-radius:50%;box-shadow:0 0 0 4px #06233850}
+#cameraStick,.cameraAltitude{position:absolute;bottom:40px;touch-action:none;user-select:none;-webkit-user-select:none}
+#cameraStick{left:10px;width:clamp(78px,21%,106px);aspect-ratio:1;border:1px solid #aefff9af;border-radius:50%;display:grid;place-items:center;cursor:move;background:linear-gradient(90deg,transparent 49%,#defcff44 50%,transparent 51%),linear-gradient(0deg,transparent 49%,#defcff44 50%,transparent 51%),#09203790;box-shadow:inset 0 0 0 6px #0e294450}
+#cameraStick span{width:37%;aspect-ratio:1;pointer-events:none;border-radius:50%;background:#afffea;border:2px solid #e8fffa;box-shadow:0 2px 6px #082338a8}
+.cameraAltitude{right:8px;display:grid;gap:4px}
+#islandPanel .cameraAltitude button{touch-action:none;background:#071e32c9;border-color:#9dd6e6;color:#e3fbff;font-size:21px;line-height:1;width:44px;height:44px;padding:0}
+#islandPanel .cameraAltitude button:active{color:#102d37;background:#9bfbe7}
+#islandPanel.isleFull:not(.worldSettings) #eyeWrap.localCamera{width:min(100%,max(286px,calc(142dvh - 385px)))}
+@media(max-width:520px){#viewRow{flex-wrap:wrap}#viewRow #eyeButtons{min-width:100%;order:2}#islandPanel #eyeButtons button{min-height:44px}}
+@media(max-width:365px){#islandPanel #cameraDeck button{font-size:12px;padding:3px}#islandPanel #cameraDeck{padding:5px}#cameraDeck .cameraModes{gap:3px}}
+@media(orientation:landscape) and (max-height:560px) and (min-width:640px){
+ #islandPanel.isleFull:not(.worldSettings).cameraOpen #islandStock{display:none}
+ #islandPanel.isleFull:not(.worldSettings).cameraOpen .isleGrid>div:first-child{display:grid;grid-template-columns:minmax(235px,34%) minmax(0,1fr);column-gap:8px;align-items:start}
+ #islandPanel.isleFull:not(.worldSettings).cameraOpen #viewRow{grid-column:1;grid-row:1;width:100%}
+ #islandPanel.isleFull:not(.worldSettings).cameraOpen #eyeButtons{min-width:100%;order:2}
+ #islandPanel.isleFull:not(.worldSettings).cameraOpen #cameraDeck{grid-column:1;grid-row:2;width:100%;padding:5px}
+ #islandPanel.isleFull:not(.worldSettings).cameraOpen #eyeWrap{grid-column:2;grid-row:1/4;width:min(100%,calc(142dvh - 86px))}
+ #islandPanel.isleFull:not(.worldSettings).cameraOpen #eyeError{grid-column:1;grid-row:3}
+ #islandPanel.isleFull:not(.worldSettings).cameraOpen #cameraDeck button{font-size:12px;padding:1px}
+}
 </style>
 </head>
 <body>
@@ -1357,8 +1392,8 @@
       <div class="brand">
         <div class="brand-mark">NC</div>
         <div>
-          <h1>NeuroCore <span class="badge accent">SNN v1.90.0</span></h1>
-          <div class="brand-sub">Web v1.90.0 · Worker SNN · Planète 3D</div>
+          <h1>NeuroCore <span class="badge accent">SNN v1.91.0</span></h1>
+          <div class="brand-sub">Web v1.91.0 · Worker SNN · Planète 3D</div>
         </div>
       </div>
       <div class="actions">
@@ -1437,7 +1472,7 @@
         <button type="button" class="btn btn-sm" id="visitLeaveBtn">Quitter la visite</button>
       </div>
     </div>
-    <div class="row" style="gap:8px;flex-wrap:wrap;align-items:center"><strong style="color:#8bf7d8">Planète autonome · Web 1.90.0</strong><span class="badge" id="webWorkerBadge">Worker SNN : initialisation…</span></div>
+    <div class="row" style="gap:8px;flex-wrap:wrap;align-items:center"><strong style="color:#8bf7d8">Planète autonome · Web 1.91.0</strong><span class="badge" id="webWorkerBadge">Worker SNN : initialisation…</span></div>
     <p id="webWorldState" class="hint" role="status">Restauration de la planète…</p>
     <label><input type="checkbox" id="webAutonomy" disabled> Continuer la simulation même lorsque la carte est fermée</label>
     <label style="display:block;margin-top:4px"><input type="checkbox" id="webWorkerEnabled" checked> Exécuter le cerveau SNN et la planète dans un Web Worker (3D plus fluide)</label>
@@ -1574,8 +1609,22 @@
                 <button type="button" aria-pressed="true">Carte</button>
                 <button type="button" aria-pressed="false">Gizmo</button>
                 <button type="button" aria-pressed="false">Nova</button>
+                <button type="button" id="cameraToggle" aria-pressed="false" aria-controls="cameraDeck" title="Grimlis et caméra libre">Caméra</button>
               </div>
               </div>
+              <section id="cameraDeck" aria-label="Caméra des Grimlis" hidden>
+                <div class="cameraPick">
+                  <select id="cameraRegion" aria-label="Région et nombre de Grimlis"></select>
+                  <select id="cameraResident" aria-label="Grimli à observer"></select>
+                </div>
+                <div class="cameraModes" role="group" aria-label="Mode de caméra">
+                  <button type="button" data-mode="eyes" aria-pressed="false">Ses yeux</button>
+                  <button type="button" data-mode="follow" aria-pressed="false">Suivre</button>
+                  <button type="button" data-mode="free" aria-pressed="false">Libre</button>
+                  <button type="button" id="cameraHome" title="Recentrer la caméra" aria-label="Recentrer la caméra">↺</button>
+                </div>
+                <div id="cameraHint"></div>
+              </section>
   <details class="card" id="world3dPanel" hidden style="margin:12px 0;padding:12px">
     <summary style="color:#8bf7d8;font-weight:700">Planète Nova · Explorateur 3D</summary>
     <div class="row" style="gap:8px;align-items:center;flex-wrap:wrap;margin:12px 0">
@@ -1632,6 +1681,14 @@
               <div id="eyeWrap" hidden>
                 <canvas id="eyeCanvas" width="800" height="560" tabindex="0" aria-label="Vue subjective en 3D. Glissez ou utilisez les flèches pour regarder autour de vous."></canvas>
                 <canvas id="eyeFallbackCanvas" width="800" height="560" tabindex="0" hidden aria-label="Vue subjective 3D de secours. Glissez ou utilisez les flèches."></canvas>
+                <div id="cameraAim" aria-hidden="true" hidden></div>
+                <div id="cameraControls" hidden>
+                  <div id="cameraStick" aria-hidden="true"><span></span></div>
+                  <div class="cameraAltitude">
+                    <button id="cameraUp" type="button" aria-label="Monter" title="Monter">↑</button>
+                    <button id="cameraDown" type="button" aria-label="Descendre" title="Descendre">↓</button>
+                  </div>
+                </div>
                 <div id="eyeTitle"></div><button id="eyeZoomReset" type="button" aria-label="Réinitialiser le zoom de la vue">100 % ↺</button><div id="eyeAction"></div>
               </div>
               <small id="eyeError" role="status" hidden>Vue 3D indisponible sur cet appareil. La carte reste accessible.</small>
@@ -1719,6 +1776,10 @@
                 <section id="childMind" hidden style="background:#091c30;margin:10px 0;padding:10px;border:1px solid #305572;border-radius:12px">
                   <strong style="color:#89f9dc">Intelligence neuronale individuelle</strong>
                   <label style="display:block;margin:8px 0">Grimli <select id="childName" style="max-width:100%"></select></label>
+                  <div class="mapNav">
+                    <button id="childEyes" type="button">Voir par ses yeux</button>
+                    <button id="childFollow" type="button">Le suivre en 3D</button>
+                  </div>
                   <div id="childTraits" style="white-space:pre-line;line-height:1.55"></div>
                   <div id="childSocial" style="color:#a1e7ff;white-space:pre-line;line-height:1.5;margin:8px 0"></div>
                   <div id="childVotes" style="margin:10px 0"></div>
@@ -2852,6 +2913,7 @@ brain.importBrain(sauvegarde);</pre>
 <script src="web-plasticity-ui.js" defer></script>
 <script src="web-episodic-ui.js" defer></script>
 <script src="web-world-art.js"></script>
+<script src="web-camera.js"></script>
 <script src="immersion.js"></script>
 <script src="planet.js"></script>
 <script src="cognition-ui.js"></script>
@@ -4498,7 +4560,9 @@ brain.importBrain(sauvegarde);</pre>
   const sites=[[182,188],[300,145],[418,188],[170,306],[300,350],[430,306],[74,246],[526,246],[300,246]];
   const regions=['Village','Forêt','Lagune','Monts','Rivière','Dunes','Falaises','Aurore','Taïga','Canyon','Marais','Archipel','Toundra','Savane','Vallée','Volcans'];
   const terrainColors=['#358678','#287456','#33979e','#526882','#337e92','#b68e59','#756789','#447869','#416d67','#bb7657','#529b67','#388eaa','#a4b4bd','#ad984c','#65a855','#875267'];
-  const eyes=window.createIslandView($('islandPanel'),sites,regions);
+  const eyes=window.createIslandView($('islandPanel'),sites,regions,{
+    world:()=>engine.island,selected:()=>islandSelected,go:i=>{planetMode(false);pickSite(i);}
+  });
   let atlas=false;
   const globe=window.createPlanet($('planetCanvas'),regions,flyTo,z=>{globeRegion.value=String(z);planetReport()},zoom=>{
     $('zoomValue').textContent=Math.round(zoom*100)+' %';
@@ -6268,6 +6332,7 @@ brain.importBrain(sauvegarde);</pre>
     }
     if($('islandPanel').classList.contains('onPlanet3D')){$('islandBar').value=islandProgress;return;}
     if(eyes.active){
+      if(!eyes.needsFrame(w,islandTime))return;
       const jobs=w.decisions(g,c);
       $('islandBar').value=!w.rail.tickets.some(Boolean)&&jobs.every(j=>j.site===null)?0:islandProgress;
       eyes.render(w,g,c,jobs,islandTime,islandProgress);
@@ -9470,7 +9535,7 @@ brain.importBrain(sauvegarde);</pre>
   $('webEnterWorld').onclick=()=>enterWorld(false);
   $('webOpen3D').onclick=()=>enterWorld(true);
   setInterval(webWorldTick,500);
-  // Web 1.90.0 : Worker badge, Visit mode & Web Speech Mic
+  // Web 1.91.0 : Worker badge, Visit mode & Web Speech Mic
   if ($('btnGremlinMicIntent')) $('btnGremlinMicIntent').hidden = true;
 
   function updateWorkerBadge() {

@@ -1,4 +1,16 @@
-# NeuroCore Web v1.90.0
+# NeuroCore Web v1.91.0
+
+## Immersion totale
+
+Ouvrez **Entrer dans leur monde → Caméra**. Chaque région indique son nombre de Grimlis éclos. Choisissez un habitant, puis une vue. Les boutons **Voir par ses yeux** et **Le suivre en 3D** sont aussi accessibles depuis sa fiche dans **Nids et Grimlis**.
+
+- **Ses yeux** place la caméra à hauteur du petit ou de l’adulte. Le regard suit son mouvement. En classe, les élèves regardent leur professeur. Glissez pour regarder autour de vous.
+- **Suivre** centre la caméra sur le Grimli marqué par un cercle turquoise. Glissez pour tourner autour de lui et pincez pour vous rapprocher.
+- **Libre** permet de parcourir chaque village, même sans habitant. Sélectionnez une région pour changer de paysage. Déplacez le disque tactile et utilisez les boutons ↑ et ↓ pour monter ou descendre.
+- Au clavier, placez le focus sur la vue. Utilisez ZQSD ou WASD pour vous déplacer, E et C pour monter ou descendre, les flèches pour regarder autour de vous, + et − pour zoomer, 0 pour réinitialiser le zoom et Début pour recentrer.
+- Le pincement et la molette permettent de zoomer jusqu’à 4× dans les nouvelles vues. Le bouton ↺ rétablit la position de départ. Le bouton Carte quitte la caméra.
+
+Les commandes restent disponibles en pause. Le plein écran s’active manuellement. La caméra lit la position des Grimlis à chaque image et reste indépendante de la sauvegarde. Sur mobile, la résolution et les détails éloignés sont réduits. Une vue fixe en pause ne recalcule plus la scène à chaque image. Le rendu logiciel prend le relais quand WebGL est indisponible.
 
 ## Société et générations
 

@@ -21,7 +21,7 @@ with sync_playwright() as pw:
         p.on('pageerror',lambda e:errors.append(str(e)))
         p.on('request',lambda r:earth.append(r.url) if any(x in r.url.lower() for x in ('openstreetmap','overpass','web-earth')) else None)
         p.goto(url);p.wait_for_function("!document.getElementById('webEnterWorld').disabled")
-        assert p.locator('#earthPanel').count()==0 and '1.90.0' in p.title()
+        assert p.locator('#earthPanel').count()==0 and '1.91.0' in p.title()
         if p.locator('#webWorldPause').inner_text()=='Pause':p.click('#webWorldPause')
         p.evaluate("""()=>{
           const w=window.__neurocoreEngine.island;w.turn=234;w.wood=44;w.gems=28;w.food=7;
@@ -86,4 +86,4 @@ with sync_playwright() as pw:
         ctx.close()
     browser.close()
 server.shutdown()
-print('Web 1.90.0 : planète locale, 16 villages, navigation, production, sauvegarde et aucun accès terrestre PC/mobile OK')
+print('Web 1.91.0 : planète locale, 16 villages, navigation, production, sauvegarde et aucun accès terrestre PC/mobile OK')

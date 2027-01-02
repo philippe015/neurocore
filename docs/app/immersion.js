@@ -1,6 +1,6 @@
 // Vue locale, en lecture seule. Les coordonnées horizontales reprennent les
 // terrains de la carte. Tous les solides sont envoyés en un seul dessin.
-window.createIslandView=function(root,sites,regions){
+window.createIslandView=function(root,sites,regions,source){
   const $=id=>document.getElementById(id), canvas=$('eyeCanvas'), wrap=$('eyeWrap'), software=$('eyeFallbackCanvas');
   const buttons=Array.from($('eyeButtons').querySelectorAll('button'));
   let eyeZoom=1,eyePinch=null;const eyePointers=new Map();
@@ -10,6 +10,29 @@ window.createIslandView=function(root,sites,regions){
   let vertices=new Float32Array(6*80000);
   let used=0,backend='',ctx2d=null,renderedFrames=0;
   const status=$('eyeError');
+  let uniforms={},lastTime=-1,lastWorld=null,lightweight=false,request=null;
+  const local=window.NeuroCoreCamera.create({...source,sites,regions,
+    resetLook(){follow=false;drag=eyePinch=null;eyePointers.clear();yaw=pitch=0;setEyeZoom(1);},
+    redraw(){dirty=true;},
+    open(options){request=options;buttons[3].click();request=null;}
+  });
+  function needsFrame(world,t){
+    if(who<0||document.hidden)return false;
+    if(lastWorld!==world||lastTime!==t||dirty||local.moving()){
+      const elapsed=performance.now()-last;
+      return lastWorld!==world||last<0||elapsed>=(backend==='software'?(dirty?78:140):(dirty?24:50));
+    }
+    return false;
+  }
+  window.addEventListener('resize',()=>{dirty=true;});
+  function fitCanvas(){
+    const mobile=window.matchMedia('(pointer:coarse), (max-width:640px)').matches;
+    lightweight=backend==='software'||mobile;
+    const target=backend==='software'?software:canvas;
+    const width=backend==='software'?520:mobile&&window.innerWidth<700?640:800;
+    if(target.width!==width){target.width=width;target.height=width*7/10;}
+    if(backend==='webgl')gl.viewport(0,0,target.width,target.height);
+  }
   function report(message){
     status.textContent=message;
     status.hidden=!message;
@@ -93,6 +116,7 @@ window.createIslandView=function(root,sites,regions){
       gl.enableVertexAttribArray(a);gl.vertexAttribPointer(a,3,gl.FLOAT,false,24,j*12);
     });
     view=gl.getUniformLocation(program,'eye');shade=gl.getUniformLocation(program,'light');
+    for(const key of ['angle','magnification','atmosphere'])uniforms[key]=gl.getUniformLocation(program,key);
     gl.enable(gl.DEPTH_TEST);gl.viewport(0,0,canvas.width,canvas.height);
   }
   function vertex(a,c,k){
@@ -119,6 +143,9 @@ window.createIslandView=function(root,sites,regions){
   const wood=0x965139,trim=0xf3c586,steel=0x415370,teal=0x198b91,amber=0xffcb67;
   // Ellipsoïdes triangulés, éclairés par facette.
   function oval(x,y,z,rx,ry,rz,color,k=1,n=12,rings=7){
+    if(lightweight&&observer&&Math.hypot(x-observer.x,z-observer.z)>6){
+      n=Math.min(n,7);rings=Math.min(rings,4);
+    }
     let prev;
     for(let j=0;j<=rings;j++){
       const lat=Math.PI*(j/rings-.5),r=cos(lat),row=[];
@@ -320,7 +347,15 @@ window.createIslandView=function(root,sites,regions){
     }
     if(train)return;
     w.nests[zone].forEach((_,k)=>{
+      if(k===observer.hideSlot)return;
       const a=w.grimliPose(zone,k,t),x=(a.x-300)/16,z=(246-a.y)/16;
+      if(k===observer.tracked){
+        for(let l=0;l<12;l++){
+          const a0=l*tau/12,a1=a0+tau/17;
+          const ring=(angle,r)=>[x+sin(angle)*r,.081,z+cos(angle)*r];
+          face(ring(a0,.57),ring(a0,.62),ring(a1,.62),ring(a1,.57),0x6fffe0,-1);
+        }
+      }
       const color=a.parent?0xd698ff:0x57eed4;
       shadow(x,z,.52);
       if(a.egg){
@@ -337,7 +372,8 @@ window.createIslandView=function(root,sites,regions){
         box(x+.45,y,z,.09,.57,.09,wood);
         box(x+.45,y+.48,z,.33,.17,.17,steel);
       }
-      const dir=Math.atan2(observer.x-x,observer.z-z);
+      const dir=k===observer.tracked?window.NeuroCoreCamera.resident(w,zone,k,t,sites).heading:
+        Math.atan2(observer.x-x,observer.z-z);
       oval(x,y,z,r,r,r,color,1,9,6);
       for(const d of [-1,1]){
         const u=d*cos(dir),v=-d*sin(dir);
@@ -554,6 +590,10 @@ window.createIslandView=function(root,sites,regions){
     for(let k=0;k<used;k+=18){
       let poly=[transform(k),transform(k+6),transform(k+12)];
       if(poly.every(p=>p[2]<near)||poly.every(p=>p[2]>100))continue;
+      // Rejeter les triangles hors champ avant la projection et le tri du rendu logiciel.
+      const zoom=camera.zoom||1;
+      if(poly.every(p=>p[0]*1.12*zoom>p[2])||poly.every(p=>-p[0]*1.12*zoom>p[2])||
+         poly.every(p=>p[1]*1.6*zoom>p[2])||poly.every(p=>-p[1]*1.6*zoom>p[2]))continue;
       if(poly.some(p=>p[2]<near))poly=clip(poly);
       if(poly.length<3)continue;
       const depth=poly.reduce((n,p)=>n+p[2],0)/poly.length;
@@ -577,10 +617,10 @@ window.createIslandView=function(root,sites,regions){
         const rgb=background||[0,0,0,0];
         gl.clearColor(...rgb);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
         gl.uniform3f(view,camera.x,camera.y,camera.z);
-        gl.uniform4f(gl.getUniformLocation(program,'angle'),sin(camera.heading),cos(camera.heading),sin(camera.tilt),cos(camera.tilt));
+        gl.uniform4f(uniforms.angle,sin(camera.heading),cos(camera.heading),sin(camera.tilt),cos(camera.tilt));
         gl.uniform4f(shade,...light);
-        gl.uniform1f(gl.getUniformLocation(program,'magnification'),camera.zoom||1);
-        gl.uniform3f(gl.getUniformLocation(program,'atmosphere'),...atmosphere);
+        gl.uniform1f(uniforms.magnification,camera.zoom||1);
+        gl.uniform3f(uniforms.atmosphere,...atmosphere);
         gl.bufferData(gl.ARRAY_BUFFER,vertices.subarray(0,used),gl.DYNAMIC_DRAW);
         gl.drawArrays(gl.TRIANGLES,0,used/6);
         const err=gl.getError();if(err!==gl.NO_ERROR)throw Error('erreur WebGL '+err);
@@ -592,12 +632,39 @@ window.createIslandView=function(root,sites,regions){
     return true;
   }
   const verbs={walk:'Exploration',eat:'Repas',sleep:'Repos',harvest:'Récolte',study:'Étude',gather:'Collecte',build:'Construction',computer:'Ordinateur',off:'En attente'};
+  function sky(a,t,night,train){
+    const weather=w.climate(a.zone).weather,dusk=w.turn%36>=20&&w.turn%36<24;
+    canvas.style.background=software.style.background=night?'linear-gradient(#06091f,#27365f 52%,#624d71 75%)':dusk?'linear-gradient(#263b72,#b77580 52%,#ffcc92 74%)':['Pluie','Neige'].includes(weather)?'linear-gradient(#647d9a,#bbcbd7 50%,#dde4e7 72%)':'linear-gradient(#2c72bb,#75c5e1 40%,#d1eff0 58%,#fff0c2 78%)';
+    if(!a.inside||train){
+      const u=w.turn%36/36*tau;
+      oval(a.x+27*sin(u),13+3*cos(u),a.z+27*cos(u),2,2,2,night?0xebeaff:0xffecad,-1);
+    }
+    if(night)for(let k=0;k<72;k++){
+      const u=k*2.4;cone(36*sin(u),10+k%27,36*cos(u),.135,.23,0xfaffff,4,-1);
+    }
+  }
   function render(world,g,c,jobs,t,f){
     if(who<0)return;
     if(who===1&&!c.enabled){select(-1);return}
     if(!ready()){select(-1);return;}
-    if(!dirty && performance.now()-last<(backend==='software'?140:50))return;
-    last=performance.now();dirty=false;w=world;fraction=f;used=0;
+    last=performance.now();lastWorld=world;lastTime=t;dirty=false;w=world;fraction=f;used=0;
+    fitCanvas();
+    if(who===2){
+      const camera=local.frame(w,t,last,yaw,pitch,eyeZoom);
+      observer=camera;
+      const {x,y,z,heading,tilt,zone}=camera,night=w.turn%36>=24;
+      sky(camera,t,night,false);
+      terrain(zone,t,false);
+      for(let k=0;k<(c.enabled?2:1);k++){
+        const peer=pose(k,jobs[k]);
+        if(!peer.inside&&peer.zone===zone&&Math.hypot(peer.x-x,peer.z-z)>.78)
+          friend(peer.x,peer.z,k,t,peer.angle,jobs[k]);
+      }
+      if(!drawScene(camera,[night?.23:.66,night?.24:.88,night?.43:.99,night?.46:1],
+        [t%200,[2,4].includes(zone)?1:0,0])){select(-1);return;}
+      wrap.dataset.camera=[x,y,z,heading,tilt].map(v=>v.toFixed(3)).join(',');
+      return;
+    }
     const i=who,j=1-i,me=i?c:g,peer=i?g:c,job=jobs[i],a=pose(i,job),b=pose(j,jobs[j]);
     const night=w.turn%36>=24,train=a.inside==='train';
     observer=a;
@@ -612,15 +679,7 @@ window.createIslandView=function(root,sites,regions){
     const tilt=follow?Math.atan2(-.42,Math.max(1,Math.hypot(b.x-a.x,b.z-a.z))):pitch-.105;
     const bob=!a.inside&&job.site!==null&&job.site!==w.pos[i]&&f<.74?.045*sin(t*8):0;
     const y=1.42+bob;
-    const weather=w.climate(a.zone).weather,dusk=w.turn%36>=20&&w.turn%36<24;
-    canvas.style.background=software.style.background=night?'linear-gradient(#06091f,#27365f 52%,#624d71 75%)':dusk?'linear-gradient(#263b72,#b77580 52%,#ffcc92 74%)':['Pluie','Neige'].includes(weather)?'linear-gradient(#647d9a,#bbcbd7 50%,#dde4e7 72%)':'linear-gradient(#2c72bb,#75c5e1 40%,#d1eff0 58%,#fff0c2 78%)';
-    if(!a.inside||train){
-      const u=w.turn%36/36*tau;
-      oval(a.x+27*sin(u),13+3*cos(u),a.z+27*cos(u),2,2,2,night?0xebeaff:0xffecad,-1);
-    }
-    if(night)for(let k=0;k<72;k++){
-      const u=k*2.4;cone(36*sin(u),10+k%27,36*cos(u),.135,.23,0xfaffff,4,-1);
-    }
+    sky(a,t,night,train);
     if(!a.inside||train)terrain(a.zone,t,train);
     if(a.inside)room(a.inside,t);
 
@@ -665,13 +724,25 @@ window.createIslandView=function(root,sites,regions){
     follow=false;who=i;dirty=true;drag=null;yaw=pitch=0;eyePointers.clear();eyePinch=null;setEyeZoom(1);
     buttons.forEach((b,k)=>b.setAttribute('aria-pressed',String(k===i+1)));
     root.classList.toggle('throughEyes',i>=0);wrap.hidden=i<0;
-    $('eyeOptions').hidden=i<0;
+    $('eyeOptions').hidden=i<0||i===2;
+    root.classList.toggle('cameraOpen',i===2);
+    lastWorld=null;delete wrap.dataset.camera;
+    if(i===2){local.enter(request);root.scrollTop=0;}else local.exit();
     if(i>=0)displayBackend();
   }
   buttons.forEach((b,k)=>b.onclick=()=>select(k-1));
   $('eyePeer').onclick=()=>{follow=!follow;dirty=true};
-  function setEyeZoom(n){eyeZoom=clamp(n,1,3);wrap.dataset.zoom=String(eyeZoom);$('eyeZoomReset').textContent=Math.round(eyeZoom*100)+' % ↺';dirty=true;}
+  function setEyeZoom(n){eyeZoom=clamp(n,1,who===2?4:3);wrap.dataset.zoom=String(eyeZoom);$('eyeZoomReset').textContent=Math.round(eyeZoom*100)+' % ↺';dirty=true;}
   $('eyeZoomReset').onclick=()=>setEyeZoom(1);
+  function anchoredZoom(target,x,y,next,base){
+    const old=base?.zoom??eyeZoom;
+    setEyeZoom(next);
+    if(who!==2||local.mode==='follow')return;
+    const box=target.getBoundingClientRect();
+    const ray=(p,start,size,factor,zoom)=>Math.atan(((p-start)/Math.max(size,1)-.5)/(factor*zoom));
+    yaw=(base?.yaw??yaw)+ray(base?.x??x,box.left,box.width,.56,old)-ray(x,box.left,box.width,.56,eyeZoom);
+    pitch=clamp((base?.pitch??pitch)-ray(base?.y??y,box.top,box.height,.8,old)+ray(y,box.top,box.height,.8,eyeZoom),-1.25,1.38);
+  }
   $('eyeReset').onclick=()=>{follow=false;yaw=pitch=0;setEyeZoom(1);dirty=true};
   $('eyeMind').onchange=()=>{$('eyeData').hidden=!$('eyeMind').checked;dirty=true};
   for(const target of [canvas,software]){
@@ -680,24 +751,32 @@ window.createIslandView=function(root,sites,regions){
     if(eyePointers.size>=2||(e.pointerType==='mouse'&&e.button!==0))return;
     follow=false;try{target.setPointerCapture(e.pointerId)}catch(_){}
     eyePointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
-    if(eyePointers.size===2){eyePinch={d:eyeDistance(),zoom:eyeZoom};drag=null;}
+    if(eyePointers.size===2){
+      const [a,b]=eyePointers.values();
+      eyePinch={d:eyeDistance(),zoom:eyeZoom,yaw,pitch,x:(a.x+b.x)/2,y:(a.y+b.y)/2};drag=null;
+    }
     else drag=[e.clientX,e.clientY,yaw,pitch,e.pointerId];
   };
   target.onpointermove=e=>{
     if(!eyePointers.has(e.pointerId))return;
     eyePointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
-    if(eyePinch){setEyeZoom(eyePinch.zoom*eyeDistance()/eyePinch.d);return;}
+    if(eyePinch){
+      const [a,b]=eyePointers.values();
+      anchoredZoom(target,(a.x+b.x)/2,(a.y+b.y)/2,eyePinch.zoom*eyeDistance()/eyePinch.d,eyePinch);
+      return;
+    }
     if(!drag||drag[4]!==e.pointerId)return;
     yaw=drag[2]-(e.clientX-drag[0])*3.2/Math.max(1,target.clientWidth)/eyeZoom;
-    pitch=clamp(drag[3]+(e.clientY-drag[1])*2/Math.max(1,target.clientHeight)/eyeZoom,-.78,.84);dirty=true;
+    pitch=clamp(drag[3]+(e.clientY-drag[1])*2/Math.max(1,target.clientHeight)/eyeZoom,who===2?-1.25:-.78,who===2?1.38:.84);dirty=true;
   };
   function eyeFinish(e){if(!eyePointers.delete(e.pointerId))return;eyePinch=null;const p=eyePointers.entries().next().value;drag=p?[p[1].x,p[1].y,yaw,pitch,p[0]]:null;}
   target.onpointerup=target.onpointercancel=target.onlostpointercapture=eyeFinish;
-  target.addEventListener('wheel',e=>{e.preventDefault();setEyeZoom(eyeZoom*Math.exp(-e.deltaY*.002));},{passive:false});
+  target.addEventListener('wheel',e=>{e.preventDefault();anchoredZoom(target,e.clientX,e.clientY,eyeZoom*Math.exp(-e.deltaY*.002));},{passive:false});
   target.onkeydown=e=>{
     if(!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Home','+','=','-','0'].includes(e.key))return;
     e.preventDefault();follow=false;yaw+=e.key==='ArrowLeft'?-.2:e.key==='ArrowRight'?.2:0;
-    pitch=clamp(pitch+(e.key==='ArrowUp'?.12:e.key==='ArrowDown'?-.12:0),-.78,.84);
+    if(who===2&&e.key==='Home'){local.clear();return;}
+    pitch=clamp(pitch+(e.key==='ArrowUp'?.12:e.key==='ArrowDown'?-.12:0),who===2?-1.25:-.78,who===2?1.38:.84);
     if(e.key==='Home'){yaw=pitch=0;setEyeZoom(1);}else if(e.key==='0')setEyeZoom(1);else if(['+','=','-'].includes(e.key))setEyeZoom(eyeZoom*(e.key==='-'?1/1.3:1.3));dirty=true;
   };
   }
@@ -711,7 +790,7 @@ window.createIslandView=function(root,sites,regions){
   }
   function aerial(world,c,jobs,t,f,site,progress,orbit,pitchOffset){
     if(!ready())return null;
-    w=world;fraction=f;used=0;
+    w=world;fraction=f;used=0;fitCanvas();
     const zone=Math.floor(site/6),night=w.turn%36>=24;
     const [tx,tz]=place(site),p=w.plots[site];
     const target=p?.kind==='tower'?3:p?.kind==='garden'?.85:p?1.8:.7;
@@ -738,7 +817,8 @@ window.createIslandView=function(root,sites,regions){
     try{return aerial(...args);}
     catch(e){console.warn('NeuroCore survol :',e);report('Survol interrompu : '+(e.message||'erreur de rendu'));return null;}
   }
-  return {prepareFlight,aerial:guardedAerial,render:guardedRender,get active(){return who>=0},sync(g,c){
+  return {needsFrame,prepareFlight,aerial:guardedAerial,render:guardedRender,get active(){return who>=0},sync(g,c){
+    local.sync();
     buttons[1].textContent=g.name;buttons[2].textContent=c.name;buttons[2].disabled=!c.enabled;
   }};
 };
