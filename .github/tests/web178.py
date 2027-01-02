@@ -159,11 +159,17 @@ with sync_playwright() as pw:
     p.evaluate("async()=>{const e=window.__neurocoreEngine,b=NeuroCoreWorkerBridge,w=e.island;w.auto=false;w.wood+=20;w.gems+=20;w.plan(95,'home');b.markIslandDirty();for(let i=0;i<30&&!e.island.plots[95];i++)await b.stepIsland(e);}")
     assert p.evaluate("window.__neurocoreEngine.island.plots[95]?.kind==='home'")
 
-    p.click('#webEpisodicPanel > summary')
+    # L'ouverture au clic est testée avant le lot. Tester aussi le clavier
+    # sans dépendre de la position de l'en-tête après les tours accélérés.
+    memory_toggle = p.locator('#webEpisodicPanel > summary')
+    assert memory_toggle.is_visible()
+    memory_toggle.press('Enter')
+    p.locator('#webEpisodicPanel[open] #webEpisodicReports').wait_for(state='visible')
     p.wait_for_function("window.__neurocoreEngine.island.minds.every(m=>m.episodic.episodes.length>0)")
     p.wait_for_function("document.getElementById('webEpisodicReports').textContent.includes('Derniers souvenirs retenus')")
     saved_episodes = p.evaluate("window.__neurocoreEngine.island.minds.map(m=>m.episodic.episodes.length)")
-    p.click('#webEpisodicPanel > summary')
+    memory_toggle.press('Enter')
+    p.locator('#webEpisodicReports').wait_for(state='hidden')
     p.click('#btnSave')
     p.wait_for_timeout(1800)
     p.reload()
